@@ -24,15 +24,20 @@ from rcore.benchmarks import (
     build_cot_bus_prompt,
     build_partial_world_facts,
 )
+from rcore.hooks import scale_sublayers
 from rcore.library import (
     ALL_BOOK_NAMES,
+    QA_BOOK_NAMES,
     CircuitLibrary,
     ForwardOnlyModelWrapper,
     ModelAtlas,
+    _collect_batched_interior_activations,
     attribute_prompt_circuits,
     build_circuit_library,
     build_diag_items,
     build_model_atlas,
+    compute_backbone_sufficiency,
+    compute_random_matched_filter_attribution,
     diagnose_model_lesion,
 )
 from rcore.operators import (
@@ -162,6 +167,9 @@ class _ToyCausalLM(nn.Module):
                 "vocab_size": vocab_size,
             },
         )()
+
+    def get_input_embeddings(self) -> nn.Module:
+        return self.model.embed_tokens
 
     def get_output_embeddings(self) -> nn.Module:
         return self.lm_head
@@ -488,3 +496,161 @@ def test_v3_three_way_template_split_and_pools_5_6() -> None:
     )
     with pytest.raises(AssertionError, match="eval_in_cal_null_anchors"):
         audit_zero_overlap(bad_bench2)
+
+
+def _build_mini_bench(bench: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "F_cal": bench["F_cal"][:3] + bench["F_cal"][12:15] + bench["F_cal"][24:27],
+        "F_eval": bench["F_eval"][:3] + bench["F_eval"][12:15] + bench["F_eval"][24:27],
+        "R_cal": (
+            [it for it in bench["R_cal"] if it.subtype == "arithmetic"][:2]
+            + [it for it in bench["R_cal"] if it.subtype == "syllogism"][:2]
+            + [it for it in bench["R_cal"] if it.subtype == "ordering"][:2]
+            + [it for it in bench["R_cal"] if it.subtype == "boolean"][:2]
+            + [it for it in bench["R_cal"] if it.subtype == "sequence"][:2]
+        ),
+        "R_eval": (
+            [it for it in bench["R_eval"] if it.subtype == "arithmetic"][:2]
+            + [it for it in bench["R_eval"] if it.subtype == "syllogism"][:2]
+            + [it for it in bench["R_eval"] if it.subtype == "ordering"][:2]
+            + [it for it in bench["R_eval"] if it.subtype == "boolean"][:2]
+            + [it for it in bench["R_eval"] if it.subtype == "sequence"][:2]
+        ),
+        "C_conf_cal": bench["C_conf_cal"][:4],
+        "C_conf_eval": bench["C_conf_eval"][:4],
+        "L_cal": bench["L_cal"][:4],
+        "L_eval": bench["L_eval"][:4],
+    }
+
+
+def test_exp06_v2_battery_a_fixes_and_portability(tmp_path: Path) -> None:
+    """Verify all Battery A v2 audit fixes in rcore/library.py & scripts/run_exp06_v2_circuit_library_atlas.py."""
+    import subprocess
+    from scipy.stats import spearmanr
+
+    torch.manual_seed(7)
+    bench = build_all_benchmarks()
+    mini_bench = _build_mini_bench(bench)
+    model = _ToyCausalLM(vocab_size=128, n_layers=6, d=16, d_ff=32)
+    tok = _ToyTokenizer(vocab_size=128)
+    edit_layers = [2, 3, 4]
+
+    # 1. Bug 1 fix: 'L' interior prose tokens (excludes BOS & trailing period token)
+    prose_a = ["The calm river winds across the valley floor toward the sea .", "Bright lanterns glow softly along the stone harbor wall ."]
+    prose_b = ["The calm river winds across the valley floor toward the sea !", "Bright lanterns glow softly along the stone harbor wall ?"]
+    int_a = _collect_batched_interior_activations(model, tok, prose_a, layers=edit_layers, skip_start=2, skip_end=1)
+    int_b = _collect_batched_interior_activations(model, tok, prose_b, layers=edit_layers, skip_start=2, skip_end=1)
+    expected_toks = sum(max(1, len(tok.encode(p, add_special_tokens=True)) - 3) for p in prose_a)
+    assert int_a["interior_toks"][2].shape == (expected_toks, 32)
+    assert expected_toks > len(prose_a)
+    assert int_a["mid_prompt"][2].shape == (len(prose_a), 32)
+    # Trailing punctuation change must NOT affect interior prose token activations (causal invariance)
+    assert np.allclose(int_a["interior_toks"][2], int_b["interior_toks"][2], atol=1e-6)
+
+    # 2. Bug 2 fix: 'L_only' uses books["L"].raw_mask != books["L"].spec_mask
+    atlas = build_model_atlas(model, tok, mini_bench, split="cal")
+    lib_pb = build_circuit_library(
+        model, tok, mini_bench, edit_layers=edit_layers, knockout_frac=0.15,
+        split="cal", scoring_mode="pullback", attn_head_cconf=False,
+    )
+    lib_ap = build_circuit_library(
+        model, tok, mini_bench, edit_layers=edit_layers, knockout_frac=0.15,
+        split="cal", scoring_mode="attr_patch", attn_head_cconf=True,
+    )
+    assert any(
+        not np.array_equal(lib_pb.books["L"].raw_mask[li], lib_pb.books["L"].spec_mask[li])
+        for li in edit_layers
+    ), "L raw_mask and spec_mask must differ"
+    idx_l = lib_pb.row_names.index("L")
+    idx_l_only = lib_pb.row_names.index("L_only")
+    assert not np.allclose(lib_pb.removal_margin[idx_l], lib_pb.removal_margin[idx_l_only], atol=1e-7)
+    assert lib_ap.books["C_conf"].attn_head_mask is not None
+    # Verify attn_head_mask + baseline_h_in survive save/load round-trip
+    atlas_reloaded = ModelAtlas.load(atlas.save(tmp_path / "atlas_v2.json"))
+    lib_ap_reloaded = CircuitLibrary.load(lib_ap.save(tmp_path / "lib_ap_v2.json"))
+    assert atlas_reloaded.baseline_h_in is not None
+    assert atlas_reloaded.baseline_h_in.shape == (len(atlas.probe_prompts), 6, 16)
+    assert np.allclose(atlas.baseline_h_in, atlas_reloaded.baseline_h_in)
+    assert lib_ap_reloaded.books["C_conf"].attn_head_mask is not None
+    for li in edit_layers:
+        assert np.array_equal(
+            lib_ap.books["C_conf"].attn_head_mask[li],
+            lib_ap_reloaded.books["C_conf"].attn_head_mask[li],
+        )
+
+    # 3. Bug 3 fix: Non-tautological Healthy Null without oracle EVAL baseline margins
+    eval_diag = build_diag_items(mini_bench, split="eval")
+    cal_diag = build_diag_items(mini_bench, split="cal")
+    assert "tau_gain_drop" in atlas.healthy_cal_stats and "tau_behav_drop" in atlas.healthy_cal_stats
+    diag_eval_null = diagnose_model_lesion(ForwardOnlyModelWrapper(model), tok, atlas, lib_pb, eval_diag)
+    # Without EVAL oracle baseline, delta_norm_vec compares EVAL obs_margins vs CAL library.baseline_margins
+    expected_f_cap_delta = (
+        (lib_pb.baseline_margins["F_capital"] - diag_eval_null["obs_margins"]["F_capital"])
+        / max(lib_pb.baseline_margins["F_capital"], 1.5)
+    )
+    assert np.isclose(diag_eval_null["delta_norm_vec"][0], expected_f_cap_delta, atol=1e-3)
+    assert diag_eval_null["max_gain_drop"] < 1e-4
+
+    # 4. Random-10% mask matched-filter control + Spearman(A^act, A^causal)
+    eval_prompts: List[str] = []
+    eval_true_books: List[str] = []
+    for bname in ALL_BOOK_NAMES:
+        items = eval_diag[bname]
+        ps = list(items) if bname == "L" else [it.prompt for it in items]
+        eval_prompts.extend(ps)
+        eval_true_books.extend([bname] * len(ps))
+
+    rand_mf = compute_random_matched_filter_attribution(
+        model, tok, lib_pb, eval_prompts, eval_true_books, seeds=(0, 1, 2),
+    )
+    assert len(rand_mf["per_seed"]) == 3
+    for k in ("mean_acc_10", "mean_m5_10", "mean_acc_9qa", "mean_m5_9qa"):
+        assert 0.0 <= rand_mf[k] <= 1.0
+
+    attr = attribute_prompt_circuits(model, tok, lib_pb, eval_prompts)
+    qa_cols = [i for i, b in enumerate(lib_pb.book_names) if b != "L"]
+    sp_vals = [
+        float(spearmanr(attr["A_act"][i, qa_cols], attr["A_causal"][i, qa_cols]).statistic)
+        for i in range(len(eval_prompts))
+        if eval_true_books[i] != "L"
+    ]
+    assert len(sp_vals) > 0 and all(-1.0 - 1e-6 <= v <= 1.0 + 1e-6 for v in sp_vals if not np.isnan(v))
+
+    # 5. Backbone-Conditioned Relative Sufficiency Suff_i(C_i; B, 0.25) + exact weight restoration
+    snap = snapshot_mlp_down_weights(model)
+    suff = compute_backbone_sufficiency(model, tok, lib_pb, cal_diag, keep_frac=0.25)
+    assert suff["keep_frac"] == 0.25
+    assert set(suff["per_book"].keys()) == set(QA_BOOK_NAMES)
+    assert np.isfinite(suff["mean_suff_rel"])
+    for li, w_orig in snap.items():
+        assert torch.max(torch.abs(model.model.layers[li].mlp.down_proj.weight - w_orig)).item() == 0.0
+
+    # 6. Simultaneous MLP+Attn ("both") spatial detection & true residual-stream drift baseline
+    with scale_sublayers(model, mlp_scales={2: 0.1, 3: 0.1}, attn_scales={2: 0.1, 3: 0.1}):
+        diag_both = diagnose_model_lesion(ForwardOnlyModelWrapper(model), tok, atlas, lib_pb, eval_diag)
+    assert diag_both["is_lesioned"] is True
+    assert diag_both["pred_module"] == "both"
+    assert diag_both["pred_layers_gain_drop"] == [2, 3]
+    assert len(diag_both["res_drift"]) == 6
+    # Pre-lesion residual stream layers 0, 1, 2 input have zero drift; downstream layers 3, 4, 5 drift > 0
+    assert diag_both["res_drift"][0] == 0.0
+    assert diag_both["res_drift"][1] == 0.0
+    assert diag_both["res_drift"][2] == 0.0
+    assert diag_both["res_drift"][3] > 0.0 and diag_both["res_drift"][5] > 0.0
+
+    # 7. Multi-machine portability: bfloat16 forward/noise/attr_patch + CLI flags (--dtype, --device)
+    model_bf16 = _ToyCausalLM(vocab_size=128, n_layers=6, d=16, d_ff=32).to(dtype=torch.bfloat16)
+    atlas_bf16 = build_model_atlas(model_bf16, tok, mini_bench, split="cal")
+    assert atlas_bf16.baseline_h_in is not None
+    lib_bf16 = build_circuit_library(
+        model_bf16, tok, mini_bench, edit_layers=edit_layers, knockout_frac=0.15,
+        split="cal", scoring_mode="attr_patch", attn_head_cconf=True,
+    )
+    assert lib_bf16.removal_margin.shape == (12, 10)
+
+    script_path = ROOT / "scripts" / "run_exp06_v2_circuit_library_atlas.py"
+    res_cli = subprocess.run([sys.executable, str(script_path), "--help"], capture_output=True, text=True)
+    assert res_cli.returncode == 0
+    for flag in ("--dtype", "--device", "--num-threads", "--model", "--tag"):
+        assert flag in res_cli.stdout
+

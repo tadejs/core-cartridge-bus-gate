@@ -8,8 +8,8 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 SWARM_ID="${SWARM_ID:-reasoning-core-blb-v3}"
 SWARM_URL="${SWARM_URL:-http://100.125.221.19:8787}"
-GIT_REMOTE="${GIT_REMOTE:-ssh://tadej@100.125.221.19/home/tadej/workspace/reasoning-core}"
-SSH_COORD="${SSH_COORD:-tadej@100.125.221.19}"
+GIT_REMOTE="${GIT_REMOTE:-ssh://tadej@ropot-1/home/tadej/workspace/reasoning-core}"
+SSH_COORD="${SSH_COORD:-tadej@ropot-1}"
 HARNESS="${HARNESS:-agy}"            # agy | hermes | manual
 BACKEND="${BACKEND:-auto}"           # auto | cuda | rocm | mps | cpu
 AGENT_ID="${AGENT_ID:-}"
@@ -49,10 +49,11 @@ Options:
   --agent-id ID          Worker agent ID (default: <harness>-<host>-<rand4>)
   --harness NAME         Worker harness: agy | hermes | manual (default: agy)
   --backend TYPE         Compute backend: auto | cuda | rocm | mps | cpu (default: auto)
-  --git-remote URL       Git SSH/HTTPS URL for coordinator repo
-                         (default: ssh://tadej@100.125.221.19/home/tadej/workspace/reasoning-core)
+  --git-remote URL       Git SSH/HTTPS URL for coordinator repo on ropot-1
+                         (default: ssh://tadej@ropot-1/home/tadej/workspace/reasoning-core;
+                          Tailscale IP fallback: ssh://tadej@100.125.221.19/home/tadej/workspace/reasoning-core)
   --ssh-coord USER@HOST  Coordinator SSH target for loopback token minting
-                         (default: tadej@100.125.221.19)
+                         (default: tadej@ropot-1)
   --workdir PATH         Local repo checkout directory (default: current repo or ./reasoning-core)
   --cache-dir PATH       Cache root for HF_HOME & UV_CACHE_DIR
                          (default: /mnt/storage/tadej/reasoning-core-cache if writable, else ~/.cache/reasoning-core)

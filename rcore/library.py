@@ -627,7 +627,11 @@ def score_book_attr_patching(
     for p in model.parameters():
         p.requires_grad_(False)
 
-    embed_mod = model.get_input_embeddings()
+    embed_mod = (
+        model.get_input_embeddings()
+        if hasattr(model, "get_input_embeddings")
+        else model.model.embed_tokens
+    )
 
     try:
         for st in range(0, len(items), batch_size):
@@ -944,9 +948,9 @@ def build_model_atlas(
         with torch.no_grad():
             for li in range(dims["num_layers"]):
                 w = all_layers[li].mlp.down_proj.weight
-                std = float(w.std().item()) * 0.005
+                std = float(w.float().std().item()) * 0.005
                 noise = torch.randn(w.shape, generator=g_gen, dtype=torch.float32) * std
-                w.add_(noise.to(w.device))
+                w.add_(noise.to(device=w.device, dtype=w.dtype))
         s_noise = wrapper.capture_sublayer_stats(tokenizer, probe_prompts)
         noise_gain_diff = float(max(
             np.max(np.abs(1.0 - s_noise["gain_mlp"] / np.maximum(stats["gain_mlp"], 1e-6))),
