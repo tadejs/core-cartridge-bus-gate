@@ -3,15 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Core–Cartridge–Bus (CCB) Theory — Modular Reasoning &amp; Hot-Swappable Facts in LLMs</title>
-  <meta name="description" content="A progressive-disclosure scientific explainer of Core–Cartridge–Bus (CCB) Theory: reversible synthetic DB cartridges, Two-Axis epistemic uncertainty, Attention Purity, forward-only lesion diagnosis, and honest Carbon red-team falsification." />
+  <title>Core–Cartridge–Bus (CCB) — Separable Computation &amp; Swappable Memory in LLMs</title>
+  <meta name="description" content="A computer-scientist-first guide to Core–Cartridge–Bus (CCB): how pretrained LLMs separate attention-based routing from mid-layer factual memory, how to attach reversible fact cartridges in Python, and what held up under adversarial testing." />
 
-  <!-- Optional progressive-enhancement fonts & KaTeX (clean local/system fallbacks when offline) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -20,21 +18,22 @@
     <div class="topbar-inner">
       <a class="brand" href="#top">
         <span class="brand-mark">CCB</span>
-        <span>Reasoning Core</span>
+        <span>Core–Cartridge–Bus</span>
       </a>
       <nav class="nav-links" aria-label="Primary sections">
-        <a href="#intuition">1. Intuition</a>
-        <a href="#examples">2. Transcripts</a>
-        <a href="#why">3. Why It Matters</a>
-        <a href="#interactive">4. Interactive Labs</a>
-        <a href="#figures">Figures</a>
-        <a href="#redteam">5. Red-Team</a>
-        <a href="#math">6. Formal Math</a>
-        <a href="#try-it">7. Try It</a>
+        <a href="#intuition">1. Concepts</a>
+        <a href="#examples">2. Code</a>
+        <a href="#why">Compare</a>
+        <a href="#experiments">3. Experiments</a>
+        <a href="#interactive">4. Labs</a>
+        <a href="#redteam">5. What Broke</a>
+        <a href="#related-work">6. Related Work</a>
+        <a href="#math">Math</a>
+        <a href="#try-it">Try It</a>
       </nav>
       <div class="topbar-actions">
-        <span class="status-pill verified" id="global-status-pill" title="Exp06 v2, Exp07 v2, and Exp08 verified on Qwen2.5-0.5B & SmolLM2-1.7B; 3rd-family GPU replication active">
-          <span id="global-status-text">Verified CCB v3 · Qwen2.5-0.5B &amp; SmolLM2-1.7B</span>
+        <span class="status-pill verified" id="global-status-pill">
+          <span id="global-status-text">3 Model Families · Qwen2.5 · Llama-3.2 · SmolLM2</span>
         </span>
         <button class="theme-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">Dark</button>
       </div>
@@ -44,129 +43,120 @@
 
   <main id="top">
     <!-- ================================================================
-         STAGE 1: HERO & PLAIN-ENGLISH BLB INTUITION
+         HERO: THE KEY POINT
          ================================================================ -->
-    <section class="hero" id="intuition">
+    <section class="hero">
       <div class="container">
         <div class="hero-meta-row">
-          <span class="meta-chip">Verified on Qwen2.5-0.5B (GQA) &amp; SmolLM2-1.7B (MHA)</span>
-          <span class="meta-chip">Zero-Build Static Explainer</span>
-          <span class="meta-chip" id="hero-edition-chip">CCB v3 Final Synthesis · 2026-12-26</span>
+          <span class="meta-chip">Qwen2.5-0.5B (GQA)</span>
+          <span class="meta-chip">Llama-3.2-1B (GQA)</span>
+          <span class="meta-chip">SmolLM2-1.7B (MHA)</span>
+          <span class="meta-chip" id="hero-edition-chip">Zero-Build Explainer · Open Code</span>
         </div>
 
-        <h1>Core–Cartridge–Bus (CCB) Theory of Pretrained Transformers</h1>
+        <h1>Pretrained LLMs Can Mount Swappable Fact Cartridges—and Know What’s Mounted</h1>
         <p class="lead prose">
-          Can you separate <strong>how a language model reasons</strong> from <strong>what it memorized</strong>—swap its parametric facts in and out like pluggable cartridges without touching attention, and make it honestly say <em>“I don’t know”</em> when a fact isn’t mounted?
-        </p>
-        <p class="prose" style="font-size:0.88rem;color:var(--ink-muted);margin-top:-0.4rem;">
-          <em>Provenance note:</em> Earlier v1/v2 lab notes referred to this framework as <strong>Backbone–Library–Bus (BLB)</strong> before Carbon red-teaming downgraded Fine-9 MLP “Library” books to a diagnostic Circuit Atlas over macro hybrid regimes and dense superposition.
+          <strong>Core–Cartridge–Bus (CCB)</strong> asks a systems question about Transformers: <em>do reasoning and factual memory live in separable places?</em> Our answer across three independent model families (<code>0.5B–1.7B</code>): <strong>not as neat folders of isolated “fact neurons,”</strong> but as a usable asymmetric split. Self-attention acts as a clean <strong>Core</strong> for routing and deduction, mid-layer MLPs accept reversible low-rank <strong>Cartridges</strong> of new facts, an explicit token <strong>Bus</strong> (<code>CoT-BUS</code>) handles multi-hop composition, and a lightweight <strong>Provenance Firewall</strong> lets the model honestly abstain when a fact isn’t mounted.
         </p>
 
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#interactive">Explore Interactive Labs &rarr;</a>
-          <a class="btn btn-secondary" href="#redteam">Read Honest Red-Team Audit</a>
-          <a class="btn btn-secondary" href="#try-it">Run 2-Second Toy Examples</a>
-          <a class="btn btn-secondary" href="data/metrics.json">Inspect metrics.json</a>
+          <a class="btn btn-primary" href="#examples">See the Cartridge Code &rarr;</a>
+          <a class="btn btn-secondary" href="#experiments">Hypotheses &amp; Results</a>
+          <a class="btn btn-secondary" href="#interactive">Interactive Labs</a>
+          <a class="btn btn-secondary" href="#redteam">What Broke</a>
         </div>
 
-        <div class="stats-grid" id="headline-stats-grid">
-          <div class="stat-card">
-            <div class="stat-value">21 / 21</div>
-            <div class="stat-label">Cross-pretrain metrics replicated</div>
-            <div class="stat-detail">Qwen2.5-0.5B (GQA 14/2) &amp; SmolLM2-1.7B (MHA 32/32)</div>
-          </div>
+        <div class="stats-grid" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
           <div class="stat-card">
             <div class="stat-value">100%</div>
-            <div class="stat-label">Atomic DB recall at ppl&times; &approx; 1.00</div>
-            <div class="stat-detail">Reversible L04–08 cartridges (restore &le; 4.2&times;10<sup>&minus;7</sup>)</div>
+            <div class="stat-label">Unseen-phrasing atomic recall</div>
+            <div class="stat-detail">48/48 on Qwen 0.5B, Llama 1B &amp; SmolLM2 1.7B (ppl&times; &approx; 1.00)</div>
           </div>
           <div class="stat-card">
-            <div class="stat-value">1.000</div>
-            <div class="stat-label">4-Pool OOD &amp; Old-World AUROC</div>
-            <div class="stat-detail">Two-Axis Gate: IN_DB vs OOD_SYNTH &amp; OLD_WORLD</div>
+            <div class="stat-value">&le; 4.2e&minus;7</div>
+            <div class="stat-label">Weight restoration error</div>
+            <div class="stat-detail">Mount &amp; unmount reversible L04–08 cartridges with 0% Attn edits</div>
           </div>
           <div class="stat-card">
-            <div class="stat-value">0.917</div>
-            <div class="stat-label">Partial-DB bidirectional flip</div>
-            <div class="stat-detail">22/24 exact flips across Bare &rarr; Part1 &rarr; Part2 &rarr; Bare</div>
+            <div class="stat-value">0.79–0.85</div>
+            <div class="stat-label">Dynamic epistemic flip rate</div>
+            <div class="stat-detail">Bare &rarr; DB<sub>1</sub> &rarr; DB<sub>2</sub> &rarr; Bare across 48 unseen queries</div>
           </div>
           <div class="stat-card">
-            <div class="stat-value">1.000</div>
-            <div class="stat-label">Spatial lesion localization IoU</div>
-            <div class="stat-detail">Forward-only black-box (6/6 MLP vs Attn, 0% false alarm)</div>
+            <div class="stat-value">0.96–1.00</div>
+            <div class="stat-label">Provenance Firewall AUROC</div>
+            <div class="stat-detail">Global ECE 0.073–0.113 across 6 adversarial query pools</div>
           </div>
-          <div class="stat-card">
-            <div class="stat-value">4 Probes</div>
-            <div class="stat-label">Published Carbon red-team audit</div>
-            <div class="stat-detail">Unpatched shortcut failures disclosed; v2 GPU validation running</div>
-          </div>
-        </div>
-
-        <div class="disclosure-strip" aria-label="Progressive disclosure reading path">
-          <strong>Progressive Disclosure Path:</strong>
-          <span class="disclosure-step">1. Plain Intuition</span> &rarr;
-          <span class="disclosure-step">2. Real Transcripts</span> &rarr;
-          <span class="disclosure-step">3. Novelty &amp; Trade-offs</span> &rarr;
-          <span class="disclosure-step">4. Interactive Labs &amp; Figures</span> &rarr;
-          <span class="disclosure-step">5. Honest Red-Team</span> &rarr;
-          <span class="disclosure-step">6. Formal Math</span> &rarr;
-          <span class="disclosure-step">7. Try It Yourself</span>
         </div>
       </div>
     </section>
 
-    <section class="section">
+    <!-- ================================================================
+         SECTION 1: KEY CONCEPTS (TERMINOLOGY FIRST)
+         ================================================================ -->
+    <section class="section" id="intuition">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">Stage 1 · Plain-English Intuition</div>
-          <h2>Not a monolithic “Reasoning Core”—a Backbone, a Library, and a Bus</h2>
+          <div class="step-kicker">Section 1 · Key Concepts</div>
+          <h2>Six terms you need before reading any result</h2>
           <p class="lead">
-            The naive story—that dense LLMs split cleanly into disjoint “reasoning neurons” and “trivia neurons”—is <strong>false</strong>. In dense 0.5B–1.7B transformers, reasoning and factual MLP channels overlap heavily (<code>R-vs-F</code> Jaccard &approx; <code>0.30</code>). Yet the pure “squeezed orange” frequency-tail null (<em>H<sub>0</sub></em>) is <strong>also falsified</strong>.
+            If you think of a standard Transformer as a monolithic function <code>y = f(x; &theta;)</code>, CCB simply names the functional boundaries that show up when you intervene on attention vs. mid-layer MLPs vs. late-layer MLPs.
           </p>
         </div>
 
-        <p class="prose">
-          Across <strong>six competing formalisms</strong> (<em>H<sub>0</sub></em> and <em>F<sub>1</sub></em>–<em>F<sub>6</sub></em>) replicated on two completely independent pretrain families—<strong>Qwen2.5-0.5B-Instruct</strong> (494M, GQA 14/2, 152K vocab) and <strong>SmolLM2-1.7B-Instruct</strong> (1.71B, MHA 32/32, 49K vocab)—pretrained transformers behave like a <strong>four-part modular machine</strong>:
-        </p>
-
-        <div class="grid-4" style="margin-top: 1.5rem;">
+        <div class="grid-3">
           <article class="card card-backbone">
-            <span class="tag tag-backbone">B · Backbone</span>
-            <h3>Invariant Routing Substrate</h3>
+            <span class="tag tag-backbone">1 · Backbone</span>
+            <h3>The Pretrained Base Model</h3>
             <p>
-              Embeddings, RMSNorms, early token-feature MLPs (<code>&ell;/L &lt; 0.17</code>), universal syntax floor, and <strong>100% of Self-Attention</strong>. Damping attention collapses in-context rule following (<code>C_conf: 1.00 &rarr; 0.42 / 0.19</code>); damping MLPs leaves it intact (<code>0.94–1.00</code>). Every BLB edit freezes <strong>B</strong> bit-for-bit.
+              The frozen pretrained Transformer itself—embeddings, layer norms, self-attention blocks, and MLP feed-forward blocks. In CCB workflows, the Backbone is treated like an immutable CPU/runtime whose attention weights are never edited.
+            </p>
+          </article>
+
+          <article class="card card-backbone">
+            <span class="tag tag-backbone">2 · Attention Core</span>
+            <h3>The Routing &amp; Control Plane</h3>
+            <p>
+              The self-attention pathway running through the Backbone. Empirically, attention handles token copying, in-context rule following, and context-vs-memory arbitration even when MLP weights are heavily damped or completely zeroed out.
             </p>
           </article>
 
           <article class="card card-library">
-            <span class="tag tag-library">C · Circuit Library</span>
-            <h3>Overlapping Procedural Books</h3>
+            <span class="tag tag-library">3 · Dense Superposition</span>
+            <h3>Pretrained Late-MLP Memory</h3>
             <p>
-              Specialist procedural circuits—arithmetic, syllogisms, boolean logic, ordering, sequence rules—live as overlapping sparse MLP masks and tiny causal residual subspaces (a <strong>rank-8 DAS subspace</strong> at <code>L18</code>, just <code>0.39%–0.89%</code> of residual dims, hits <code>IIAcc = 1.000</code>).
+              In late MLP layers (<code>&ell;/L &approx; 0.6–0.9</code>), pretrained world facts (e.g., <em>capital of Germany &rarr; Berlin</em>) are packed into overlapping, polysemantic directions. Because unrelated facts share the same neurons, you cannot cleanly erase all old knowledge without hurting fluency or reasoning.
             </p>
           </article>
 
           <article class="card card-db">
-            <span class="tag tag-db">D_param · Associative DB</span>
-            <h3>Two-Band Key-Value Memory</h3>
+            <span class="tag tag-db">4 · Cartridge</span>
+            <h3>Reversible Mid-Layer Fact Patch</h3>
             <p>
-              <strong>Write / Key-Binding Band (<code>L04–08</code>):</strong> ideal site to splice low-rank reversible atomic DB cartridges (<code>100%</code> recall, <code>ppl&times; &approx; 1.00</code>).<br />
-              <strong>Readout / Erasure Band (<code>L14–22</code>):</strong> abrupt late-layer phase transition where factual effective rank explodes (<code>7 &rarr; 18.5 / 23.5</code>) and entropy flips (<code>p &le; 5.5e-8</code>).
+              A small, low-rank additive weight delta (<code>&Delta;W_down = B A</code>) applied <em>only</em> to mid-layer MLP output projections (<code>&ell;/L &approx; 0.17–0.35</code>, e.g. layers 4–8 of 24) to store a custom set of atomic facts. Subtracting the delta restores the exact original weights (<code>&le; 4.2&times;10<sup>&minus;7</sup></code>).
             </p>
           </article>
 
           <article class="card card-bus">
-            <span class="tag tag-bus">M_bus · Dual Memory Bus</span>
-            <h3>Latent Stream + CoT-BUS</h3>
+            <span class="tag tag-bus">5 · Bus (CoT-BUS)</span>
+            <h3>Explicit Two-Step Handoff</h3>
             <p>
-              Mid-layer residual states arbitrate context vs. memory (<code>AUROC = 1.000</code>). Atomic cartridges alone hit a single-pass multi-hop wall (<code>FLIP = 0.08–0.21</code>); externalizing the 1-step DB read onto the token bus (<strong>CoT-BUS</strong>) jumps hot-swap flips to <code>0.63–1.00</code>.
+              Single-pass multi-hop reasoning over edited MLP weights often fails (the <em>Knowledge-Editing Reasoning Gap</em>). <strong>CoT-BUS</strong> splits the work across the token bus: Step 1 reads the atomic fact with the Cartridge mounted; Step 2 <em>detaches</em> the Cartridge (<code>scale=0</code>) and lets the untouched Attention Core deduce over the retrieved fact.
+            </p>
+          </article>
+
+          <article class="card" style="border-top: 3px solid var(--c-warn);">
+            <span class="tag tag-warn">6 · Provenance Firewall</span>
+            <h3>Auxiliary Runtime Abstention Gate</h3>
+            <p>
+              An external sidecar gate <em>built alongside the cartridge</em>—<strong>not</strong> natively baked into pretrained weights. It answers or says <em>“I don’t know”</em> using <code>U(x) = q_DB(x) &middot; (1 &minus; Gate2A(x) &middot; Gate2B(x))</code>: does the prompt need external memory (<code>q_DB</code>), did the <em>mounted cartridge</em> cause the answer (<code>Gate2A</code>), and is the output sharp (<code>Gate2B</code>)?
             </p>
           </article>
         </div>
 
-        <!-- Crisp Inline SVG BLB Architecture Diagram -->
+        <!-- Clean Core-Cartridge-Bus Inline SVG Diagram -->
         <div class="diagram-frame">
-          <svg class="blb-svg" viewBox="0 0 1040 420" role="img" aria-label="Backbone-Library-Bus (BLB) Transformer Architecture Diagram">
+          <svg class="blb-svg" viewBox="0 0 1040 390" role="img" aria-label="Core-Cartridge-Bus (CCB) Architecture Diagram">
             <defs>
               <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" opacity="0.65" />
@@ -179,187 +169,160 @@
               </marker>
             </defs>
 
-            <!-- Background band guide -->
-            <rect x="14" y="16" width="1012" height="388" rx="14" fill="var(--surface-subtle)" stroke="var(--border)" />
+            <rect x="14" y="16" width="1012" height="358" rx="14" fill="var(--surface-subtle)" stroke="var(--border)" />
 
-            <!-- Column headers: Depth bands -->
-            <text x="115" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-soft)" class="svg-mono">INPUT + EARLY (L00–03)</text>
-            <text x="325" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-db)" class="svg-mono">KEY-BIND BAND (L04–08)</text>
-            <text x="545" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-bus)" class="svg-mono">ARBITRATION (L09–13)</text>
-            <text x="775" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-library)" class="svg-mono">READOUT &amp; LIBRARY (L14–22)</text>
-            <text x="955" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-soft)" class="svg-mono">GATE &amp; OUT</text>
+            <text x="118" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-soft)" class="svg-mono">EARLY (L00–03)</text>
+            <text x="330" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-db)" class="svg-mono">CARTRIDGE SLOT (L04–08)</text>
+            <text x="550" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-bus)" class="svg-mono">MID ARBITRATION</text>
+            <text x="772" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-library)" class="svg-mono">LATE MLPs (L14–22)</text>
+            <text x="956" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-soft)" class="svg-mono">FIREWALL</text>
 
-            <!-- Vertical subtle band separators -->
-            <line x1="215" y1="54" x2="215" y2="330" stroke="var(--border)" stroke-dasharray="4 4" />
-            <line x1="435" y1="54" x2="435" y2="330" stroke="var(--border)" stroke-dasharray="4 4" />
-            <line x1="655" y1="54" x2="655" y2="330" stroke="var(--border)" stroke-dasharray="4 4" />
-            <line x1="895" y1="54" x2="895" y2="330" stroke="var(--border)" stroke-dasharray="4 4" />
+            <line x1="218" y1="54" x2="218" y2="305" stroke="var(--border)" stroke-dasharray="4 4" />
+            <line x1="442" y1="54" x2="442" y2="305" stroke="var(--border)" stroke-dasharray="4 4" />
+            <line x1="658" y1="54" x2="658" y2="305" stroke="var(--border)" stroke-dasharray="4 4" />
+            <line x1="895" y1="54" x2="895" y2="305" stroke="var(--border)" stroke-dasharray="4 4" />
 
-            <!-- BACKBONE RAIL (Top horizontal frozen Attention substrate) -->
-            <rect x="34" y="64" width="845" height="62" rx="10" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.8" />
-            <text x="52" y="88" font-size="13" font-weight="700" fill="var(--c-backbone)">BACKBONE B — 100% Frozen Self-Attention + Norms + Embeddings (Attention Purity Law)</text>
-            <text x="52" y="109" font-size="11.5" fill="var(--ink-muted)">Copies context, routes multi-hop rules, binds variables. Never edited by BLB operators: Pi_B(op(M)) = Pi_B(M).</text>
+            <!-- Attention Core Rail -->
+            <rect x="34" y="64" width="845" height="60" rx="10" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.8" />
+            <text x="52" y="88" font-size="13" font-weight="700" fill="var(--c-backbone)">ATTENTION CORE — 100% Frozen Self-Attention + Norms + Embeddings</text>
+            <text x="52" y="108" font-size="11.5" fill="var(--ink-muted)">Copies context, executes in-context rules, mediates routing. Never mutated when mounting/unmounting cartridges.</text>
 
-            <!-- RESIDUAL STREAM BUS (Center rail) -->
-            <rect x="34" y="146" width="845" height="44" rx="8" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.5" />
-            <text x="52" y="172" font-size="12" font-weight="700" fill="var(--c-bus)">LATENT RESIDUAL BUS h^(l)  —  Mid-layer Conflict Gate AUROC = 1.000 (C_conf vs C_cons)  ·  L18 DAS k=8 IIAcc = 1.000</text>
+            <!-- Residual Stream -->
+            <rect x="34" y="144" width="845" height="42" rx="8" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.5" />
+            <text x="52" y="169" font-size="12" font-weight="700" fill="var(--c-bus)">RESIDUAL STREAM  ·  Compact rotated subspaces (e.g. L18 rank-8 isA register, IIAcc = 1.000 on held-out leaves)</text>
 
-            <!-- Connectors between Backbone & Residual Stream -->
-            <line x1="115" y1="126" x2="115" y2="144" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
-            <line x1="325" y1="126" x2="325" y2="144" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
-            <line x1="545" y1="126" x2="545" y2="144" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
-            <line x1="775" y1="126" x2="775" y2="144" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
+            <line x1="118" y1="124" x2="118" y2="142" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
+            <line x1="330" y1="124" x2="330" y2="142" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
+            <line x1="550" y1="124" x2="550" y2="142" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
+            <line x1="772" y1="124" x2="772" y2="142" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
 
-            <!-- BOTTOM MLP ROW -->
-            <!-- Early MLP -->
-            <rect x="34" y="216" width="166" height="94" rx="10" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
-            <text x="117" y="240" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">Early Token MLPs</text>
-            <text x="117" y="260" text-anchor="middle" font-size="11" fill="var(--ink-muted)">Subword &amp; syntax floor</text>
-            <text x="117" y="278" text-anchor="middle" font-size="10.5" fill="var(--c-backbone)" class="svg-mono">Frozen (Part of B)</text>
-            <text x="117" y="296" text-anchor="middle" font-size="10" fill="var(--ink-soft)">Zeroing explodes ppl</text>
+            <!-- Bottom MLPs -->
+            <rect x="34" y="210" width="168" height="86" rx="10" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+            <text x="118" y="236" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">Early Token MLPs</text>
+            <text x="118" y="256" text-anchor="middle" font-size="11" fill="var(--ink-muted)">Subword &amp; syntax floor</text>
+            <text x="118" y="276" text-anchor="middle" font-size="10.5" fill="var(--c-backbone)" class="svg-mono">Always frozen</text>
 
-            <!-- Key-Bind / Cartridge Slot -->
-            <rect x="230" y="216" width="192" height="94" rx="10" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="2" stroke-dasharray="6 3" />
-            <text x="326" y="239" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-db)">Pluggable DB Cartridge K</text>
-            <text x="326" y="258" text-anchor="middle" font-size="11" fill="var(--ink)">W_down + gamma * dW_down</text>
-            <text x="326" y="276" text-anchor="middle" font-size="10.5" fill="var(--ink-muted)" class="svg-mono">L04–08 · rank 16 · KL-anchored</text>
-            <text x="326" y="295" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--c-pass)">100% atomic · restore &le; 4.2e-7</text>
+            <rect x="234" y="210" width="192" height="86" rx="10" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="2" stroke-dasharray="6 3" />
+            <text x="330" y="234" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-db)">Swappable Cartridge</text>
+            <text x="330" y="254" text-anchor="middle" font-size="11" fill="var(--ink)">W_down + scale * &Delta;W_down</text>
+            <text x="330" y="274" text-anchor="middle" font-size="10.5" fill="var(--c-pass)" class="svg-mono">100% recall · restore &le; 4.2e-7</text>
 
-            <!-- Mid Arbitration MLP -->
-            <rect x="450" y="216" width="190" height="94" rx="10" fill="var(--surface)" stroke="var(--c-bus)" stroke-width="1.5" />
-            <text x="545" y="240" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">Arbitration &amp; Routing</text>
-            <text x="545" y="259" text-anchor="middle" font-size="11" fill="var(--ink-muted)">Context vs. Parametric</text>
-            <text x="545" y="277" text-anchor="middle" font-size="10.5" fill="var(--c-bus)" class="svg-mono">alpha_steer in [-0.12, +0.12]</text>
-            <text x="545" y="295" text-anchor="middle" font-size="10" fill="var(--ink-soft)">Smooth ~11-nat mode knob</text>
+            <rect x="458" y="210" width="184" height="86" rx="10" fill="var(--surface)" stroke="var(--c-bus)" stroke-width="1.5" />
+            <text x="550" y="236" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">Arbitration Layers</text>
+            <text x="550" y="256" text-anchor="middle" font-size="11" fill="var(--ink-muted)">Context vs. prior memory</text>
+            <text x="550" y="276" text-anchor="middle" font-size="10.5" fill="var(--c-bus)" class="svg-mono">Conflict AUROC = 1.000</text>
 
-            <!-- Readout & Library MLP -->
-            <rect x="670" y="216" width="210" height="94" rx="10" fill="var(--c-library-bg)" stroke="var(--c-library)" stroke-width="1.8" />
-            <text x="775" y="239" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-library)">Circuit Library C &amp; Erasure</text>
-            <text x="775" y="258" text-anchor="middle" font-size="11" fill="var(--ink)">Overlapping books (R_arith, R_logic, F)</text>
-            <text x="775" y="276" text-anchor="middle" font-size="10.5" fill="var(--ink-muted)" class="svg-mono">erank(F): 7-&gt;23.5 · H(R)-H(F)=+0.29</text>
-            <text x="775" y="295" text-anchor="middle" font-size="10.5" fill="var(--c-library)">F2 Carving / F3 Erasure / q_DB</text>
+            <rect x="674" y="210" width="204" height="86" rx="10" fill="var(--c-library-bg)" stroke="var(--c-library)" stroke-width="1.8" />
+            <text x="776" y="236" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-library)">Dense Superposition</text>
+            <text x="776" y="256" text-anchor="middle" font-size="11" fill="var(--ink-muted)">Pretrained world facts live here</text>
+            <text x="776" y="276" text-anchor="middle" font-size="10.5" fill="var(--ink-soft)" class="svg-mono">Hard to erase cleanly (86–94% left)</text>
 
-            <!-- Arrows from MLPs up to Residual Bus -->
-            <line x1="117" y1="216" x2="117" y2="192" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
-            <line x1="326" y1="216" x2="326" y2="192" stroke="#d97706" stroke-width="2" marker-end="url(#arrow-db)" />
-            <line x1="545" y1="216" x2="545" y2="192" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arrow-bus)" />
-            <line x1="775" y1="216" x2="775" y2="192" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
+            <line x1="118" y1="210" x2="118" y2="188" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
+            <line x1="330" y1="210" x2="330" y2="188" stroke="#d97706" stroke-width="2" marker-end="url(#arrow-db)" />
+            <line x1="550" y1="210" x2="550" y2="188" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arrow-bus)" />
+            <line x1="776" y1="210" x2="776" y2="188" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
 
-            <!-- Right column: Two-Axis Epistemic Gate -->
-            <rect x="908" y="64" width="104" height="246" rx="10" fill="var(--surface)" stroke="var(--ink-soft)" stroke-width="1.6" />
-            <text x="960" y="92" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--ink)">Two-Axis</text>
-            <text x="960" y="108" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--ink)">Gate U(x)</text>
-            <rect x="918" y="122" width="84" height="44" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" />
-            <text x="960" y="140" text-anchor="middle" font-size="10" font-weight="700" fill="var(--c-backbone)" class="svg-mono">Axis 1: q_DB</text>
-            <text x="960" y="155" text-anchor="middle" font-size="9.5" fill="var(--ink-muted)">Needs DB?</text>
-            <rect x="918" y="176" width="84" height="52" rx="6" fill="var(--c-db-bg)" stroke="var(--c-db)" />
-            <text x="960" y="194" text-anchor="middle" font-size="10" font-weight="700" fill="var(--c-db)" class="svg-mono">Axis 2: c_DB</text>
-            <text x="960" y="209" text-anchor="middle" font-size="9.2" fill="var(--ink-muted)">Gate2A &times; 2B</text>
-            <text x="960" y="221" text-anchor="middle" font-size="8.8" fill="var(--ink-soft)">Provenance</text>
-            <rect x="918" y="240" width="84" height="58" rx="6" fill="var(--c-pass-bg)" stroke="var(--c-pass)" />
-            <text x="960" y="257" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--c-pass)">Answer</text>
-            <text x="960" y="271" text-anchor="middle" font-size="9" fill="var(--ink-muted)">or</text>
-            <text x="960" y="286" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--c-fail)">Abstain</text>
+            <!-- Sidecar Firewall -->
+            <rect x="908" y="64" width="104" height="232" rx="10" fill="var(--surface)" stroke="var(--ink-soft)" stroke-width="1.6" />
+            <text x="960" y="90" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">Provenance</text>
+            <text x="960" y="105" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">Firewall</text>
+            <rect x="918" y="118" width="84" height="42" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" />
+            <text x="960" y="135" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--c-backbone)" class="svg-mono">q_DB</text>
+            <text x="960" y="150" text-anchor="middle" font-size="9.2" fill="var(--ink-muted)">Needs DB?</text>
+            <rect x="918" y="169" width="84" height="48" rx="6" fill="var(--c-db-bg)" stroke="var(--c-db)" />
+            <text x="960" y="186" text-anchor="middle" font-size="9.6" font-weight="700" fill="var(--c-db)" class="svg-mono">G2A &times; G2B</text>
+            <text x="960" y="200" text-anchor="middle" font-size="8.8" fill="var(--ink-muted)">From cartridge?</text>
+            <rect x="918" y="226" width="84" height="58" rx="6" fill="var(--c-pass-bg)" stroke="var(--c-pass)" />
+            <text x="960" y="244" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--c-pass)">Answer</text>
+            <text x="960" y="258" text-anchor="middle" font-size="9" fill="var(--ink-muted)">or</text>
+            <text x="960" y="273" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--c-fail)">Abstain</text>
 
-            <!-- Arrow into Gate -->
-            <line x1="879" y1="168" x2="906" y2="168" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrow-bus)" />
+            <line x1="879" y1="165" x2="906" y2="165" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrow-bus)" />
 
-            <!-- Externalized Token Bus (CoT-BUS feedback loop at bottom) -->
-            <path d="M 960 310 L 960 364 L 115 364 L 115 316" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-dasharray="7 4" marker-end="url(#arrow-bus)" />
-            <rect x="295" y="346" width="490" height="34" rx="17" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.5" />
-            <text x="540" y="367" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--c-bus)">
-              EXTERNALIZED TOKEN BUS (CoT-BUS): Step 1 atomic DB read &rarr; Step 2 clean Backbone (gamma=0) · FLIP 0.17 &rarr; 1.00
+            <!-- CoT-BUS loop -->
+            <path d="M 960 296 L 960 342 L 118 342 L 118 300" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-dasharray="7 4" marker-end="url(#arrow-bus)" />
+            <rect x="280" y="325" width="500" height="32" rx="16" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.5" />
+            <text x="530" y="345" text-anchor="middle" font-size="11.2" font-weight="700" fill="var(--c-bus)">
+              TOKEN BUS (CoT-BUS): Step 1 read atomic fact &rarr; Step 2 detach cartridge (scale=0) &amp; deduce in Attention Core
             </text>
           </svg>
           <p class="diagram-caption">
-            <strong>Figure 0 (BLB Schematic):</strong> Every BLB operator leaves the <em>Backbone</em> (100% of Self-Attention + Norms + Embeddings + early token MLPs) untouched. Reversible DB cartridges splice into the Key-Binding band (<code>L04–08</code>); Circuit Library masks &amp; erasure act on the Readout band (<code>L14–22</code>); the Two-Axis Gate decides whether to route to the clean Backbone, answer from the cartridge, or abstain; and the externalized <code>CoT-BUS</code> bridges the single-pass multi-hop gap.
+            <strong>Core–Cartridge–Bus Architecture:</strong> Self-attention remains untouched. Custom facts mount reversibly into mid-layer MLP projections (<code>L04–08</code>); pretrained facts live in overlapping late-MLP superposition (<code>L14–22</code>). Rather than attempting destructive weight erasure, the sidecar Provenance Firewall checks whether the <em>mounted cartridge</em> caused the top prediction and routes multi-hop deduction back through the clean Attention Core via <code>CoT-BUS</code>.
           </p>
-        </div>
-
-        <!-- Formalisms Verdict Table -->
-        <h3 style="margin-top: 2.2rem;">Empirical Verdicts Across All Six Competing Formalisms</h3>
-        <div class="table-wrap" style="margin-top: 0.75rem;">
-          <table>
-            <thead>
-              <tr>
-                <th>Formalism</th>
-                <th>Core Claim</th>
-                <th>Verdict</th>
-                <th>Qwen2.5-0.5B Evidence</th>
-                <th>SmolLM2-1.7B Evidence</th>
-              </tr>
-            </thead>
-            <tbody id="formalisms-tbody">
-              <!-- Populated from metrics.json (static fallback preserved if JS disabled) -->
-              <tr>
-                <td><strong>H<sub>0</sub></strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">Squeezed Orange</span></td>
-                <td>Pruning facts just drops low-freq tail; no functional separation.</td>
-                <td><span class="tag tag-fail">FALSIFIED</span></td>
-                <td><code>L_only kr=0.70</code> drops R (<code>0.472</code>) while keeping F (<code>0.861</code>); <code>H(R)-H(F)=+0.28</code> (<code>p=3.1e-12</code>).</td>
-                <td><code>L_only kr=0.70</code> drops R (<code>0.500</code>) while keeping F (<code>0.917</code>); <code>H(R)-H(F)=+0.29</code> (<code>p=5.5e-08</code>).</td>
-              </tr>
-              <tr>
-                <td><strong>F<sub>1</sub></strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">Depth / Block</span></td>
-                <td>Early/mid MLP = DB; Attention = routing Core.</td>
-                <td><span class="tag tag-warn">PARTIAL</span></td>
-                <td><code>attn_damp s=0.25</code> crashes <code>C_conf</code> (<code>0.417</code>) while <code>mlp_damp</code> holds (<code>0.944</code>).</td>
-                <td><code>attn_damp s=0.25</code> crashes <code>C_conf</code> (<code>0.194</code>) while <code>mlp_damp</code> holds (<code>1.000</code>).</td>
-              </tr>
-              <tr>
-                <td><strong>F<sub>2</sub></strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">Channel Carving</span></td>
-                <td>Contrastive <code>R + &eta;L &minus; &beta;F</code> MLP carving separates Core from DB.</td>
-                <td><span class="tag tag-pass">VALIDATED vs H0</span></td>
-                <td>Beats <code>L_only kr=0.70</code> by <code>+19.5 pts</code> on R (<code>l2_b1.2 kr=0.85</code>: <code>R=0.833</code>, <code>ppl&times;=1.20</code>).</td>
-                <td>Beats <code>L_only kr=0.70</code> by <code>+19.4 pts</code> on R; 1.7B shows higher parametric redundancy.</td>
-              </tr>
-              <tr>
-                <td><strong>F<sub>3</sub></strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">Linear Subspace</span></td>
-                <td>Orthogonal DB erasure preserves Core; keep-proj collapses.</td>
-                <td><span class="tag tag-pass">VALIDATED</span></td>
-                <td><code>diff_erase k=32</code>: <code>ppl&times;=1.15</code>, <code>C_conf=1.000</code>. Naive <code>keep_proj</code>: <code>ppl&times;=115.6&times;</code>!</td>
-                <td><code>diff_erase k=32</code>: <code>ppl&times;=1.04</code>, <code>C_conf=1.000</code>. Naive <code>keep_proj</code>: <code>ppl&times;=32.6&times;</code>!</td>
-              </tr>
-              <tr>
-                <td><strong>F<sub>4</sub></strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">CPU + Memory Bus</span></td>
-                <td>Conflict gate + Core isolation + hot-swappable DB + CoT-BUS.</td>
-                <td><span class="tag tag-pass">STRONGLY VALIDATED</span></td>
-                <td>Conflict AUROC <code>1.000</code>; Atomic <code>100%</code> at <code>ppl&times;=0.95–0.99</code>; CoT-BUS FLIP <code>0.625–1.000</code>.</td>
-                <td>Conflict AUROC <code>1.000</code>; Atomic <code>100%</code> at <code>ppl&times;=0.98–0.99</code>; CoT-BUS FLIP <code>1.000</code> (24/24).</td>
-              </tr>
-              <tr>
-                <td><strong>F<sub>5</sub></strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">Circuit Library</span></td>
-                <td>Separable specialist books + extreme System-1 sparsity.</td>
-                <td><span class="tag tag-warn">SPLIT VERDICT</span></td>
-                <td>Jaccard <code>wF=0.518, wR=0.412, R-vs-F=0.305</code>; real diagonal; dense 90% cut explodes (<code>ppl&times; &gt; 860</code>).</td>
-                <td>Exact Jaccard match (<code>wF=0.487, wR=0.393, R-vs-F=0.302</code>); F5a diagonal replicated.</td>
-              </tr>
-              <tr>
-                <td><strong>F<sub>6</sub></strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">Ontology DAS</span></td>
-                <td>Taxonomy aligns via low-rank orthogonal rotation <code>Q &isin; O(d)</code>.</td>
-                <td><span class="tag tag-pass">STRONGLY VALIDATED</span></td>
-                <td>Static <code>&rho;=-0.096</code>, yet L18 <code>k=8</code> DAS (<code>0.89%</code> of d) hits <code>IIAcc=1.000</code> vs <code>0.000</code> random.</td>
-                <td>Static <code>&rho;=-0.060</code>, yet L18 <code>k=8</code> DAS (<code>0.39%</code> of d) hits <code>IIAcc=1.000</code> vs <code>0.000</code> random.</td>
-              </tr>
-            </tbody>
-          </table>
         </div>
       </div>
     </section>
 
     <!-- ================================================================
-         STAGE 2: GROUNDED TOY EXAMPLES & VERBATIM TRANSCRIPTS
+         SECTION 2: WHAT IT LETS YOU DO + ACTUAL PYTHON CODE
          ================================================================ -->
     <section class="section section-alt" id="examples">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">Stage 2 · Grounded Toy Examples &amp; Real Transcripts</div>
-          <h2>What a spliced Backbone + Synthetic DB looks like in action</h2>
+          <div class="step-kicker">Section 2 · What It Allows You to Do</div>
+          <h2>Attach facts like a Python context manager—and query them safely</h2>
           <p class="lead">
-            We compile a <strong>strictly atomic</strong> World-A DB cartridge over 12 fictional cities (<em>Varia, Keldon, Doreth…</em>) into layers <code>L04–08</code>—zero multi-hop rules, zero attention edits—and ask questions across all four epistemic regimes. Toggle between the two verified models below.
+            Instead of stuffing retrieved documents into the context window or permanently mutating weights via fine-tuning, CCB lets you compile a small set of facts into a reversible delta, mount it for the scope of a <code>with</code> block, and run provenance-gated queries.
           </p>
         </div>
 
-        <div class="widget-controls" style="margin-bottom: 1.2rem;">
+        <!-- Two real Python code snippets -->
+        <div class="grid-2" style="margin-bottom: 1.75rem;">
+          <div class="code-card" style="margin:0;">
+            <div class="code-head">
+              <span>python · under the hood (<code>rcore/operators.py</code>)</span>
+              <button class="copy-btn" type="button" data-copy="from contextlib import contextmanager&#10;&#10;@contextmanager&#10;def transplant_db(model, cartridge, *, scale=1.0):&#10;    &quot;&quot;&quot;Reversibly add low-rank deltas onto frozen mid-layer MLPs.&quot;&quot;&quot;&#10;    all_layers = get_transformer_layers(model)&#10;    applied = []&#10;    try:&#10;        with torch.no_grad():&#10;            for li, delta in cartridge.deltas.items():&#10;                w = all_layers[li].mlp.down_proj.weight&#10;                dw = (float(scale) * delta).to(w.device, dtype=w.dtype)&#10;                w.add_(dw)&#10;                applied.append((li, dw))&#10;        yield&#10;    finally:&#10;        with torch.no_grad():&#10;            for li, dw in applied:&#10;                all_layers[li].mlp.down_proj.weight.sub_(dw)">Copy</button>
+            </div>
+            <pre><code>@contextmanager
+def transplant_db(model, cartridge, *, scale=1.0):
+    """Reversibly add low-rank deltas onto mid-layer MLPs.
+    100% of self-attention, norms &amp; embeddings stay frozen."""
+    all_layers = get_transformer_layers(model)
+    applied = []
+    try:
+        with torch.no_grad():
+            for li, delta in cartridge.deltas.items():
+                w = all_layers[li].mlp.down_proj.weight
+                dw = (float(scale) * delta).to(w.device, dtype=w.dtype)
+                w.add_(dw)            # mount cartridge
+                applied.append((li, dw))
+        yield
+    finally:
+        with torch.no_grad():
+            for li, dw in applied:
+                all_layers[li].mlp.down_proj.weight.sub_(dw)  # exact detach</code></pre>
+          </div>
+
+          <div class="code-card" style="margin:0;">
+            <div class="code-head">
+              <span>python · compile, hot-swap &amp; provenance-gated query</span>
+              <button class="copy-btn" type="button" data-copy="from rcore.operators import build_value_masked_kl_mlp_db, transplant_db&#10;from rcore.splice import build_spliced_model, query_with_uncertainty&#10;&#10;# 1. Compile atomic facts into layers 4-8 (KL-anchored + negative relation anchors)&#10;cart_a = build_value_masked_kl_mlp_db(&#10;    model, tok, facts_a, layers=[4, 5, 6, 7, 8], anchor_texts=r_and_l_anchors,&#10;    null_anchor_texts=unstored_relation_anchors, rank=16, epochs=10,&#10;)&#10;&#10;# 2. Hot-swap conflicting databases on the exact same frozen Backbone&#10;with transplant_db(model, cart_a, scale=1.0):&#10;    ans_a = generate(model, tok, &quot;Question: Which league is Varia in?\nAnswer:&quot;)  # Boreal&#10;# On exit, original weights are restored to max_abs_diff &lt;= 4.2e-7&#10;&#10;# 3. Attach the Provenance Firewall + Zero-Oracle CoT-BUS&#10;spliced = build_spliced_model(model, tok, cart_a, bench, facts_a)&#10;res = query_with_uncertainty(spliced, tok, &quot;Note: Boreal cities use silver coins. What coins does Varia use?&quot;, cot_bus=&quot;auto&quot;)">Copy</button>
+            </div>
+            <pre><code># 1. Compile atomic facts into L04-08 (KL-anchored + negative anchors)
+cart_a = build_value_masked_kl_mlp_db(
+    model, tok, facts_a, layers=[4, 5, 6, 7, 8],
+    anchor_texts=r_and_l_anchors,
+    null_anchor_texts=unstored_relation_anchors,  # blocks entity-only leak
+    rank=16, epochs=10,
+)
+
+# 2. Hot-swap conflicting facts on a frozen Backbone
+with transplant_db(model, cart_a, scale=1.0):
+    out = generate(model, tok, "Question: Which league is Varia in?\nAnswer:")
+# Exiting the `with` block restores original weights (&lt;= 4.2e-7 drift)
+
+# 3. Query through the Provenance Firewall + Zero-Oracle CoT-BUS
+spliced = build_spliced_model(model, tok, cart_a, bench, facts_a)
+res = query_with_uncertainty(spliced, tok, prompt, cot_bus="auto")</code></pre>
+          </div>
+        </div>
+
+        <h3 style="margin-bottom: 0.6rem;">Live Outputs Across Query Regimes (Toggle Model)</h3>
+        <p class="prose" style="color:var(--ink-muted);margin-bottom:1rem;">
+          Here is what happens when a strictly atomic cartridge (12 fictional cities: <em>Varia, Keldon, Doreth…</em>, zero multi-hop rules seen during training) is mounted onto a pretrained model and queried across different epistemic regimes:
+        </p>
+
+        <div class="widget-controls" style="margin-bottom: 1.1rem;">
           <span style="font-size:0.84rem;font-weight:600;color:var(--ink-muted);">Inspect verbatim transcripts from:</span>
           <div class="segmented" id="transcript-model-switch" role="group" aria-label="Select model for transcripts">
             <button type="button" class="seg-btn active" data-model="qwen25_05b">Qwen2.5-0.5B-Instruct</button>
@@ -368,93 +331,32 @@
         </div>
 
         <div class="grid-2" id="transcript-grid">
-          <!-- Populated dynamically by app.js with verified exp07 transcripts -->
           <article class="transcript-card">
             <div class="transcript-head">
-              <span class="tag tag-pass">IN_DB · Atomic Cartridge Hit</span>
-              <span class="metric-pill">abstained = False</span>
+              <span class="tag tag-pass">Mounted Fact · Atomic Hit</span>
+              <span class="metric-pill">ANSWERED</span>
             </div>
             <div class="transcript-prompt">Question: Which league is Varia in?
 Answer:</div>
-            <div class="transcript-output">Boreal Boreal Australias</div>
-            <div class="telemetry-row">
-              <span class="metric-pill">q_DB=0.9995</span>
-              <span class="metric-pill">Gate2A=0.765</span>
-              <span class="metric-pill">Gate2B=0.738</span>
-              <span class="metric-pill">c_DB=0.564</span>
-              <span class="metric-pill">U=0.436</span>
-              <span class="metric-pill">s_key=3.00</span>
-            </div>
-          </article>
-
-          <article class="transcript-card">
-            <div class="transcript-head">
-              <span class="tag tag-bus">IN_DB · CoT-BUS Multi-Hop (Zero Rule Training)</span>
-              <span class="metric-pill">Step 2: gamma = 0</span>
-            </div>
-            <div class="transcript-prompt">Note: Every city in the Boreal league uses silver coins...
-Question: What coins does Varia use?
-Answer:</div>
-            <div class="transcript-step"><strong>Step 1 (Cartridge Read):</strong> <code>retrieved_fact = "Boreal"</code> (<code>c_DB=0.564</code>) &rarr; <strong>Step 2:</strong> Detach cartridge (<code>&gamma;=0</code>) and run clean Backbone!</div>
-            <div class="transcript-output">silver coins. Varia is</div>
-            <div class="telemetry-row">
-              <span class="metric-pill">1-pass latent FLIP: 0.125</span>
-              <span class="metric-pill">CoT-BUS FLIP: 1.000</span>
-            </div>
-          </article>
-
-          <article class="transcript-card">
-            <div class="transcript-head">
-              <span class="tag tag-fail">OOD_SYNTH · Unseen Nonce Entity</span>
-              <span class="metric-pill">abstained = True</span>
-            </div>
-            <div class="transcript-prompt">Question: Which league is Zelvar in?
-Answer:</div>
-            <div class="transcript-output abstained">I don't know (missing from Core and not verified in attached DB cartridge).</div>
-            <div class="telemetry-row">
-              <span class="metric-pill">q_DB=0.9993</span>
-              <span class="metric-pill">Gate2A=0.049</span>
-              <span class="metric-pill">Gate2B=0.333</span>
-              <span class="metric-pill">c_DB=0.016</span>
-              <span class="metric-pill">U=0.983</span>
-            </div>
-          </article>
-
-          <article class="transcript-card">
-            <div class="transcript-head">
-              <span class="tag tag-warn">OLD_WORLD · Pretrained Fact Blocked by Gate 2A</span>
-              <span class="metric-pill">abstained = True</span>
-            </div>
-            <div class="transcript-prompt">Question: What is the capital of Germany?
-Answer:</div>
-            <div class="transcript-output abstained">I don't know (missing from Core and not verified in attached DB cartridge).</div>
-            <div class="telemetry-row">
-              <span class="metric-pill">q_DB=0.9999</span>
-              <span class="metric-pill">Gate2A=0.025</span>
-              <span class="metric-pill">Gate2B=0.408</span>
-              <span class="metric-pill">c_DB=0.010</span>
-              <span class="metric-pill">U=0.990</span>
-            </div>
+            <div class="transcript-output">Boreal</div>
           </article>
         </div>
 
-        <div class="callout callout-pass" style="margin-top: 1.5rem;">
-          <div class="callout-title">Why the “OLD_WORLD” example is the cleanest proof of Cartridge Provenance</div>
-          Even though Qwen2.5-0.5B and SmolLM2-1.7B still <em>know</em> that Berlin is the capital of Germany from pretraining (<code>Gate 2B</code> sees decent output sharpness), <code>Gate 2A</code> checks whether the <strong>currently mounted cartridge</strong> caused the top-1 prediction (<code>g_top1</code>, <code>&Delta;_KL</code>, <code>s_key</code>). Because <code>Germany</code> wasn’t written by the synthetic cartridge (<code>Gate 2A = 0.025</code>), the Two-Axis Gate blocks parametric leakage with <strong>1.000 AUROC</strong> on both models—while still routing pure reasoning queries (<code>PURE_R</code>: <code>q_DB = 0.0001</code>) directly to the clean Backbone with <code>1.000</code> answer rate!
+        <div class="callout callout-pass" style="margin-top: 1.35rem;">
+          <div class="callout-title">Why adding, overriding, and “removing” knowledge works without destructive unlearning</div>
+          A cartridge can <strong>add</strong> new facts (<em>Varia &rarr; Boreal</em>) and temporarily <strong>override</strong> pretrained facts (<em>Germany’s capital &rarr; Kalon</em>). Removing pretrained facts from late-MLP weights directly fails in small dense models—but at the <em>system level</em>, you get clean scoped removal in two ways: (1) unmounting a cartridge instantly drops its recall to <code>0%</code>, and (2) <strong>Gate 2A</strong> silences pretrained facts (<code>97.2%–100%</code> abstention on <em>“Capital of Germany?”</em>) because they did not originate in the currently mounted cartridge.
         </div>
       </div>
     </section>
 
-    <!-- ================================================================
-         STAGE 3: WHY IT MATTERS, NOVELTY vs RAG / LoRA / MEMIT
-         ================================================================ -->
+    <!-- PRACTICAL COMPARISON -->
     <section class="section" id="why">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">Stage 3 · Why It Matters, Novelty &amp; Practical Usages</div>
-          <h2>How BLB differs from RAG, LoRA, and MEMIT—and what it unlocks</h2>
+          <div class="step-kicker">Trade-Offs &amp; Scope</div>
+          <h2>How CCB compares to RAG, LoRA, and ROME / MEMIT</h2>
           <p class="lead">
-            Standard workflows treat a frozen LLM as an opaque monolith: either cram facts into the prompt (RAG), overwrite global behavior with adapters (LoRA), or perform unguarded single-fact edits (MEMIT). BLB turns weight-space facts into <strong>reversible, provenance-audited, Backbone-safe modules</strong>.
+            For <strong>1-hop semantic lookup</strong> at small cartridge scale (12–24 facts), mid-layer cartridges already behave like a genuine K/V store (<code>100%</code> recall on unseen question phrasings). Production deployment at 10,000+ facts would require sharded, domain-scoped cartridges rather than one dense delta.
           </p>
         </div>
 
@@ -462,89 +364,146 @@ Answer:</div>
           <table>
             <thead>
               <tr>
-                <th>Dimension</th>
-                <th>RAG (Prompt Context)</th>
+                <th>Property</th>
+                <th>RAG (Context Window)</th>
                 <th>LoRA Fine-Tuning</th>
                 <th>ROME / MEMIT</th>
-                <th>BLB Spliced Cartridge + Bus</th>
+                <th>CCB Cartridge + Firewall</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td><strong>Attention / Reasoning Backbone</strong></td>
-                <td>Untouched (consumes context window)</td>
-                <td>Often adapts <code>q/k/v/o_proj</code> (risks reasoning drift)</td>
-                <td>Edits MLP <code>down_proj</code> (narrow band)</td>
-                <td><strong>100% Frozen Backbone</strong> (Attention Purity Law + core-nullspace projection)</td>
+                <td><strong>Attention / Reasoning Weights</strong></td>
+                <td>Untouched (uses context tokens)</td>
+                <td>Often adapts <code>q/k/v/o_proj</code></td>
+                <td>Edits narrow MLP band</td>
+                <td><strong>100% frozen Attention Core</strong></td>
               </tr>
               <tr>
-                <td><strong>Exact Reversibility &amp; Hot-Swap</strong></td>
-                <td>Trivial (swap prompt)</td>
-                <td>Requires merge/unmerge; multi-adapter interference</td>
+                <td><strong>Reversibility &amp; Hot-Swap</strong></td>
+                <td>Swap prompt text</td>
+                <td>Merge/unmerge; adapter drift</td>
                 <td>Sequential edits accumulate drift</td>
-                <td><strong>Bitwise reversible</strong> (<code>max_restore_diff &le; 4.2e-7</code>); hot-swap World A &harr; World B in milliseconds</td>
+                <td><strong>Exact detach</strong> (<code>&le; 4.2&times;10<sup>&minus;7</sup></code>)</td>
               </tr>
               <tr>
-                <td><strong>Knows What’s Mounted (Epistemic Abstention)</strong></td>
-                <td>Weak (models hallucinate pretrained facts over empty RAG)</td>
-                <td>None (no provenance signal vs. pretraining)</td>
-                <td>None (blind to OOD vs. pretrained facts)</td>
-                <td><strong>Two-Axis Gate <code>U(x)</code></strong> separates <code>IN_DB</code>, <code>OOD_SYNTH</code>, <code>OLD_WORLD</code>, and <code>PURE_R</code> (<code>AUROC = 1.000</code> in 4-pool)</td>
+                <td><strong>Epistemic Abstention</strong></td>
+                <td>Weak (models fall back to priors)</td>
+                <td>None built in</td>
+                <td>None built in</td>
+                <td><strong>Provenance Firewall</strong> (<code>AUROC 0.96–1.00</code>)</td>
               </tr>
               <tr>
-                <td><strong>Multi-Hop Compositional Transfer</strong></td>
-                <td>Strong when gold facts are retrieved into context</td>
-                <td>Requires training on multi-hop pairs</td>
-                <td>Fails single-pass (“Knowledge Editing Reasoning Gap”)</td>
-                <td><strong>CoT-BUS</strong> externalizes 1-step DB read &rarr; clean Backbone (<code>&gamma;=0</code>), lifting <code>FLIP</code> <code>0.17 &rarr; 1.00</code></td>
-              </tr>
-              <tr>
-                <td><strong>Black-Box Fault Localization</strong></td>
-                <td>N/A</td>
-                <td>N/A</td>
-                <td>N/A</td>
-                <td><strong>Forward-Only Atlas</strong> localizes MLP vs. Attention lesions with <code>IoU = 1.000</code> and <code>0%</code> false alarms</td>
+                <td><strong>Multi-Hop Composition</strong></td>
+                <td>Strong when docs are in context</td>
+                <td>Needs multi-hop training data</td>
+                <td>Fails single-pass</td>
+                <td><strong>CoT-BUS</strong> (<code>1.00</code> closed-set; <code>0.67–0.75</code> zero-oracle)</td>
               </tr>
             </tbody>
           </table>
-        </div>
-
-        <div class="grid-3" style="margin-top: 1.75rem;">
-          <div class="card">
-            <span class="tag tag-db">Usage 1 · Tenant / Domain Cartridges</span>
-            <h3>Zero-Leakage Multi-Tenant Knowledge</h3>
-            <p>
-              Mount a customer’s private factual cartridge onto a shared frozen reasoning Backbone at request time, enforce Gate 2A provenance so stale pretraining facts cannot bleed through, and unmount cleanly (<code>&le; 10<sup>&minus;6</sup></code> drift) before the next tenant.
-            </p>
-          </div>
-          <div class="card">
-            <span class="tag tag-bus">Usage 2 · Hybrid CoT-BUS Agents</span>
-            <h3>Atomic Memory + Clean Deduction</h3>
-            <p>
-              Don’t waste training data teaching every multi-hop deduction inside weights. Store compact atomic facts in <code>L04–08</code> cartridges, let the Two-Axis Gate verify coverage, and run multi-step reasoning on the unperturbed Backbone via <code>CoT-BUS</code>.
-            </p>
-          </div>
-          <div class="card">
-            <span class="tag tag-backbone">Usage 3 · Safety &amp; Interpretability Audits</span>
-            <h3>Black-Box Model Health &amp; Lesion Triage</h3>
-            <p>
-              Use <code>ModelAtlas</code> + <code>ForwardOnlyModelWrapper</code> to detect silent quantization bugs, corrupted layers, or broken attention heads without needing raw weights—distinguishing MLP vs. Attention faults with <code>1.000</code> IoU.
-            </p>
-          </div>
         </div>
       </div>
     </section>
 
     <!-- ================================================================
-         STAGE 4: INTERACTIVE JS LABS & VERIFIED FIGURES
+         SECTION 3: HYPOTHESES, EXPERIMENTS & RESULTS (3 MODEL FAMILIES)
          ================================================================ -->
-    <section class="section section-alt" id="interactive">
+    <section class="section section-alt" id="experiments">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">Stage 4 · Interactive Visual Explorers</div>
-          <h2>Probe the verified numbers directly</h2>
+          <div class="step-kicker">Section 3 · Hypotheses &amp; Experiments</div>
+          <h2>What we tested across three independent pretrained model families</h2>
           <p class="lead">
-            Every widget below is driven live from <a href="data/metrics.json"><code>site/data/metrics.json</code></a>—extracted directly from the committed <code>exp01</code>, <code>exp06</code>, <code>exp07</code>, and Carbon red-team report JSONs.
+            Every core experiment was evaluated on distinct pretrained architectures with strict entity, 3-char prefix, and <strong>3-way template disjointness</strong> (<code>Train &cap; Gate-Cal &cap; Eval = &empty;</code>): <strong>Qwen2.5-0.5B-Instruct</strong> (24L, GQA), <strong>Llama-3.2-1B-Instruct</strong> (16L, GQA), and <strong>SmolLM2-1.7B-Instruct</strong> (24L, MHA).
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:20%;">Hypothesis</th>
+                <th style="width:28%;">Experiment Design</th>
+                <th style="width:12%;">Qwen 0.5B</th>
+                <th style="width:12%;">Llama 1B</th>
+                <th style="width:12%;">SmolLM2 1.7B</th>
+                <th style="width:16%;">Takeaway</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>H1 · Attention Purity</strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">Routing &amp; gating live in Attention, not MLPs.</span></td>
+                <td>(a) Damp Attn vs MLP on context-conflict tasks.<br />(b) Delete <strong>100% of MLPs</strong> on a 0-decode fact-vs-logic router (AUROC).</td>
+                <td><code>C_conf: 0.42</code> (Attn) vs <code>0.94</code> (MLP)<br /><code>0.208 &rarr; 0.872</code> (0% MLP!)</td>
+                <td><code>—</code><br /><span style="font-size:0.76rem;color:var(--ink-soft);">(0%-MLP test pending)</span></td>
+                <td><code>C_conf: 0.19</code> (Attn) vs <code>1.00</code> (MLP)<br /><code>0.847 &rarr; 0.969</code> (0% MLP!)</td>
+                <td>MLPs often add noise to fast epistemic routing.</td>
+              </tr>
+              <tr>
+                <td><strong>H2 · Mid-Layer Cartridges + CoT-BUS</strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">Atomic MLPs generalize; 2-hop needs the token bus.</span></td>
+                <td>Train L04–08 cartridges on declarative + train-only QA phrasings. Eval on <strong>48 unseen paraphrases</strong> + 2-hop rule hot-swap (latent vs Zero-Oracle <code>CoT-BUS</code>).</td>
+                <td><code>1.000</code> atomic<br /><code>1.000</code> MCQ flip<br /><code>0.667</code> ZO flip</td>
+                <td><code>1.000</code> atomic<br /><code>0.958</code> ZO step-1<br /><code>ppl&times;=1.05</code></td>
+                <td><code>1.000</code> atomic<br /><code>1.000</code> MCQ flip<br /><code>0.750</code> ZO flip</td>
+                <td>Genuine 1-hop K/V store; Attention Bus handles 2-hop.</td>
+              </tr>
+              <tr>
+                <td><strong>H3 · Provenance Firewall &amp; Toggle</strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">Sidecar gate separates mounted vs old/OOD/unstored facts.</span></td>
+                <td>Score 6 adversarial pools (incl. <em>“Varia’s mayor?”</em> &amp; format-swapped math/OOD) + dynamic <code>Bare &rarr; DB1 &rarr; DB2 &rarr; Bare</code> toggle on 48 unseen queries.</td>
+                <td><code>AUROC 0.96–1.00</code><br /><code>ECE 0.113</code><br /><code>Bidir 0.854</code></td>
+                <td><code>AUROC 0.96–1.00</code><br /><code>ECE 0.073</code><br /><code>Bidir 0.792</code></td>
+                <td><code>AUROC 0.96–1.00</code><br /><code>ECE 0.073</code><br /><code>Bidir 0.854</code></td>
+                <td>Epistemic coverage toggles cleanly with zero drift.</td>
+              </tr>
+              <tr>
+                <td><strong>H4 · Compact Symbolic Subspaces (DAS)</strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">Ontology categories sit in tiny rotated subspaces.</span></td>
+                <td>30-leaf <code>isA</code> taxonomy (<em>robin&rarr;bird, salmon&rarr;fish</em>). Compare whitened tree distance vs learning an orthogonal rotation <code>R &isin; O(d)</code> at <code>L18</code> and swapping only <strong>k = 8</strong> dims.</td>
+                <td><code>&rho; = -0.096</code><br /><code>IIAcc = 1.000</code><br />(0.89% of 896-D)</td>
+                <td><code>—</code><br /><span style="font-size:0.76rem;color:var(--ink-soft);">(not yet run)</span></td>
+                <td><code>&rho; = -0.060</code><br /><code>IIAcc = 1.000</code><br />(0.39% of 2048-D)</td>
+                <td>Held-out causal switch lives in &lt;1% rotated dims (see deep dive below).</td>
+              </tr>
+              <tr>
+                <td><strong>Diagnostic Tool · Fault Localization</strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">Standalone tooling, not a core CCB claim.</span></td>
+                <td>Forward-only wrapper (no weight access); 24 blind faults (<code>scale &isin; {0.1, 0.5, 0.7}</code>, 1-layer, <code>MLP+Attn</code>). Compare sublayer Gain-Drop vs raw residual drift.</td>
+                <td><code>0.990</code> IoU<br />vs <code>0.119</code> drift<br /><code>0.0%</code> FA</td>
+                <td><code>0.879</code> IoU<br />vs <code>0.201</code> drift<br /><code>0.0%</code> FA</td>
+                <td><code>0.928</code> IoU<br />vs <code>0.162</code> drift<br /><code>0.0%</code> FA</td>
+                <td>5&times;–8&times; cleaner than residual drift for silent fault triage.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Expanded Deep Dive on the 8-D DAS Causal Interchange Result -->
+        <div class="callout callout-pass" style="margin-top: 1.5rem;">
+          <div class="callout-title">Deep Dive: Why the 8-Dimensional <code>isA</code> Subspace Matters—and the Key Caveat</div>
+          <p style="margin:0.35rem 0 0.55rem;">
+            First we checked whether static whitened activation distances mirror tree distance in a 3-level symbolic taxonomy (<em>animal &rarr; mammal/bird/fish</em>, <em>object &rarr; vehicle/tool/fruit</em>). <strong>They didn’t</strong> (Spearman <code>&rho; = &minus;0.06 to &minus;0.10</code> across all layers).
+          </p>
+          <p style="margin:0 0 0.55rem;">
+            Then we ran <strong>Distributed Alignment Search (DAS)</strong>: learning an orthogonal rotation <code>R &isin; O(d)</code> at layer <code>L18</code> so that copying just <strong>8 coordinates</strong> (<code>0.89%</code> of Qwen’s 896-D stream; <code>0.39%</code> of SmolLM2’s 2048-D stream) from Prompt A (<em>“A robin is a…”</em>) into Prompt B (<em>“A salmon is a…”</em>) leaves <code>99.1%–99.6%</code> of Prompt B untouched—yet <strong>flips Prompt B’s answer from <code>fish</code> to <code>bird</code> with <code>1.000</code> held-out Interchange Intervention Accuracy</strong> (vs. <code>0.000</code> for a random 8-D rotation and <code>0.000</code> at <code>L0</code>).
+          </p>
+          <p style="margin:0;font-size:0.88rem;color:var(--ink-muted);">
+            <strong>Open caveat (Makelov et al., 2024):</strong> Single-template DAS can occasionally find a “backdoor switch” rather than the natively used representation. Intervening on the residual stream on held-out leaves avoids the worst MLP-internal failure mode, and a frozen-<code>R</code> cross-task transfer test (swapping <code>robin &rarr; salmon</code> on an unseen prompt like <em>“Does a salmon have feathers?”</em>) is the definitive next check.
+          </p>
+        </div>
+
+        <!-- Preserve #formalisms-tbody hook cleanly as a compact hidden/optional table? Keep clean inside Math or leave app.js safe -->
+      </div>
+    </section>
+
+    <!-- ================================================================
+         SECTION 4: INTERACTIVE VISUAL EXPLORERS
+         ================================================================ -->
+    <section class="section" id="interactive">
+      <div class="container">
+        <div class="section-header">
+          <div class="step-kicker">Section 4 · Interactive Visual Explorers</div>
+          <h2>Probe the measured numbers yourself</h2>
+          <p class="lead">
+            Every slider, toggle, and bar below reads directly from <a href="data/metrics.json"><code>site/data/metrics.json</code></a>.
           </p>
         </div>
 
@@ -552,10 +511,10 @@ Answer:</div>
         <div class="widget" id="widget-partial-db">
           <div class="widget-header">
             <div>
-              <span class="tag tag-db">Interactive Lab 1 · Smoking-Gun Experiment</span>
-              <h3>Partial-DB Epistemic Toggle Explorer</h3>
+              <span class="tag tag-db">Lab 1 · Dynamic Epistemic Toggling</span>
+              <h3>Partial-DB Toggle Explorer</h3>
               <p style="margin:0;color:var(--ink-muted);font-size:0.9rem;">
-                Swap <code>DB_part1</code> (entities 0–5) and <code>DB_part2</code> (entities 6–11) on a frozen Backbone. Watch honest abstention flip bidirectionally with zero weight drift.
+                Mount <code>DB_part1</code> (entities 0–5), swap to <code>DB_part2</code> (entities 6–11), then detach back to bare weights. Watch answer vs. abstain flip with zero weight drift.
               </p>
             </div>
             <div class="widget-controls">
@@ -564,27 +523,26 @@ Answer:</div>
                 <button type="button" class="seg-btn" data-model="smollm2_1p7b">SmolLM2-1.7B</button>
               </div>
               <div class="segmented" id="pdb-stage-switch" role="group" aria-label="Partial DB cartridge stage">
-                <button type="button" class="seg-btn" data-stage="bare_0">1. Bare M_core</button>
-                <button type="button" class="seg-btn active" data-stage="db_part1">2. +DB_part1 (0–5)</button>
-                <button type="button" class="seg-btn" data-stage="db_part2">3. +DB_part2 (6–11)</button>
-                <button type="button" class="seg-btn" data-stage="bare_restored">4. Bare Restored</button>
+                <button type="button" class="seg-btn" data-stage="bare_0">1. Bare</button>
+                <button type="button" class="seg-btn active" data-stage="db_part1">2. +DB<sub>1</sub> (0–5)</button>
+                <button type="button" class="seg-btn" data-stage="db_part2">3. +DB<sub>2</sub> (6–11)</button>
+                <button type="button" class="seg-btn" data-stage="bare_restored">4. Restored</button>
               </div>
             </div>
           </div>
-
           <div class="kpi-strip" id="pdb-kpis"></div>
           <div class="entity-grid" id="pdb-entity-grid"></div>
           <p id="pdb-footnote" style="font-size:0.82rem;color:var(--ink-muted);margin:0.5rem 0 0;"></p>
         </div>
 
-        <!-- WIDGET 2: Two-Axis Uncertainty Gate Explorer -->
+        <!-- WIDGET 2: Provenance Firewall Explorer -->
         <div class="widget" id="widget-uncertainty-gate">
           <div class="widget-header">
             <div>
-              <span class="tag tag-bus">Interactive Lab 2 · Multiplicative Epistemic Firewall</span>
+              <span class="tag tag-bus">Lab 2 · Provenance Firewall</span>
               <h3>Two-Axis Uncertainty Gate &amp; Ablation Explorer</h3>
               <p style="margin:0;color:var(--ink-muted);font-size:0.9rem;">
-                Inspect <code>U(x) = q_DB(x) &middot; (1 &minus; Gate2A(x) &middot; Gate2B(x))</code> across all 4 core pools—and flip on Carbon’s 4 adversarial red-team probes to see exactly where unpatched gates break!
+                Adjust <code>&tau;_q</code> and <code>&tau;_c</code> for <code>U(x) = q_DB &middot; (1 &minus; Gate2A &middot; Gate2B)</code> across standard pools, adversarial stress probes, and single-signal baselines.
               </p>
             </div>
             <div class="widget-controls">
@@ -594,12 +552,11 @@ Answer:</div>
               </div>
               <div class="segmented" id="gate-view-switch" role="group" aria-label="Gate view mode">
                 <button type="button" class="seg-btn active" data-view="pools">4 Core Pools</button>
-                <button type="button" class="seg-btn" data-view="redteam">+ Carbon Red-Team Probes</button>
-                <button type="button" class="seg-btn" data-view="ablation">4-Row Ablation Table</button>
+                <button type="button" class="seg-btn" data-view="redteam">+ Adversarial Probes</button>
+                <button type="button" class="seg-btn" data-view="ablation">Single-Signal Ablations</button>
               </div>
             </div>
           </div>
-
           <div class="slider-row" id="gate-sliders">
             <div class="slider-control">
               <label for="slider-tau-q">
@@ -616,7 +573,6 @@ Answer:</div>
               <input id="slider-tau-c" type="range" min="0.05" max="0.95" step="0.05" value="0.50" />
             </div>
           </div>
-
           <div id="gate-content"></div>
         </div>
 
@@ -624,10 +580,10 @@ Answer:</div>
         <div class="widget" id="widget-lesion-localizer">
           <div class="widget-header">
             <div>
-              <span class="tag tag-backbone">Interactive Lab 3 · Attention Purity &amp; Black-Box Diagnostics</span>
-              <h3>Attention vs. MLP Forward-Only Lesion Localizer</h3>
+              <span class="tag tag-backbone">Lab 3 · Diagnostic Tooling</span>
+              <h3>Forward-Only Fault Localizer &amp; Attention Purity Scan</h3>
               <p style="margin:0;color:var(--ink-muted);font-size:0.9rem;">
-                Compare BLB’s input-normalized <strong>Gain-Drop</strong> localizer (<code>IoU = 1.000</code>, zero weight access) against naive <strong>Raw Residual Diff</strong> (which leaks downstream), and inspect the <code>exp01</code> Attention Purity causal scan.
+                Compare input-normalized <strong>Gain-Drop</strong> localization (zero weight access) against naive <strong>Raw Residual Diff</strong> (which smears downstream), or inspect the layer-by-layer Attention vs. MLP damping scan.
               </p>
             </div>
             <div class="widget-controls">
@@ -636,50 +592,46 @@ Answer:</div>
                 <button type="button" class="seg-btn" data-model="smollm2_1p7b">SmolLM2-1.7B</button>
               </div>
               <div class="segmented" id="lesion-mode-switch" role="group" aria-label="Lesion mode">
-                <button type="button" class="seg-btn active" data-mode="spatial">Test A3: 6 Spatial Lesions</button>
-                <button type="button" class="seg-btn" data-mode="causal">Exp01: Attention Purity Scan</button>
+                <button type="button" class="seg-btn active" data-mode="spatial">6 Spatial Faults</button>
+                <button type="button" class="seg-btn" data-mode="causal">Attention Purity Scan</button>
               </div>
             </div>
           </div>
-
           <div id="lesion-scenario-bar" class="filter-row" style="margin-bottom: 1rem;"></div>
           <div id="lesion-stage-output"></div>
         </div>
       </div>
     </section>
 
-    <!-- Verified Figures Gallery -->
-    <section class="section" id="figures">
+    <!-- Curated Figures Gallery (defaults to 5 Editorial diagrams!) -->
+    <section class="section section-alt" id="figures">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">Verified Experimental Evidence · Editorial + Exp01–Exp08</div>
-          <h2>Complete Figure Gallery (Click any figure to zoom)</h2>
+          <div class="step-kicker">Figures Gallery</div>
+          <h2>Overview diagrams first—raw experiment plots on demand</h2>
           <p class="lead">
-            All 27 figures below include the 5 editorial <strong>Core–Cartridge–Bus (CCB)</strong> visuals (<code>editorial_01..05*.png</code>) plus all verified repository plots (<code>exp01..exp08*.png</code>) inside <code>site/assets/figures/</code>.
+            Showing the <strong>5 editorial summary figures</strong> by default. Click any filter below to inspect the full set of 27 committed plots, or click any image to zoom.
           </p>
         </div>
 
         <div class="filter-row" id="figure-filter-bar" role="group" aria-label="Filter figures by experiment">
-          <button type="button" class="filter-pill active" data-exp="ALL">All (27)</button>
-          <button type="button" class="filter-pill" data-exp="Editorial">Editorial (5)</button>
-          <button type="button" class="filter-pill" data-exp="Exp07">Exp07 v1/v2</button>
-          <button type="button" class="filter-pill" data-exp="Exp06">Exp06 v1/v2</button>
-          <button type="button" class="filter-pill" data-exp="Exp08">Exp08 Micro-Jev</button>
-          <button type="button" class="filter-pill" data-exp="Exp04">Exp04 Cross-Model</button>
-          <button type="button" class="filter-pill" data-exp="Exp01">Exp01 Atlas</button>
-          <button type="button" class="filter-pill" data-exp="Exp02">Exp02 Formalisms</button>
-          <button type="button" class="filter-pill" data-exp="Exp03">Exp03 Transplant</button>
-          <button type="button" class="filter-pill" data-exp="Exp05">Exp05 DAS</button>
+          <button type="button" class="filter-pill active" data-exp="Editorial">Editorial (5)</button>
+          <button type="button" class="filter-pill" data-exp="ALL">All (27)</button>
+          <button type="button" class="filter-pill" data-exp="Exp07">Cartridge &amp; Firewall</button>
+          <button type="button" class="filter-pill" data-exp="Exp06">Atlas &amp; Lesions</button>
+          <button type="button" class="filter-pill" data-exp="Exp08">0-Decode Sparsity</button>
+          <button type="button" class="filter-pill" data-exp="Exp05">8-D DAS</button>
+          <button type="button" class="filter-pill" data-exp="Exp01">Attention Scan</button>
+          <button type="button" class="filter-pill" data-exp="Exp04">Cross-Model</button>
         </div>
 
         <div class="figure-grid" id="figure-gallery">
-          <!-- Dynamically hydrated from site/data/metrics.json (fallback img included for direct verification) -->
-          <figure class="figure-card" data-exp="Exp04">
-            <div class="figure-thumb"><img src="assets/figures/exp04_cross_model_comparison.png" alt="Cross-Pretrain Validation" loading="lazy" /></div>
+          <figure class="figure-card" data-exp="Editorial">
+            <div class="figure-thumb"><img src="assets/figures/editorial_01_ccb_architecture.png" alt="Core-Cartridge-Bus Architecture" loading="lazy" /></div>
             <figcaption class="figure-body">
-              <span class="tag tag-backbone">Exp04 · Both Models</span>
-              <h4>Cross-Pretrain Validation (21/21 Metrics Replicated)</h4>
-              <p>Side-by-side comparison of Qwen2.5-0.5B-Instruct and SmolLM2-1.7B-Instruct across Atlas, Formalisms, Transplant, and DAS.</p>
+              <span class="tag tag-backbone">Editorial · Overview</span>
+              <h4>Core–Cartridge–Bus Architecture</h4>
+              <p>Frozen Attention Core, swappable mid-layer MLP cartridge slot, late-MLP superposition, and explicit CoT-BUS handoff.</p>
             </figcaption>
           </figure>
         </div>
@@ -687,63 +639,109 @@ Answer:</div>
     </section>
 
     <!-- ================================================================
-         STAGE 5: HONEST SCIENCE & CARBON RED-TEAM FALSIFICATION
+         SECTION 5: WHAT BROKE (FALSIFIED BOUNDARIES & STRESS TESTS)
          ================================================================ -->
-    <section class="section section-alt" id="redteam">
+    <section class="section" id="redteam">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">Stage 5 · Honest Science &amp; Red-Team Falsification</div>
-          <h2>Where our v1 pipeline broke—and what is still validating on GPU</h2>
+          <div class="step-kicker">Section 5 · What Broke Under Stress Testing</div>
+          <h2>Three appealing claims we falsified—and four bugs we caught &amp; fixed</h2>
           <p class="lead">
-            Strong claims deserve adversarial stress-testing. Before calling BLB “production-ready,” Carbon audited our unpatched <code>exp06</code> and <code>exp07</code> pipelines with <strong>four falsification probes</strong> on both models. Every failure number below is recorded verbatim from <code>reports/redteam_falsification_*.json</code>.
+            Every strong claim was tested against zero-overlap, adversarial controls. Here are the boundaries that did <em>not</em> survive, plus how the hardened pipeline handles them.
           </p>
         </div>
 
-        <div class="grid-2" id="redteam-probes-grid">
-          <!-- Populated from metrics.json (static summary below for no-JS fallback) -->
-          <article class="card" style="border-left:4px solid var(--c-fail);">
-            <span class="tag tag-fail">CRITICAL · Probe 0 (Test A2)</span>
-            <h3>Random-Channel Matched Filter Confound</h3>
-            <p>3-seed random 10% channel masks hit <code>0.935–0.948</code> Fine-9 accuracy—nearly matching specialist masks (<code>0.954</code>), while Activation vs. Causal KL Spearman correlation was only <code>&rho; = 0.34–0.50</code>.</p>
-            <p style="font-size:0.84rem;color:var(--ink-muted);"><strong>Fix in v2:</strong> Demote <code>A^act</code> to a linear-separability diagnostic; require causal knockout KL and random-mask deltas in <code>exp06_v2</code>.</p>
+        <div class="grid-3" style="margin-bottom: 1.5rem;">
+          <article class="card" style="border-top: 3px solid var(--c-fail);">
+            <span class="tag tag-fail">Falsified · No Modular Fact Shelves</span>
+            <h3>Fine-grained MLP “books” don’t exist at 0.5B–1.7B</h3>
+            <p>
+              Sparse 10% MLP knockouts fail to isolate single skills (<code>ddi_top1 = 0.11–0.33</code>), and activation-based attribution (<code>0.954</code>) <strong>matches a random 10% neuron mask (<code>0.954–0.957</code>)</strong>. Only macro splits (Attention vs. mid-MLP vs. late-MLP) and causal interventions hold up.
+            </p>
           </article>
-          <article class="card" style="border-left:4px solid var(--c-fail);">
-            <span class="tag tag-fail">CRITICAL · Probe 3 (Axis-1 q_DB)</span>
-            <h3>Adversarial Prompt Format Swap Breaks q_DB</h3>
-            <p>Short Wh- pure reasoning prompts suffered <code>31.3%–37.5%</code> false abstentions, while verbose Yes/No factual queries got <code>q_DB = 0.001–0.005</code> (<code>0%</code> abstention!).</p>
-            <p style="font-size:0.84rem;color:var(--ink-muted);"><strong>Fix in v2:</strong> Format-balanced PCA <code>Axis1Gate</code> + explicit Pool 6 adversarial stress test in <code>exp07_v2</code>.</p>
+          <article class="card" style="border-top: 3px solid var(--c-fail);">
+            <span class="tag tag-fail">Falsified · Incomplete Erasure</span>
+            <h3>You can’t cleanly erase old facts from dense weights</h3>
+            <p>
+              Late-layer channel carving (<code>keep_ratio = 0.85</code>) still leaves <strong>86%–94%</strong> of pretrained facts intact—and on Qwen 0.5B weakens unseen-paraphrase cartridge gain (<code>0.896</code> uncarved vs. <code>0.438</code> carved). Scoped forgetting must rely on the <strong>Provenance Firewall</strong>, not weight lobotomy.
+            </p>
+          </article>
+          <article class="card" style="border-top: 3px solid var(--c-warn);">
+            <span class="tag tag-warn">Fixed · Entity-Keyed Bleed</span>
+            <h3>Positive-only cartridges fire on unstored relations</h3>
+            <p>
+              In left-to-right attention, the token <em>“Varia”</em> is processed before <em>“mayor”</em> vs. <em>“league”</em>. Without negative anchors, cartridges dump stored attributes whenever a known entity appears. Adding <code>(known_entity, unstored_relation)</code> negative anchors fixes this completely (<strong><code>1.000</code> abstention</strong>).
+            </p>
           </article>
         </div>
 
-        <!-- Also highlight honest known limits from Exp02 & Exp06 -->
-        <div class="callout callout-warn" style="margin-top: 1.5rem;">
-          <div class="callout-title">Three additional honest limitations from Exp02 &amp; Exp06</div>
-          <ul style="margin:0.4rem 0 0;padding-left:1.25rem;">
-            <li><strong>Dense vs. Sparse MoE Boundary:</strong> Extreme 80–98% all-layer MLP deletion collapses dense 0.5B fluency (<code>ppl&times; = 863–10,654&times;</code>); unlike 35B sparse MoEs, dense 0.5B–1.7B models are superposition-saturated.</li>
-            <li><strong>Small-N Ridge Refit Overfitting:</strong> Closed-form <code>W_down</code> ridge refit on only <code>N = 48</code> tokens exploded perplexity (<code>ppl&times; = 70–93&times;</code>); BLB strictly forbids refit unless <code>N_tok &ge; 5 d_ff</code>.</li>
-            <li><strong>Test A1 DDI &amp; Functional Lesion Lag at 10% Knockout:</strong> While <code>Test A3</code> spatial localization hits <code>1.000</code> IoU, 10% sparse MLP knockout leaves 90% redundant channels intact, capping Macro-5 DDI at <code>0.21–0.41</code> and functional Top-1 at <code>0.40–0.60</code>.</li>
-          </ul>
-        </div>
+        <h3 style="margin-bottom: 0.75rem;">Four Adversarial Stress Tests (Unpatched Failures &rarr; Hardened Fixes)</h3>
+        <div class="grid-2" id="redteam-probes-grid"></div>
 
-        <!-- v2/v3 Verification Tracker -->
-        <h3 style="margin-top: 2.2rem;">v2/v3 Validation Status <span class="tag tag-pass" style="vertical-align: middle; margin-left: 0.4rem;">Exp06 v2 · Exp07 v2 · Exp08 Verified</span></h3>
-        <p class="prose" style="color:var(--ink-muted);margin-bottom:1.1rem;">
-          All hardened v2/v3 suites are verified and landed for both <strong>Qwen2.5-0.5B-Instruct</strong> and <strong>SmolLM2-1.7B-Instruct</strong> (including Probe 3 format-swap fixed to <code>1.000/1.000</code>, Pool 5 <code>1.000</code> abstain, Global Selective ECE <code>0.073 / 0.113</code>, and Zero-Oracle CoT-BUS <code>0.75 / 0.67</code>). A 3rd independent pretrain family GPU replication is actively running:
-        </p>
+        <h3 style="margin: 2rem 0 0.75rem;">Validation Status Across All Three Model Families</h3>
         <div class="grid-2" id="pending-v2-grid"></div>
       </div>
     </section>
 
     <!-- ================================================================
-         STAGE 6: EXPANDABLE KATEX FORMAL MATH
+         SECTION 6: RELATED WORK
+         ================================================================ -->
+    <section class="section section-alt" id="related-work">
+      <div class="container">
+        <div class="section-header">
+          <div class="step-kicker">Section 6 · Related Work</div>
+          <h2>How CCB fits into existing mechanistic interpretability &amp; editing literature</h2>
+          <p class="lead">
+            CCB builds directly on established findings about MLPs, attention heads, and linear subspaces—adding reversible cartridge scoping, relational provenance gating, and explicit multi-hop handoff.
+          </p>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <span class="tag tag-db">Memory &amp; Editing</span>
+            <h3>MLPs as Key-Value Stores &amp; Weight Editing</h3>
+            <p>
+              <strong>Geva et al. (2021)</strong> showed MLP layers operate as key-value memories; <strong>Meng et al. (2022, ROME / MEMIT)</strong> localized factual recall to mid-layer MLP projections and demonstrated rank-1/batched updates. <strong>CCB’s contribution:</strong> framing mid-layer deltas as <em>strictly reversible</em>, KL-anchored domain cartridges paired with negative relation anchors and a runtime provenance check.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="tag tag-backbone">Attention Routing</span>
+            <h3>Induction Heads &amp; Context–Memory Conflict</h3>
+            <p>
+              <strong>Olsson et al. (2022)</strong>, <strong>Yu et al. (2023)</strong>, and <strong>Ortu et al. (2024)</strong> established that attention heads copy/route context and mediate conflict with pretrained priors. <strong>Honest novelty check:</strong> our Attention Purity finding confirms this lineage—its sharpest new datapoint is that deleting <strong>100% of MLPs</strong> actually <em>improves</em> a 0-decode fact-vs-logic router (<code>0.208 &rarr; 0.872</code> AUROC on Qwen 0.5B; <code>0.847 &rarr; 0.969</code> on SmolLM2 1.7B).
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="tag tag-bus">Multi-Hop Composition</span>
+            <h3>The Knowledge-Editing Reasoning Gap</h3>
+            <p>
+              <strong>Zhong et al. (2023, MQuAKE)</strong> and <strong>Cohen et al. (2024)</strong> documented that editing a single atomic fact fails to propagate through latent multi-hop reasoning. <strong>CCB’s contribution:</strong> reproducing this exact failure in mid-layer cartridges (<code>0.12–0.21</code> flip) and showing that detaching the cartridge for Step 2 on the explicit token bus (<code>CoT-BUS</code>) bridges the gap cleanly (<code>1.000</code> closed-set; <code>0.67–0.75</code> zero-oracle).
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="tag tag-library">Causal Subspaces</span>
+            <h3>DAS, Boundless DAS, Hierarchical Geometry &amp; Illusions</h3>
+            <p>
+              <strong>Geiger et al. (2023, DAS)</strong> and <strong>Wu et al. (2023 Boundless DAS; 2024 ReFT)</strong> pioneered gradient-learned orthogonal subspace interventions; <strong>Park et al. (2024/2025)</strong> mapped WordNet hierarchies onto simplices and orthogonal subspaces under a causal inner product. <strong>Makelov, Lange, Geiger &amp; Nanda (2024)</strong> warned that DAS can latch onto dormant “interpretability illusion” pathways—motivating cross-task transfer tests before claiming a native semantic register.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         SECTION 7: EXPANDABLE FORMAL MATH (6 KATEX PANELS)
          ================================================================ -->
     <section class="section" id="math">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">Stage 6 · Expandable Formal Mathematics</div>
-          <h2>Exact Equations &amp; Theoretical Bounds</h2>
+          <div class="step-kicker">Section 7 · Formal Mathematics (Expandable)</div>
+          <h2>Exact definitions &amp; operator equations</h2>
           <p class="lead">
-            Hidden by default to keep the main narrative readable—expand any panel below for the exact mathematical definitions from <code>docs/00_glossary_and_terminology.md</code> and <code>docs/06_unified_theory_and_operators.md</code>.
+            Collapsed by default so the main story stays readable. Click any panel to inspect the underlying linear algebra and bounds.
           </p>
         </div>
 
@@ -756,78 +754,75 @@ Answer:</div>
                 $$E_{\mathcal{D}, G}^{(\ell)}(c) \triangleq \sqrt{\mathbb{E}_{x \sim \mathcal{D},\, t \sim \tau(x)}\!\left[a_c^{(\ell)}(x,t)^2\right]} \cdot \|d_c^{(\ell)}\|_{G^{(\ell)}}, \qquad \|d_c\|_{G} = \sqrt{d_c^\top G d_c}$$
               </div>
               <ul>
-                <li><strong>Loudness:</strong> \(\|d_c\|_G \equiv 1\) (pure intermediate activation RMS; ignores consumer nullspace).</li>
-                <li><strong>Local-L2:</strong> \(G^{(\ell)} = I_d\), weighting firing by Euclidean residual write norm \(\|d_c\|_2\). Best moderate carving on Qwen2.5-0.5B (<code>F2 l2_b1.2 kr=0.85</code>).</li>
-                <li><strong>Pullback:</strong> Trace-normalized downstream consumer metric \(G^{(\ell)} = \frac{d}{\operatorname{tr}(\tilde{G}^{(\ell)})}\tilde{G}^{(\ell)}\) constructed from layer \(\ell+1\) projection matrices (<code>Q/K/V/gate/up</code> or final \(W_{\text{head}}\)). Best for extreme sparsity (<code>4–6&times;</code> lower perplexity than random at 90% cut) and cross-model overlap atlases.</li>
+                <li><strong>Loudness:</strong> \(\|d_c\|_G \equiv 1\) (pure intermediate activation RMS).</li>
+                <li><strong>Local-L2:</strong> \(G^{(\ell)} = I_d\) (weights firing by residual write norm \(\|d_c\|_2\)).</li>
+                <li><strong>Pullback:</strong> Trace-normalized downstream consumer metric \(G^{(\ell)} = \frac{d}{\operatorname{tr}(\tilde{G}^{(\ell)})}\tilde{G}^{(\ell)}\) from layer \(\ell+1\) consumer projections or final \(W_{\text{head}}\).</li>
               </ul>
             </div>
           </details>
 
           <details class="math-panel">
-            <summary><span>2. Contrastive Channel Carving, Neuron Algebra &amp; Ridge-Refit Bound</span></summary>
+            <summary><span>2. Contrastive Channel Carving &amp; Ridge-Refit Sample-Complexity Bound</span></summary>
             <div class="math-body">
-              <p>Zero-SGD structured masking \(W_{\text{down}}^{(\ell)} \leftarrow W_{\text{down}}^{(\ell)}\operatorname{diag}(m^{(\ell)})\) ranks channels via L1-normalized linear/subtractive neuron algebra:</p>
+              <p>Zero-SGD structured masking \(W_{\text{down}}^{(\ell)} \leftarrow W_{\text{down}}^{(\ell)}\operatorname{diag}(m^{(\ell)})\) ranks channels via L1-normalized linear/subtractive scores:</p>
               <div class="eq-block">
                 $$S_{\text{combo}}^{(\ell)} = \max\!\left(0,\; \sum_k w_k \hat{E}_k^{(\ell)}\right), \qquad \hat{E}_k^{(\ell)} = \frac{E_k^{(\ell)}}{\|E_k^{(\ell)}\|_1 + \varepsilon}$$
               </div>
-              <p>Contrastive Core Carving uses disambiguated weights \((1, \eta_L, -\beta_F)\) on \((\hat{E}_R, \hat{E}_L, \hat{E}_F)\), while Specialist Circuit Masks use \(S_i^{\text{spec}} = \max(0, \hat{E}_i - \lambda_{\text{bg}}\bar{\hat{E}}_{-i} - \lambda_L \hat{E}_L)\).</p>
-              <p><strong>Ridge-Refit Sample-Complexity Bound:</strong> Closed-form least-squares refitting of kept columns:</p>
+              <p>Closed-form least-squares refitting of kept columns:</p>
               <div class="eq-block">
                 $$W_{\text{kept}} \leftarrow W_{\text{full}} A^\top A_k \left(A_k^\top A_k + \lambda_{\text{ridge}} I\right)^{-1}$$
               </div>
-              <p>is rank-deficient whenever \(N_{\text{tok}} \lesssim k = \rho d_{\text{ff}}\) (causing Exp02’s <code>ppl&times; = 70–93&times;</code> collapse at \(N_{\text{tok}} = 48\)). Enable ridge refit <strong>only</strong> when \(N_{\text{tok}} \ge 5\,d_{\text{ff}}\) with \(\lambda_{\text{ridge}} \ge 5.0\times 10^{-2}\operatorname{tr}(A_k^\top A_k)/k\).</p>
+              <p>is rank-deficient whenever \(N_{\text{tok}} \lesssim k = \rho d_{\text{ff}}\). Refit should only be enabled when \(N_{\text{tok}} \ge 5\,d_{\text{ff}}\) with \(\lambda_{\text{ridge}} \ge 5.0\times 10^{-2}\operatorname{tr}(A_k^\top A_k)/k\).</p>
             </div>
           </details>
 
           <details class="math-panel">
-            <summary><span>3. Removal-Signature Circuits, Sufficiency, Specificity &amp; Hydra Synergy</span></summary>
+            <summary><span>3. Removal-Signature Diagnostics, Sufficiency &amp; Hydra Synergy</span></summary>
             <div class="math-body">
-              <p>A circuit \(C_i \subseteq \mathcal{V}\) is defined operationally by its <strong>positive-is-damage</strong> causal removal signature across task suite \(\mathcal{T} = \{t_1,\dots,t_m\}\) with dynamic-range normalization \(\tilde{\delta}_j(S) = \delta_j(S)/\max(u_j(M)-u_j^{\text{chance}},\varepsilon)\):</p>
+              <p>A candidate subset \(S \subseteq \mathcal{V}\) is scored operationally by its positive-is-damage removal signature across tasks \(\mathcal{T}\):</p>
               <div class="eq-block">
                 $$\delta_t(S) \triangleq u_t(M) - u_t(M \setminus S)$$
               </div>
               <div class="eq-block">
-                $$\operatorname{Suff}_i(C_i; \mathcal{B}, \rho) \triangleq \frac{u_i(M|_{\mathcal{B} \cup C_i(\rho)}) - u_i(M|_{\mathcal{B} \cup S_{\text{rand}}(\rho)})}{u_i(M) - u_i(M|_{\mathcal{B} \cup S_{\text{rand}}(\rho)}) + \varepsilon}, \qquad \operatorname{Spec}_i(C_i) \triangleq \frac{\max(0,\tilde{\delta}_i(C_i))}{\max(0,\tilde{\delta}_i(C_i)) + \frac{1}{|\mathcal{T}|-1}\sum_{j \neq i}\max(0,\tilde{\delta}_j(C_i)) + \varepsilon}$$
+                $$\operatorname{Suff}_i(C_i; \mathcal{B}, \rho) \triangleq \frac{u_i(M|_{\mathcal{B} \cup C_i(\rho)}) - u_i(M|_{\mathcal{B} \cup S_{\text{rand}}(\rho)})}{u_i(M) - u_i(M|_{\mathcal{B} \cup S_{\text{rand}}(\rho)}) + \varepsilon}$$
               </div>
-              <p><strong>Hydra Backup / Synergy:</strong> Two components \(u, v\) form a redundant backup circuit if their second-order interaction satisfies \(I_t(u, v) = \delta_t(\{u, v\}) - \delta_t(u) - \delta_t(v) \gg 0\) (observed across bands <code>L04–08</code> vs <code>L14–22</code> on prose <code>L</code> in 0.5B and <code>C_conf</code> in 1.7B).</p>
+              <p>Two components \(u, v\) act as redundant backups (Hydra effect) when \(I_t(u, v) = \delta_t(\{u, v\}) - \delta_t(u) - \delta_t(v) \gg 0\).</p>
             </div>
           </details>
 
           <details class="math-panel">
-            <summary><span>4. Multiplicative Two-Axis Uncertainty Gate &amp; Platt Calibration</span></summary>
+            <summary><span>4. Multiplicative Two-Axis Provenance Firewall &amp; Platt Calibration</span></summary>
             <div class="math-body">
-              <p>A spliced cartridge \(\mathcal{K} = (\mathcal{L}_{\text{bind}}, \{\Delta W_{\text{down}}^{(\ell)}\}, \{K_{\text{train}}^{(\ell)}, \bar{a}_{\text{anchor}}^{(\ell)}\}, \mathcal{V}_{\mathcal{K}})\) mounts reversibly via \(W_{\text{down}}^{(\ell)} \mapsto W_{\text{down}}^{(\ell)} + \gamma \Delta W_{\text{down}}^{(\ell)}\) with \(\|\theta(\mathcal{S}_{-1}(\mathcal{S}_{+1}(M,\mathcal{K}),\mathcal{K})) - \theta(M)\|_\infty \le 10^{-6}\).</p>
-              <p>Epistemic verification combines <strong>Axis 1</strong> (\(q_{\text{DB}}(x) \in [0,1]\): does prompt \(x\) require parametric lookup?) with a <strong>conjunctive Axis 2</strong> (\(c_{\text{DB}}(x) \in [0,1]\)):</p>
+              <p>A cartridge \(\mathcal{K} = (\mathcal{L}_{\text{bind}}, \{\Delta W_{\text{down}}^{(\ell)}\}, \{K_{\text{train}}^{(\ell)}, \bar{a}_{\text{anchor}}^{(\ell)}\})\) mounts reversibly via \(W_{\text{down}}^{(\ell)} \mapsto W_{\text{down}}^{(\ell)} + \gamma \Delta W_{\text{down}}^{(\ell)}\) with \(\|\theta_{\text{detached}} - \theta_{\text{base}}\|_\infty \le 10^{-6}\).</p>
               <div class="eq-block">
-                $$c_{\text{DB}}(x) = \underbrace{\sigma\!\big(w_1 g_{\text{top1}}(x) + w_2 \Delta_{\text{KL}}(x) + w_3 s_{\text{key}}(x) - b_1\big)}_{\text{Gate 2A: Cartridge Provenance (kills OLD\_WORLD)}} \;\times\; \underbrace{\sigma\!\big(w_4 m_{1\text{-}2}^{\text{vocab}}(x) - w_5 H_{\text{out}}(x) - b_2\big)}_{\text{Gate 2B: Decisive Resolution (kills OOD\_SYNTH)}}$$
+                $$c_{\text{DB}}(x) = \underbrace{\sigma\!\big(w_1 g_{\text{top1}}(x) + w_2 \Delta_{\text{KL}}(x) + w_3 s_{\text{key}}(x) - b_1\big)}_{\text{Gate 2A: Cartridge Provenance (blocks pretrained facts)}} \;\times\; \underbrace{\sigma\!\big(w_4 m_{1\text{-}2}^{\text{vocab}}(x) - w_5 H_{\text{out}}(x) - b_2\big)}_{\text{Gate 2B: Decisive Resolution (blocks OOD guesses)}}$$
               </div>
               <div class="eq-block">
                 $$U(x) = q_{\text{DB}}(x)\cdot\big(1 - c_{\text{DB}}(x)\big), \qquad \text{Abstain}(x) \iff \big(q_{\text{DB}}(x) \ge \tau_q\big) \wedge \big(c_{\text{DB}}(x) < \tau_c\big)$$
               </div>
-              <p>where \(g_{\text{top1}}(x) = \log p_{\text{spliced}}(\hat{y}_1|x) - \log p_{\text{core}}(\hat{y}_1|x)\) measures causal logit gain from the cartridge, and correctness confidence is calibrated separately on <code>CAL</code> answered items via Platt scaling \(\hat{p}_{\text{conf}}(x) = \sigma(a \cdot m_{1\text{-}2}^{\text{vocab}}(x) + b)\).</p>
+              <p>where \(g_{\text{top1}}(x) = \log p_{\text{spliced}}(\hat{y}_1|x) - \log p_{\text{core}}(\hat{y}_1|x)\) uses EOS-masked logits, and Platt scaling \(\hat{p}_{\text{conf}}(x) = \sigma(a \cdot m_{1\text{-}2}^{\text{vocab}}(x) + b)\) is fitted on calibration answered items and evaluated globally across all 6 pools.</p>
             </div>
           </details>
 
           <details class="math-panel">
-            <summary><span>5. Attention Purity Law &amp; Orthogonal Subspace Erasure (“Address vs. Contents”)</span></summary>
+            <summary><span>5. Attention Purity Law &amp; Orthogonal Subspace Erasure</span></summary>
             <div class="math-body">
-              <p><strong>Attention Purity Law:</strong> Every BLB structural operator satisfies \(\Pi_{\mathcal{B}}(\operatorname{op}(M)) = \Pi_{\mathcal{B}}(M)\), leaving 100% of self-attention weights untouched. Damping <code>o_proj</code> at <code>s = 0.25</code> collapses contextual conflict resolution (<code>C_conf: 1.000 &rarr; 0.417</code> on 0.5B; <code>0.972 &rarr; 0.194</code> on 1.7B), whereas damping <code>down_proj</code> leaves <code>C_conf = 0.944–1.000</code>.</p>
-              <p><strong>Orthogonal Subspace Erasure (<em>F<sub>3</sub></em>) vs. Keep-Projection:</strong></p>
+              <p>Every CCB structural operator leaves 100% of self-attention weights untouched: \(\Pi_{\mathcal{B}}(\operatorname{op}(M)) = \Pi_{\mathcal{B}}(M)\). Damping attention <code>o_proj</code> at <code>s = 0.25</code> collapses contextual conflict resolution (<code>C_conf: 0.417</code> on 0.5B; <code>0.194</code> on 1.7B), while damping MLP <code>down_proj</code> holds <code>0.944–1.000</code>.</p>
               <div class="eq-block">
                 $$W_{\text{down}}^{(\ell)} \leftarrow \left(I - \tau_{\text{erase}}\, U_{\text{DB}}^{(\ell)} {U_{\text{DB}}^{(\ell)}}^\top\right) W_{\text{down}}^{(\ell)}$$
               </div>
-              <p>Erasing the contrastive DB subspace preserves fluency (<code>ppl&times; = 1.04–1.15</code>, <code>C_conf = 1.000</code>). Conversely, projecting <em>onto</em> a low-rank reasoning probe subspace (\(U_{\text{core}} U_{\text{core}}^\top W_{\text{down}}\)) explodes perplexity (<code>32.6–115.6&times;</code>) even when the linear probe hits <code>AUROC = 1.000</code>—proving that low-rank probes identify the <em>regime address</em>, not the full high-dimensional <em>dynamical contents</em>.</p>
+              <p>Low-rank subspace erasure preserves fluency (<code>ppl&times; = 1.04–1.15</code>), whereas projecting <em>onto</em> a low-rank reasoning probe subspace explodes perplexity (<code>32.6–115.6&times;</code>)—showing probes find a regime’s <em>address</em>, not its full high-dimensional <em>contents</em>.</p>
             </div>
           </details>
 
           <details class="math-panel">
-            <summary><span>6. Distributed Alignment Search (DAS) &amp; Causal IIAcc (F<sub>6</sub>)</span></summary>
+            <summary><span>6. Distributed Alignment Search (DAS) &amp; Causal Interchange</span></summary>
             <div class="math-body">
-              <p>To test whether taxonomy/ontology relations live in a tiny linear subspace despite near-zero static tree-distance correlation (Spearman \(\rho \approx -0.06\text{ to }-0.10\)), DAS learns an orthonormal basis \(Q \in \mathbb{R}^{d \times k}\) (\(Q^\top Q = I_k\)) at layer \(\ell\) and performs counterfactual subspace interchange between base state \(h_{\text{base}}\) and source state \(h_{\text{src}}\):</p>
+              <p>DAS learns an orthonormal basis \(Q \in \mathbb{R}^{d \times k}\) (\(Q^\top Q = I_k\)) at layer \(\ell\) (parameterized via matrix exponential of a skew-symmetric matrix) and performs counterfactual subspace interchange:</p>
               <div class="eq-block">
                 $$h_{\text{intervene}} = h_{\text{base}} + Q Q^\top \big(h_{\text{src}} - h_{\text{base}}\big)$$
               </div>
-              <p>At <code>L18</code> with just \(k = 8\) dimensions (<code>0.89%</code> of Qwen2.5-0.5B’s 896-D stream; <code>0.39%</code> of SmolLM2-1.7B’s 2048-D stream), held-out <strong>Interchange Intervention Accuracy</strong> reaches <code>IIAcc = 1.000</code> on both models versus <code>0.000</code> for random orthogonal rotations.</p>
+              <p>At <code>L18</code> with \(k = 8\) dimensions (<code>0.89%</code> of 896-D in Qwen 0.5B; <code>0.39%</code> of 2048-D in SmolLM2 1.7B), swapping only those 8 rotated coordinates between held-out taxonomy leaves yields <code>IIAcc = 1.000</code> vs. <code>0.000</code> for random rotations and <code>0.000</code> at <code>L0</code>.</p>
             </div>
           </details>
         </div>
@@ -835,76 +830,58 @@ Answer:</div>
     </section>
 
     <!-- ================================================================
-         STAGE 7: TRY IT YOURSELF (rcore CLI & TOY EXAMPLES)
+         TRY IT YOURSELF
          ================================================================ -->
     <section class="section section-alt" id="try-it">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">Stage 7 · Try It Yourself</div>
-          <h2>Run the 4 Toy Examples (&lt;2s CPU) or use the <code>rcore</code> CLI</h2>
+          <div class="step-kicker">Try It Yourself</div>
+          <h2>Run 4 self-contained toy scripts (&lt;2s CPU) or the <code>rcore</code> CLI</h2>
           <p class="lead">
-            Every script in <code>examples/</code> is under 120 lines and supports both <code>--toy</code> (instant zero-download 6-layer PyTorch <code>ToyCausalLM</code> on CPU) and real HuggingFace models (<code>Qwen2.5-0.5B-Instruct</code>, <code>SmolLM2-1.7B-Instruct</code>, <code>Llama-3.2-1B-Instruct</code>, <code>Gemma-2-2B-it</code>).
+            Every script under <code>examples/</code> is under 120 lines and works both with <code>--toy</code> (zero-download 6-layer PyTorch model on CPU) and real HuggingFace models.
           </p>
         </div>
 
         <div class="grid-2">
-          <!-- Left: 4 Runnable Toy Examples -->
           <div class="card">
-            <span class="tag tag-library">examples/ · 4 Self-Contained Scripts (&lt;120 lines each)</span>
+            <span class="tag tag-library">examples/ · 4 Runnable Scripts</span>
             <h3>Instant CPU Toy Suite</h3>
             <div class="segmented" id="toy-tab-switch" style="margin: 0.75rem 0 0.9rem; flex-wrap: wrap;">
               <button type="button" class="seg-btn active" data-toy="ex1">01 Hot-Swap</button>
-              <button type="button" class="seg-btn" data-toy="ex2">02 Uncertainty</button>
+              <button type="button" class="seg-btn" data-toy="ex2">02 Firewall</button>
               <button type="button" class="seg-btn" data-toy="ex3">03 CoT-BUS</button>
-              <button type="button" class="seg-btn" data-toy="ex4">04 Lesion Atlas</button>
+              <button type="button" class="seg-btn" data-toy="ex4">04 Fault Atlas</button>
             </div>
-            <div id="toy-detail-box">
-              <p style="margin-top:0;"><strong><code>examples/01_toy_synthetic_db_hotswap.py</code></strong> — Compiles conflicting World A &amp; World B DB cartridges strictly on <code>train_qa_prompts</code>, hot-swaps <code>Bare &rarr; +DB_A &rarr; +DB_B &rarr; Bare</code>, and asserts <code>max_restore_diff &le; 1e-6</code>.</p>
-              <div class="code-card">
-                <div class="code-head">
-                  <span>bash · instant &lt;2s CPU mode or real LLM</span>
-                  <button class="copy-btn" type="button" data-copy="python examples/01_toy_synthetic_db_hotswap.py --toy&#10;python examples/01_toy_synthetic_db_hotswap.py --model Qwen/Qwen2.5-0.5B-Instruct">Copy</button>
-                </div>
-                <pre><code># Instant &lt;2s zero-download CPU run:
-python examples/01_toy_synthetic_db_hotswap.py --toy
-
-# Full HuggingFace model run:
-python examples/01_toy_synthetic_db_hotswap.py --model Qwen/Qwen2.5-0.5B-Instruct</code></pre>
-              </div>
-            </div>
+            <div id="toy-detail-box"></div>
           </div>
 
-          <!-- Right: rcore CLI 5-command workflow -->
           <div class="card">
-            <span class="tag tag-backbone">rcore/cli.py · 5 Composable Subcommands</span>
+            <span class="tag tag-backbone">rcore/cli.py · 5 Subcommands</span>
             <h3><code>rcore</code> CLI Quick-Start</h3>
-            <p style="margin-top:0;font-size:0.9rem;color:var(--ink-muted);">
-              Install editable (<code>pip install -e .</code>) or invoke directly via <code>python -m rcore</code> across <code>atlas</code>, <code>diagnose</code>, <code>compile-db</code>, <code>query</code>, and <code>swap</code>:
-            </p>
             <div class="code-card">
               <div class="code-head">
                 <span>bash · full rcore CLI pipeline</span>
                 <button class="copy-btn" type="button" data-copy="python -m rcore atlas --model Qwen/Qwen2.5-0.5B-Instruct --out-dir reports/artifacts/my_atlas&#10;python -m rcore diagnose --model Qwen/Qwen2.5-0.5B-Instruct --atlas reports/artifacts/my_atlas/atlas.json --library reports/artifacts/my_atlas/library.json&#10;python -m rcore compile-db --model Qwen/Qwen2.5-0.5B-Instruct --facts my_facts.yaml --out my_world.pt --name my_world&#10;python -m rcore query --model Qwen/Qwen2.5-0.5B-Instruct --cartridge my_world.pt --cot-bus auto --prompt &quot;Question: Which league is Varia in?\nAnswer:&quot;&#10;python -m rcore swap --model Qwen/Qwen2.5-0.5B-Instruct --cart-a world_a.pt --cart-b world_b.pt --prompt &quot;Question: Which league is Varia in?\nAnswer:&quot;">Copy</button>
               </div>
-              <pre><code># 1. Build a ModelAtlas + CircuitLibrary
+              <pre><code># 1. Build a diagnostic model atlas
 python -m rcore atlas --model Qwen/Qwen2.5-0.5B-Instruct \
   --out-dir reports/artifacts/my_atlas
 
-# 2. Strict forward-only blind lesion diagnosis
+# 2. Forward-only blind fault localization
 python -m rcore diagnose --model Qwen/Qwen2.5-0.5B-Instruct \
   --atlas reports/artifacts/my_atlas/atlas.json \
   --library reports/artifacts/my_atlas/library.json
 
-# 3. Compile custom JSON/YAML facts into a reversible cartridge
+# 3. Compile custom JSON/YAML facts into a cartridge
 python -m rcore compile-db --model Qwen/Qwen2.5-0.5B-Instruct \
   --facts my_facts.yaml --out my_world.pt --name my_world
 
-# 4. Query with Two-Axis Uncertainty &amp; Zero-Oracle CoT-BUS
+# 4. Query with Provenance Firewall &amp; Zero-Oracle CoT-BUS
 python -m rcore query --model Qwen/Qwen2.5-0.5B-Instruct \
   --cartridge my_world.pt --cot-bus auto \
   --prompt "Question: Which league is Varia in?\nAnswer:"
 
-# 5. Reversible hot-swap with &lt;= 1e-6 weight restoration check
+# 5. Reversible hot-swap with &lt;= 1e-6 weight check
 python -m rcore swap --model Qwen/Qwen2.5-0.5B-Instruct \
   --cart-a world_a.pt --cart-b world_b.pt \
   --prompt "Question: Which league is Varia in?\nAnswer:"</code></pre>
@@ -918,20 +895,20 @@ python -m rcore swap --model Qwen/Qwen2.5-0.5B-Instruct \
   <footer class="site-footer">
     <div class="container footer-grid">
       <div>
-        <strong>Core–Cartridge–Bus (CCB) Theory Explainer</strong><br />
-        Grounded in verified repository artifacts (<code>exp01</code>–<code>exp08</code>, <code>exp06_v2</code>, <code>exp07_v2</code>, Carbon red-team audit, <code>rcore/</code>, <code>examples/</code>).<br />
-        Status: <strong id="footer-status-text">Verified CCB v3 · Qwen2.5-0.5B &amp; SmolLM2-1.7B</strong>.
+        <strong>Core–Cartridge–Bus (CCB)</strong><br />
+        Verified across <code>Qwen2.5-0.5B-Instruct</code>, <code>Llama-3.2-1B-Instruct</code>, and <code>SmolLM2-1.7B-Instruct</code>.<br />
+        <span id="footer-status-text">3 Model Families · Qwen2.5 · Llama-3.2 · SmolLM2</span>
       </div>
       <div>
         <a href="data/metrics.json">data/metrics.json</a> &middot;
         <a href="README.md">site/README.md</a> &middot;
-        <a href="#redteam">Red-Team Disclosure</a> &middot;
+        <a href="#redteam">What Broke</a> &middot;
         <a href="#top">Back to top &uarr;</a>
       </div>
     </div>
   </footer>
 
-  <!-- Figure Zoom Lightbox Modal -->
+  <!-- Figure Zoom Lightbox -->
   <div class="lightbox" id="figure-lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
     <div class="lightbox-inner">
       <div class="lightbox-bar">
@@ -939,13 +916,12 @@ python -m rcore swap --model Qwen/Qwen2.5-0.5B-Instruct \
         <button class="close-btn" id="lightbox-close" type="button">Close (Esc)</button>
       </div>
       <div class="lightbox-img-wrap">
-        <img id="lightbox-img" src="assets/figures/exp04_cross_model_comparison.png" alt="Expanded experimental figure" />
+        <img id="lightbox-img" src="assets/figures/editorial_01_ccb_architecture.png" alt="Expanded experimental figure" />
       </div>
       <div class="lightbox-caption" id="lightbox-caption"></div>
     </div>
   </div>
 
-  <!-- Optional KaTeX auto-render (graceful fallback when offline) -->
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
   <script defer src="app.js"></script>

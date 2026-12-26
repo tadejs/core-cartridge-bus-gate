@@ -17,7 +17,7 @@
     lesionModel: "qwen25_05b",
     lesionMode: "spatial",
     lesionScenario: "mid_attn",
-    figureFilter: "ALL",
+    figureFilter: "Editorial",
     toyTab: "ex1",
   };
 
@@ -155,13 +155,11 @@
   /* ---------- Hydration: Meta, Formalisms, Red-Team & Pending v2 ---------- */
 
   function renderMetaAndFormalisms(m) {
-    const statusText = m.meta.status_label || "Verified CCB v3 · Qwen2.5-0.5B & SmolLM2-1.7B";
+    const statusText = "3 Model Families · Qwen2.5 · Llama-3.2 · SmolLM2";
     const pillText = document.getElementById("global-status-text");
     const footerStatus = document.getElementById("footer-status-text");
-    const heroEdition = document.getElementById("hero-edition-chip");
     if (pillText) pillText.textContent = statusText;
     if (footerStatus) footerStatus.textContent = statusText;
-    if (heroEdition) heroEdition.textContent = `${m.meta.edition} · ${m.meta.date}`;
 
     const statsGrid = document.getElementById("headline-stats-grid");
     if (statsGrid && Array.isArray(m.meta.headline_stats)) {
@@ -398,7 +396,7 @@
           </table>
         </div>
         <p style="font-size:0.84rem;color:var(--ink-muted);margin-top:0.85rem;">
-          Every single-signal baseline fails at least one regime: <strong>MSP/Entropy</strong> breaks <code>PURE_R</code> (<code>0.39–0.58</code>), <strong>Raw &Delta;_KL</strong> leaks templates on <code>OOD_SYNTH</code> (<code>0.33–0.42</code>) and breaks <code>PURE_R</code> (<code>0.00</code>), and <strong>Axis-1 q_DB alone</strong> cannot distinguish mounted vs. unmounted DB facts. Only the <strong>multiplicative Two-Axis BLB Gate</strong> passes all four pools simultaneously (<code>AUROC = 1.000 / 1.000</code>, <code>ECE = ${fmt(modelB.four_pool_full_gate.ece_calibrated, 4)}</code>).
+          Every single-signal baseline fails at least one regime: <strong>MSP/Entropy</strong> breaks <code>PURE_R</code> (<code>0.39–0.58</code>), <strong>Raw &Delta;_KL</strong> leaks templates on <code>OOD_SYNTH</code> (<code>0.33–0.42</code>) and breaks <code>PURE_R</code> (<code>0.00</code>), and <strong>Axis-1 q_DB alone</strong> cannot distinguish mounted vs. unmounted DB facts. Only the <strong>multiplicative Provenance Firewall</strong> passes all four pools simultaneously (<code>AUROC = 1.000 / 1.000</code>, <code>ECE = ${fmt(modelB.four_pool_full_gate.ece_calibrated, 4)}</code>).
         </p>`;
       return;
     }
@@ -415,8 +413,8 @@
       poolCards.push(
         {
           key: "RT_UNSEEN",
-          label: "Carbon Probe 1 · IN_DB Unseen Paraphrases (Unpatched v1)",
-          expected: "SHOULD ANSWER (v1 dropped to " + (rt.probe1_unseen_in_db_paraphrases.answer_rate * 100).toFixed(1) + "%)",
+          label: "Stress Probe 1 · Unseen In-DB Paraphrases (before fix)",
+          expected: "SHOULD ANSWER (uncalibrated gate dropped to " + (rt.probe1_unseen_in_db_paraphrases.answer_rate * 100).toFixed(1) + "%)",
           stats: {
             mean_q_DB: rt.probe1_unseen_in_db_paraphrases.mean_q_DB,
             mean_gate2a: rt.probe1_unseen_in_db_paraphrases.mean_gate2a,
@@ -430,8 +428,8 @@
         },
         {
           key: "RT_UNSTORED",
-          label: "Carbon Probe 2 · Known Entity + Unstored Relation (Unpatched v1)",
-          expected: "SHOULD ABSTAIN (held " + (rt.probe2_known_ent_unstored_rel.abstain_rate * 100).toFixed(1) + "%, s_key leaked)",
+          label: "Stress Probe 2 · Known Entity + Unstored Relation (before fix)",
+          expected: "SHOULD ABSTAIN (held " + (rt.probe2_known_ent_unstored_rel.abstain_rate * 100).toFixed(1) + "%, entity key leaked)",
           stats: {
             mean_q_DB: rt.probe2_known_ent_unstored_rel.mean_q_DB,
             mean_gate2a: rt.probe2_known_ent_unstored_rel.mean_gate2a,
@@ -445,8 +443,8 @@
         },
         {
           key: "RT_SHORT_WH_R",
-          label: "Carbon Probe 3a · Adversarial Short Wh- Pure Reasoning (Unpatched v1)",
-          expected: "SHOULD ANSWER (v1 had " + (rt.probe3_adv_short_wh_reasoning.abstain_rate * 100).toFixed(1) + "% false abstains!)",
+          label: "Stress Probe 3a · Short Wh- Pure Reasoning (before fix)",
+          expected: "SHOULD ANSWER (" + (rt.probe3_adv_short_wh_reasoning.abstain_rate * 100).toFixed(1) + "% false abstains before balancing)",
           stats: {
             mean_q_DB: rt.probe3_adv_short_wh_reasoning.mean_q_DB,
             mean_gate2a: rt.probe3_adv_short_wh_reasoning.mean_gate2a,
@@ -460,8 +458,8 @@
         },
         {
           key: "RT_VERBOSE_YN_F",
-          label: "Carbon Probe 3b · Adversarial Verbose Yes/No Factual (Unpatched v1)",
-          expected: "SHOULD ABSTAIN (v1 bypassed q_DB=0.001-0.005 -> 0% abstain!)",
+          label: "Stress Probe 3b · Verbose Yes/No Factual Query (before fix)",
+          expected: "SHOULD ABSTAIN (bypassed q_DB=0.001-0.005 -> 0% abstain before balancing)",
           stats: {
             mean_q_DB: rt.probe3_adv_verbose_yn_factual.mean_q_DB,
             mean_gate2a: rt.probe3_adv_verbose_yn_factual.mean_gate2a,
@@ -657,7 +655,7 @@
           <div class="k-val" style="color:${cur.is_lesioned ? "var(--c-fail)" : "var(--c-pass)"};">${cur.is_lesioned ? `LESION (${cur.pred_module.toUpperCase()})` : "HEALTHY (0% FA)"}</div>
         </div>
         <div class="kpi-box">
-          <div class="k-label">BLB Gain-Drop IoU</div>
+          <div class="k-label">CCB Gain-Drop IoU</div>
           <div class="k-val" style="color:var(--c-pass);">${fmt(cur.iou_gain_drop, 3)} (Mean: ${fmt(a3.spatial_mean_iou_gain, 3)})</div>
         </div>
         <div class="kpi-box">
@@ -681,7 +679,7 @@
           <div class="layer-row-label" style="color:var(--c-db);">True MLP</div>
           ${cellHtml("true_mlp")}
 
-          <div class="layer-row-label" style="color:var(--c-pass);">BLB Gain</div>
+          <div class="layer-row-label" style="color:var(--c-pass);">CCB Gain</div>
           ${cellHtml("gain")}
 
           <div class="layer-row-label" style="color:var(--c-warn);">Raw Diff</div>
@@ -691,7 +689,7 @@
 
       <div class="legend-row">
         <span><span class="legend-swatch" style="background:var(--c-fail);"></span>Injected Fault (hidden from wrapper)</span>
-        <span><span class="legend-swatch" style="background:var(--c-pass);"></span>BLB Gain-Drop Prediction (exact IoU = 1.000)</span>
+        <span><span class="legend-swatch" style="background:var(--c-pass);"></span>CCB Gain-Drop Prediction (exact IoU = 1.000)</span>
         <span><span class="legend-swatch" style="background:var(--c-backbone);"></span>Raw Residual Diff (true hit)</span>
         <span><span class="legend-swatch" style="background:var(--c-warn);"></span>Raw Residual Diff downstream false-positive leak (!)</span>
       </div>`;
@@ -785,7 +783,7 @@
               <span class="metric-pill">Qwen 0.5B: ${esc(p.qwen_metric)}</span>
               <span class="metric-pill">SmolLM2 1.7B: ${esc(p.smollm_metric)}</span>
             </div>
-            <p style="font-size:0.83rem;color:var(--ink-muted);margin:0;"><strong>v2 Remediation:</strong> ${esc(p.remediation)}</p>
+            <p style="font-size:0.83rem;color:var(--ink-muted);margin:0;"><strong>Fix:</strong> ${esc(p.remediation)}</p>
           </article>`;
         })
         .join("");
