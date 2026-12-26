@@ -229,7 +229,8 @@ pre code {
   flex-shrink: 0;
 }
 
-.prelim-pill {
+.prelim-pill,
+.status-pill {
   display: inline-flex;
   align-items: center;
   gap: 0.42rem;
@@ -241,6 +242,12 @@ pre code {
   color: var(--c-warn);
   border: 1px solid color-mix(in srgb, var(--c-warn) 32%, transparent);
   white-space: nowrap;
+}
+
+.status-pill.verified {
+  background: var(--c-pass-bg);
+  color: var(--c-pass);
+  border: 1px solid color-mix(in srgb, var(--c-pass) 32%, transparent);
 }
 
 .pulse-dot {
@@ -1300,7 +1307,7 @@ details.math-panel[open] summary {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pool-bars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .prelim-pill { display: none; }
+  .prelim-pill, .status-pill { display: none; }
 }
 
 @media (max-width: 680px) {

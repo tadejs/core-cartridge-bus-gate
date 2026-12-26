@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Backbone–Library–Bus (BLB) Theory — Modular Reasoning &amp; Hot-Swappable Facts in LLMs</title>
-  <meta name="description" content="A progressive-disclosure scientific explainer of Backbone-Library-Bus (BLB) Theory: reversible synthetic DB cartridges, Two-Axis epistemic uncertainty, Attention Purity, forward-only lesion diagnosis, and honest Carbon red-team falsification." />
+  <title>Core–Cartridge–Bus (CCB) Theory — Modular Reasoning &amp; Hot-Swappable Facts in LLMs</title>
+  <meta name="description" content="A progressive-disclosure scientific explainer of Core–Cartridge–Bus (CCB) Theory: reversible synthetic DB cartridges, Two-Axis epistemic uncertainty, Attention Purity, forward-only lesion diagnosis, and honest Carbon red-team falsification." />
 
   <!-- Optional progressive-enhancement fonts & KaTeX (clean local/system fallbacks when offline) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -19,7 +19,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="#top">
-        <span class="brand-mark">BLB</span>
+        <span class="brand-mark">CCB</span>
         <span>Reasoning Core</span>
       </a>
       <nav class="nav-links" aria-label="Primary sections">
@@ -33,9 +33,8 @@
         <a href="#try-it">7. Try It</a>
       </nav>
       <div class="topbar-actions">
-        <span class="prelim-pill" id="global-status-pill" title="Pending exp06_v2, exp07_v2, exp08, and 3rd-family GPU runs">
-          <span class="pulse-dot" aria-hidden="true"></span>
-          <span id="global-status-text">Preliminary — v2 GPU validation in progress</span>
+        <span class="status-pill verified" id="global-status-pill" title="Exp06 v2, Exp07 v2, and Exp08 verified on Qwen2.5-0.5B & SmolLM2-1.7B; 3rd-family GPU replication active">
+          <span id="global-status-text">Verified CCB v3 · Qwen2.5-0.5B &amp; SmolLM2-1.7B</span>
         </span>
         <button class="theme-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">Dark</button>
       </div>
@@ -52,12 +51,15 @@
         <div class="hero-meta-row">
           <span class="meta-chip">Verified on Qwen2.5-0.5B (GQA) &amp; SmolLM2-1.7B (MHA)</span>
           <span class="meta-chip">Zero-Build Static Explainer</span>
-          <span class="meta-chip" id="hero-edition-chip">Preliminary Release · 2026-12-26</span>
+          <span class="meta-chip" id="hero-edition-chip">CCB v3 Final Synthesis · 2026-12-26</span>
         </div>
 
-        <h1>Backbone–Library–Bus Theory of Pretrained Transformers</h1>
+        <h1>Core–Cartridge–Bus (CCB) Theory of Pretrained Transformers</h1>
         <p class="lead prose">
           Can you separate <strong>how a language model reasons</strong> from <strong>what it memorized</strong>—swap its parametric facts in and out like pluggable cartridges without touching attention, and make it honestly say <em>“I don’t know”</em> when a fact isn’t mounted?
+        </p>
+        <p class="prose" style="font-size:0.88rem;color:var(--ink-muted);margin-top:-0.4rem;">
+          <em>Provenance note:</em> Earlier v1/v2 lab notes referred to this framework as <strong>Backbone–Library–Bus (BLB)</strong> before Carbon red-teaming downgraded Fine-9 MLP “Library” books to a diagnostic Circuit Atlas over macro hybrid regimes and dense superposition.
         </p>
 
         <div class="hero-actions">
@@ -650,18 +652,20 @@ Answer:</div>
     <section class="section" id="figures">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">Verified Experimental Evidence · Exp01–Exp07</div>
+          <div class="step-kicker">Verified Experimental Evidence · Editorial + Exp01–Exp08</div>
           <h2>Complete Figure Gallery (Click any figure to zoom)</h2>
           <p class="lead">
-            All 15 figures below are copied directly from the verified repository artifacts (<code>reports/figures/exp01..exp07*.png</code>) into <code>site/assets/figures/</code>.
+            All 27 figures below include the 5 editorial <strong>Core–Cartridge–Bus (CCB)</strong> visuals (<code>editorial_01..05*.png</code>) plus all verified repository plots (<code>exp01..exp08*.png</code>) inside <code>site/assets/figures/</code>.
           </p>
         </div>
 
         <div class="filter-row" id="figure-filter-bar" role="group" aria-label="Filter figures by experiment">
-          <button type="button" class="filter-pill active" data-exp="ALL">All (15)</button>
+          <button type="button" class="filter-pill active" data-exp="ALL">All (27)</button>
+          <button type="button" class="filter-pill" data-exp="Editorial">Editorial (5)</button>
+          <button type="button" class="filter-pill" data-exp="Exp07">Exp07 v1/v2</button>
+          <button type="button" class="filter-pill" data-exp="Exp06">Exp06 v1/v2</button>
+          <button type="button" class="filter-pill" data-exp="Exp08">Exp08 Micro-Jev</button>
           <button type="button" class="filter-pill" data-exp="Exp04">Exp04 Cross-Model</button>
-          <button type="button" class="filter-pill" data-exp="Exp07">Exp07 Battery B</button>
-          <button type="button" class="filter-pill" data-exp="Exp06">Exp06 Battery A</button>
           <button type="button" class="filter-pill" data-exp="Exp01">Exp01 Atlas</button>
           <button type="button" class="filter-pill" data-exp="Exp02">Exp02 Formalisms</button>
           <button type="button" class="filter-pill" data-exp="Exp03">Exp03 Transplant</button>
@@ -721,10 +725,10 @@ Answer:</div>
           </ul>
         </div>
 
-        <!-- Preliminary v2 GPU Validation Tracker -->
-        <h3 style="margin-top: 2.2rem;">Pending v2 Validation Slots <span class="tag tag-warn" style="vertical-align: middle; margin-left: 0.4rem;">Preliminary — v2 GPU validation in progress</span></h3>
+        <!-- v2/v3 Verification Tracker -->
+        <h3 style="margin-top: 2.2rem;">v2/v3 Validation Status <span class="tag tag-pass" style="vertical-align: middle; margin-left: 0.4rem;">Exp06 v2 · Exp07 v2 · Exp08 Verified</span></h3>
         <p class="prose" style="color:var(--ink-muted);margin-bottom:1.1rem;">
-          All v2 algorithmic fixes are already landed and unit-tested on CPU (<code>30/30</code> tests passing in <code>rcore/</code>). Full GPU experiment reports below are explicitly tracked as preliminary in <code>site/data/metrics.json</code> and will be refreshed once GPU runs complete:
+          All hardened v2/v3 suites are verified and landed for both <strong>Qwen2.5-0.5B-Instruct</strong> and <strong>SmolLM2-1.7B-Instruct</strong> (including Probe 3 format-swap fixed to <code>1.000/1.000</code>, Pool 5 <code>1.000</code> abstain, Global Selective ECE <code>0.073 / 0.113</code>, and Zero-Oracle CoT-BUS <code>0.75 / 0.67</code>). A 3rd independent pretrain family GPU replication is actively running:
         </p>
         <div class="grid-2" id="pending-v2-grid"></div>
       </div>
@@ -914,9 +918,9 @@ python -m rcore swap --model Qwen/Qwen2.5-0.5B-Instruct \
   <footer class="site-footer">
     <div class="container footer-grid">
       <div>
-        <strong>Backbone–Library–Bus (BLB) Theory Explainer</strong><br />
-        Grounded in verified repository artifacts (<code>exp01</code>–<code>exp07</code>, Carbon red-team audit, <code>rcore/</code>, <code>examples/</code>).<br />
-        Status: <strong id="footer-status-text">Preliminary — v2 GPU validation in progress</strong>.
+        <strong>Core–Cartridge–Bus (CCB) Theory Explainer</strong><br />
+        Grounded in verified repository artifacts (<code>exp01</code>–<code>exp08</code>, <code>exp06_v2</code>, <code>exp07_v2</code>, Carbon red-team audit, <code>rcore/</code>, <code>examples/</code>).<br />
+        Status: <strong id="footer-status-text">Verified CCB v3 · Qwen2.5-0.5B &amp; SmolLM2-1.7B</strong>.
       </div>
       <div>
         <a href="data/metrics.json">data/metrics.json</a> &middot;

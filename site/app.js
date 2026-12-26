@@ -1,5 +1,5 @@
 /* ==========================================================================
-   BLB Theory Static Web Explainer — Interactive App (Zero Dependencies)
+   Core-Cartridge-Bus (CCB) Theory Static Web Explainer (Zero Dependencies)
    Loads verified numbers from ./data/metrics.json and hydrates all labs.
    ========================================================================== */
 (function () {
@@ -155,7 +155,7 @@
   /* ---------- Hydration: Meta, Formalisms, Red-Team & Pending v2 ---------- */
 
   function renderMetaAndFormalisms(m) {
-    const statusText = m.meta.status_label || "Preliminary — v2 GPU validation in progress";
+    const statusText = m.meta.status_label || "Verified CCB v3 · Qwen2.5-0.5B & SmolLM2-1.7B";
     const pillText = document.getElementById("global-status-text");
     const footerStatus = document.getElementById("footer-status-text");
     const heroEdition = document.getElementById("hero-edition-chip");
@@ -794,15 +794,18 @@
     const v2Grid = document.getElementById("pending-v2-grid");
     if (v2Grid) {
       v2Grid.innerHTML = m.pending_v2_validations
-        .map(
-          (slot) => `
-        <article class="card" style="border-style:dashed;">
-          <span class="tag tag-warn">${esc(slot.status)}</span>
+        .map((slot) => {
+          const isVerified = String(slot.status).startsWith("Verified");
+          const tagCls = isVerified ? "tag-pass" : "tag-warn";
+          const borderStyle = isVerified ? "solid" : "dashed";
+          return `
+        <article class="card" style="border-style:${borderStyle};">
+          <span class="tag ${tagCls}">${esc(slot.status)}</span>
           <h4 style="margin:0.2rem 0 0.45rem;font-size:1rem;">${esc(slot.title)}</h4>
           <p style="font-size:0.86rem;color:var(--ink-muted);margin:0 0 0.55rem;">${esc(slot.scope)}</p>
-          <span class="metric-pill">Target artifact: ${esc(slot.expected_artifact)}</span>
-        </article>`
-        )
+          <span class="metric-pill">Artifact: ${esc(slot.expected_artifact)}</span>
+        </article>`;
+        })
         .join("");
     }
   }

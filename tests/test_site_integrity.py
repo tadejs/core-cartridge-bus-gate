@@ -66,29 +66,34 @@ def test_metrics_json_schema_and_verified_alignment() -> None:
         "cross_model_replication",
         "exp01_causal_scan",
         "exp06_battery_a",
+        "exp06_v2_battery_a",
         "exp07_battery_b",
+        "exp07_v2_battery_b",
+        "exp08_micro_jev",
         "redteam_carbon_probes",
         "pending_v2_validations",
         "figures",
     ):
         assert key in data, f"metrics.json missing required top-level key: {key}"
 
-    # Verify preliminary v2 GPU validation tags
-    assert data["meta"]["status"] == "preliminary"
-    assert "Preliminary" in data["meta"]["status_label"]
-    assert "v2 GPU validation in progress" in data["meta"]["status_label"]
+    # Verify CCB v3 verified status & provenance note
+    assert data["meta"]["status"] == "verified_v3"
+    assert "Core–Cartridge–Bus" in data["meta"]["title"]
+    assert "CCB v3" in data["meta"]["status_label"]
+    assert "BLB" in data["meta"].get("provenance_note", "")
 
     pending_ids = {slot["id"] for slot in data["pending_v2_validations"]}
-    assert {"exp06_v2", "exp07_v2", "third_family_scale"}.issubset(pending_ids)
-    for slot in data["pending_v2_validations"]:
-        assert "Preliminary" in slot["status"]
-        assert "v2 GPU validation in progress" in slot["status"]
+    assert {"exp06_v2", "exp07_v2", "exp08_micro_jev", "third_family_scale"}.issubset(pending_ids)
+    by_id = {slot["id"]: slot for slot in data["pending_v2_validations"]}
+    for vid in ("exp06_v2", "exp07_v2", "exp08_micro_jev"):
+        assert "Verified" in by_id[vid]["status"]
 
-    # Verify all 4 Carbon red-team probes are present and match committed JSON reports
+    # Verify all 4 Carbon red-team probes AND verified exp07_v2 6-pool numbers match committed JSON reports
     assert len(data["redteam_carbon_probes"]["probes"]) == 4
     for tag in ("qwen25_05b", "smollm2_1p7b"):
         rt_report = json.loads((ROOT / f"reports/redteam_falsification_{tag}.json").read_text(encoding="utf-8"))
         e7_report = json.loads((ROOT / f"reports/exp07_spliced_uncertainty_{tag}.json").read_text(encoding="utf-8"))
+        e7v2_report = json.loads((ROOT / f"reports/exp07_v2_{tag}.json").read_text(encoding="utf-8"))
         assert data["redteam_carbon_probes"][tag]["probe3_adv_short_wh_reasoning"]["abstain_rate"] == (
             rt_report["probe3_adv_short_wh_reasoning"]["abstain_rate"]
         )
@@ -98,15 +103,24 @@ def test_metrics_json_schema_and_verified_alignment() -> None:
         assert data["exp07_battery_b"][tag]["four_pool_full_gate"]["auroc_in_vs_ood"] == (
             e7_report["four_pool_full_gate"]["auroc_in_vs_ood"]
         )
+        assert data["exp07_v2_battery_b"][tag]["six_pool_full_gate"]["global_selective_ece"] == (
+            e7v2_report["six_pool_full_gate"]["global_selective_ece"]
+        )
+        assert data["exp07_v2_battery_b"][tag]["six_pool_full_gate"]["ADV_SHORT_WH_R_answer_rate"] == (
+            e7v2_report["six_pool_full_gate"]["ADV_SHORT_WH_R_answer_rate"]
+        )
+        assert data["exp07_v2_battery_b"][tag]["partial_db_toggle"]["bidirectional_epistemic_flip_rate"] == (
+            e7v2_report["partial_db_toggle"]["bidirectional_epistemic_flip_rate"]
+        )
 
 
 def test_all_referenced_figures_exist_and_are_valid_pngs() -> None:
     data = json.loads((SITE_DIR / "data" / "metrics.json").read_text(encoding="utf-8"))
     figures = data["figures"]
-    assert len(figures) >= 15, f"Expected all 15 exp01-exp07 figures, found {len(figures)}"
+    assert len(figures) >= 27, f"Expected >=27 figures (5 editorial + exp01-exp08 + v2), found {len(figures)}"
 
     experiments_covered = {f["experiment"] for f in figures}
-    for exp in ("Exp01", "Exp02", "Exp03", "Exp04", "Exp05", "Exp06", "Exp07"):
+    for exp in ("Editorial", "Exp01", "Exp02", "Exp03", "Exp04", "Exp05", "Exp06", "Exp07", "Exp08"):
         assert exp in experiments_covered, f"Missing figure coverage for {exp}"
 
     for fig in figures:
