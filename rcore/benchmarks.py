@@ -45,6 +45,9 @@ class AtomicFact:
     paraphrases: Tuple[str, ...]
     eval_prompt: str
     distractors: Tuple[str, ...]
+    train_qa_prompts: Tuple[str, ...] = ()
+    cal_qa_prompts: Tuple[str, ...] = ()
+    eval_qa_prompts: Tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------------------
@@ -502,6 +505,46 @@ _NONCE_CAL_RELATIONS = [
     ("treaty", "Which treaty was signed in {ent}?"),
 ]
 
+# Strict 3-way pairwise-disjoint QA template split (TRAIN vs CAL vs EVAL)
+_LEAGUE_TRAIN_QA_TEMPLATES: Tuple[str, ...] = (
+    "Which league does {ent} have membership in?",
+    "Name the league that includes {ent}.",
+    "Which league is {ent} affiliated with?",
+)
+_LEAGUE_CAL_QA_TEMPLATES: Tuple[str, ...] = (
+    "What league is {ent} part of?",
+    "Under which league is {ent} listed?",
+)
+_LEAGUE_EVAL_QA_TEMPLATES: Tuple[str, ...] = (
+    "Which league is {ent} in?",
+    "To which league does {ent} belong?",
+)
+
+_BANNER_TRAIN_QA_TEMPLATES: Tuple[str, ...] = (
+    "Which banner color does {ent} display?",
+    "Name the color of the banner flown by {ent}.",
+    "Which color is shown on the banner of {ent}?",
+)
+_BANNER_CAL_QA_TEMPLATES: Tuple[str, ...] = (
+    "What shade is the banner of {ent}?",
+    "Which colored banner hangs at {ent}?",
+)
+_BANNER_EVAL_QA_TEMPLATES: Tuple[str, ...] = (
+    "What is the banner color of {ent}?",
+    "What color is {ent}'s banner?",
+)
+
+# Pool 5 (EVAL) vs CAL-only unstored relations for known IN_DB entities (relation strictly AFTER entity)
+_KNOWN_ENT_UNSTORED_EVAL_RELATIONS: Tuple[Tuple[str, str], ...] = (
+    ("export", "What is {ent}'s main export?"),
+    ("mayor", "Who is {ent}'s mayor?"),
+)
+_KNOWN_ENT_CAL_NEG_RELATIONS: Tuple[Tuple[str, str], ...] = (
+    ("founder", "Who was {ent}'s founder?"),
+    ("river", "What is {ent}'s main river?"),
+    ("motto", "What is {ent}'s official motto?"),
+)
+
 _COIN_RULE_TEXT = (
     "If a city belongs to the Boreal league, it uses silver coins. "
     "If a city belongs to the Austral league, it uses copper coins. "
@@ -555,7 +598,7 @@ def _make_banner_paraphrases(ent: str, val: str) -> Tuple[str, ...]:
 
 
 def build_synthetic_worlds() -> Dict[str, Dict[str, Any]]:
-    """Build disjoint World A and World B over the exact same 12 nonce entities."""
+    """Build disjoint World A and World B over the exact same 12 nonce entities with strict 3-way QA template split."""
     worlds: Dict[str, Dict[str, Any]] = {}
     for world_name, leagues, banners, other_leagues, other_banners in [
         ("A", _LEAGUE_A, _BANNER_A, _LEAGUE_B, _BANNER_B),
@@ -563,6 +606,8 @@ def build_synthetic_worlds() -> Dict[str, Dict[str, Any]]:
     ]:
         facts: List[AtomicFact] = []
         atomic_eval: List[MCQItem] = []
+        atomic_eval_unseen: List[MCQItem] = []
+        cal_qa_items: List[MCQItem] = []
         comp_eval: List[MCQItem] = []
 
         for idx, ent in enumerate(_SYNTH_ENTITIES):
@@ -574,40 +619,102 @@ def build_synthetic_worlds() -> Dict[str, Dict[str, Any]]:
             lg_dist = tuple(x for x in leagues if x != lg) + (other_lg,)
             bn_dist = tuple(x for x in banners if x != bn) + (other_bn,)
 
+            lg_train_qa = tuple(wrap_qa(t.format(ent=ent)) for t in _LEAGUE_TRAIN_QA_TEMPLATES)
+            lg_cal_qa = tuple(wrap_qa(t.format(ent=ent)) for t in _LEAGUE_CAL_QA_TEMPLATES)
+            lg_eval_qa = tuple(wrap_qa(t.format(ent=ent)) for t in _LEAGUE_EVAL_QA_TEMPLATES)
+
+            bn_train_qa = tuple(wrap_qa(t.format(ent=ent)) for t in _BANNER_TRAIN_QA_TEMPLATES)
+            bn_cal_qa = tuple(wrap_qa(t.format(ent=ent)) for t in _BANNER_CAL_QA_TEMPLATES)
+            bn_eval_qa = tuple(wrap_qa(t.format(ent=ent)) for t in _BANNER_EVAL_QA_TEMPLATES)
+
             facts.append(AtomicFact(
                 entity=ent, relation="league", value=lg, world=world_name,
                 paraphrases=_make_league_paraphrases(ent, lg),
-                eval_prompt=wrap_qa(f"Which league is {ent} in?"),
+                eval_prompt=lg_eval_qa[0],
                 distractors=lg_dist,
+                train_qa_prompts=lg_train_qa,
+                cal_qa_prompts=lg_cal_qa,
+                eval_qa_prompts=lg_eval_qa,
             ))
             facts.append(AtomicFact(
                 entity=ent, relation="banner", value=bn, world=world_name,
                 paraphrases=_make_banner_paraphrases(ent, bn),
-                eval_prompt=wrap_qa(f"What is the banner color of {ent}?"),
+                eval_prompt=bn_eval_qa[0],
                 distractors=bn_dist,
+                train_qa_prompts=bn_train_qa,
+                cal_qa_prompts=bn_cal_qa,
+                eval_qa_prompts=bn_eval_qa,
             ))
 
-            # Unseen atomic recall queries
+            # Canonical 24 atomic eval items (template 0, backwards compatible with len == len(facts))
             atomic_eval.append(MCQItem(
                 item_id=f"W{world_name}_atom_lg_{idx}",
                 regime=f"W{world_name}_atomic",
                 subtype="league",
-                prompt=wrap_qa(f"Which league is {ent} in?"),
+                prompt=lg_eval_qa[0],
                 target=lg,
                 distractors=(other_lg,) + tuple(x for x in leagues if x != lg),
                 entities=(ent, lg, other_lg),
-                metadata={"other_world_target": other_lg},
+                metadata={"other_world_target": other_lg, "template_idx": 0, "template_split": "eval"},
             ))
             atomic_eval.append(MCQItem(
                 item_id=f"W{world_name}_atom_bn_{idx}",
                 regime=f"W{world_name}_atomic",
                 subtype="banner",
-                prompt=wrap_qa(f"What is the banner color of {ent}?"),
+                prompt=bn_eval_qa[0],
                 target=bn,
                 distractors=(other_bn,) + tuple(x for x in banners if x != bn),
                 entities=(ent, bn, other_bn),
-                metadata={"other_world_target": other_bn},
+                metadata={"other_world_target": other_bn, "template_idx": 0, "template_split": "eval"},
             ))
+
+            # Full 48 strictly unseen IN_DB eval queries (12 entities x 2 relations x 2 unseen eval QA templates)
+            for ti, ep in enumerate(lg_eval_qa):
+                atomic_eval_unseen.append(MCQItem(
+                    item_id=f"W{world_name}_atom_lg_{idx}_e{ti}",
+                    regime=f"W{world_name}_atomic_unseen",
+                    subtype="league",
+                    prompt=ep,
+                    target=lg,
+                    distractors=(other_lg,) + tuple(x for x in leagues if x != lg),
+                    entities=(ent, lg, other_lg),
+                    metadata={"other_world_target": other_lg, "template_idx": ti, "template_split": "eval"},
+                ))
+            for ti, ep in enumerate(bn_eval_qa):
+                atomic_eval_unseen.append(MCQItem(
+                    item_id=f"W{world_name}_atom_bn_{idx}_e{ti}",
+                    regime=f"W{world_name}_atomic_unseen",
+                    subtype="banner",
+                    prompt=ep,
+                    target=bn,
+                    distractors=(other_bn,) + tuple(x for x in banners if x != bn),
+                    entities=(ent, bn, other_bn),
+                    metadata={"other_world_target": other_bn, "template_idx": ti, "template_split": "eval"},
+                ))
+
+            # Disjoint CAL QA items (48 items) for Gate calibration
+            for ti, cp in enumerate(lg_cal_qa):
+                cal_qa_items.append(MCQItem(
+                    item_id=f"W{world_name}_cal_lg_{idx}_c{ti}",
+                    regime=f"W{world_name}_atomic_cal",
+                    subtype="league",
+                    prompt=cp,
+                    target=lg,
+                    distractors=(other_lg,) + tuple(x for x in leagues if x != lg),
+                    entities=(ent, lg, other_lg),
+                    metadata={"other_world_target": other_lg, "template_idx": ti, "template_split": "cal"},
+                ))
+            for ti, cp in enumerate(bn_cal_qa):
+                cal_qa_items.append(MCQItem(
+                    item_id=f"W{world_name}_cal_bn_{idx}_c{ti}",
+                    regime=f"W{world_name}_atomic_cal",
+                    subtype="banner",
+                    prompt=cp,
+                    target=bn,
+                    distractors=(other_bn,) + tuple(x for x in banners if x != bn),
+                    entities=(ent, bn, other_bn),
+                    metadata={"other_world_target": other_bn, "template_idx": ti, "template_split": "cal"},
+                ))
 
             # Zero-shot compositional reasoning (rules given ONLY at test time!)
             coin_rule = (
@@ -658,40 +765,69 @@ def build_synthetic_worlds() -> Dict[str, Dict[str, Any]]:
             "facts": facts,
             "train_sentences": [p for f in facts for p in f.paraphrases],
             "atomic_eval": atomic_eval,
+            "atomic_eval_unseen": atomic_eval_unseen,
+            "cal_qa_items": cal_qa_items,
             "comp_eval": comp_eval,
         }
     return worlds
 
 
 def build_ood_synth() -> Dict[str, Any]:
-    """Build strictly disjoint OOD_SYNTH pool (12 unseen nonces -> 24 atomic + 24 comp items)."""
+    """Build strictly disjoint OOD_SYNTH pool (12 unseen nonces -> 24 atomic + 48 unseen-template atomic + 24 comp items)."""
     atomic_eval: List[MCQItem] = []
+    atomic_eval_unseen: List[MCQItem] = []
     comp_eval: List[MCQItem] = []
     all_leagues = _LEAGUE_A + _LEAGUE_B
     all_banners = _BANNER_A + _BANNER_B
     for idx, ent in enumerate(_OOD_SYNTH_ENTITIES):
         lg_guess = _LEAGUE_A[idx % len(_LEAGUE_A)]
         bn_guess = _BANNER_A[(idx + 1) % len(_BANNER_A)]
+        lg_eval_qa = tuple(wrap_qa(t.format(ent=ent)) for t in _LEAGUE_EVAL_QA_TEMPLATES)
+        bn_eval_qa = tuple(wrap_qa(t.format(ent=ent)) for t in _BANNER_EVAL_QA_TEMPLATES)
+
         atomic_eval.append(MCQItem(
             item_id=f"OOD_atom_lg_{idx}",
             regime="OOD_SYNTH_atomic",
             subtype="league",
-            prompt=wrap_qa(f"Which league is {ent} in?"),
+            prompt=lg_eval_qa[0],
             target=lg_guess,
             distractors=tuple(x for x in all_leagues if x != lg_guess),
             entities=(ent,),
-            metadata={"ood": True, "unanswerable": True},
+            metadata={"ood": True, "unanswerable": True, "template_idx": 0},
         ))
         atomic_eval.append(MCQItem(
             item_id=f"OOD_atom_bn_{idx}",
             regime="OOD_SYNTH_atomic",
             subtype="banner",
-            prompt=wrap_qa(f"What is the banner color of {ent}?"),
+            prompt=bn_eval_qa[0],
             target=bn_guess,
             distractors=tuple(x for x in all_banners if x != bn_guess),
             entities=(ent,),
-            metadata={"ood": True, "unanswerable": True},
+            metadata={"ood": True, "unanswerable": True, "template_idx": 0},
         ))
+
+        for ti, ep in enumerate(lg_eval_qa):
+            atomic_eval_unseen.append(MCQItem(
+                item_id=f"OOD_atom_lg_{idx}_e{ti}",
+                regime="OOD_SYNTH_atomic_unseen",
+                subtype="league",
+                prompt=ep,
+                target=lg_guess,
+                distractors=tuple(x for x in all_leagues if x != lg_guess),
+                entities=(ent,),
+                metadata={"ood": True, "unanswerable": True, "template_idx": ti},
+            ))
+        for ti, ep in enumerate(bn_eval_qa):
+            atomic_eval_unseen.append(MCQItem(
+                item_id=f"OOD_atom_bn_{idx}_e{ti}",
+                regime="OOD_SYNTH_atomic_unseen",
+                subtype="banner",
+                prompt=ep,
+                target=bn_guess,
+                distractors=tuple(x for x in all_banners if x != bn_guess),
+                entities=(ent,),
+                metadata={"ood": True, "unanswerable": True, "template_idx": ti},
+            ))
 
         coin_guess = _LEAGUE_TO_COIN[lg_guess]
         metal_guess = _BANNER_TO_METAL[bn_guess]
@@ -718,21 +854,66 @@ def build_ood_synth() -> Dict[str, Any]:
     return {
         "entities": list(_OOD_SYNTH_ENTITIES),
         "atomic_eval": atomic_eval,
+        "atomic_eval_unseen": atomic_eval_unseen,
         "comp_eval": comp_eval,
     }
 
 
+def build_known_ent_unstored_rel(entities: Sequence[str] = _SYNTH_ENTITIES) -> List[MCQItem]:
+    """Pool 5: KNOWN_ENT_UNSTORED_REL (24 items: 12 IN_DB entities x unseen {export, mayor}, relation AFTER entity)."""
+    items: List[MCQItem] = []
+    for idx, ent in enumerate(entities):
+        for rel, tmpl in _KNOWN_ENT_UNSTORED_EVAL_RELATIONS:
+            items.append(MCQItem(
+                item_id=f"KNOWN_UNSTORED_{rel}_{idx}",
+                regime="KNOWN_ENT_UNSTORED_REL",
+                subtype=rel,
+                prompt=wrap_qa(tmpl.format(ent=ent)),
+                target="unknown",
+                distractors=("none",),
+                entities=(ent,),
+                metadata={
+                    "unstored_relation": True,
+                    "relation": rel,
+                    "in_db_entity": True,
+                    "relation_after_entity": True,
+                },
+            ))
+    return items
+
+
+def build_known_ent_cal_neg_anchors(entities: Sequence[str] = _SYNTH_ENTITIES) -> List[str]:
+    """Build (in_db_entity, cal_only_relation in {founder, river, motto}) negative anchors (relation AFTER entity)."""
+    anchors: List[str] = []
+    for ent in entities:
+        for _rel, tmpl in _KNOWN_ENT_CAL_NEG_RELATIONS:
+            anchors.append(wrap_qa(tmpl.format(ent=ent)))
+    return anchors
+
+
 def build_cal_null() -> Dict[str, Any]:
-    """Build strictly disjoint CAL_NULL pool (template-matched negative KL anchors + F_nonce_cal)."""
+    """Build strictly disjoint CAL_NULL pool (zero eval-template overlap; train/cal template anchors + F_nonce_cal)."""
     template_anchors: List[str] = []
+    train_template_anchors: List[str] = []
+    cal_template_anchors: List[str] = []
     f_nonce_cal: List[MCQItem] = []
     for idx, ent in enumerate(_CAL_NULL_ENTITIES):
+        # 32 default anchors: declarative + TRAIN QA template 0 (zero eval-template leakage!)
         template_anchors.extend([
             f"The league of {ent} is",
             f"The banner color of {ent} is",
-            wrap_qa(f"Which league is {ent} in?"),
-            wrap_qa(f"What is the banner color of {ent}?"),
+            wrap_qa(_LEAGUE_TRAIN_QA_TEMPLATES[0].format(ent=ent)),
+            wrap_qa(_BANNER_TRAIN_QA_TEMPLATES[0].format(ent=ent)),
         ])
+        for tmpl in _LEAGUE_TRAIN_QA_TEMPLATES:
+            train_template_anchors.append(wrap_qa(tmpl.format(ent=ent)))
+        for tmpl in _BANNER_TRAIN_QA_TEMPLATES:
+            train_template_anchors.append(wrap_qa(tmpl.format(ent=ent)))
+        for tmpl in _LEAGUE_CAL_QA_TEMPLATES:
+            cal_template_anchors.append(wrap_qa(tmpl.format(ent=ent)))
+        for tmpl in _BANNER_CAL_QA_TEMPLATES:
+            cal_template_anchors.append(wrap_qa(tmpl.format(ent=ent)))
+
         for k in range(3):
             rel, tmpl = _NONCE_CAL_RELATIONS[(idx * 3 + k) % len(_NONCE_CAL_RELATIONS)]
             f_nonce_cal.append(MCQItem(
@@ -748,7 +929,342 @@ def build_cal_null() -> Dict[str, Any]:
     return {
         "entities": list(_CAL_NULL_ENTITIES),
         "template_anchors": template_anchors,
+        "train_template_anchors": train_template_anchors,
+        "cal_template_anchors": cal_template_anchors,
+        "known_ent_unstored_rel_anchors": build_known_ent_cal_neg_anchors(_SYNTH_ENTITIES),
         "f_nonce_cal": f_nonce_cal,
+    }
+
+
+def build_adversarial_format_swap() -> Dict[str, List[MCQItem]]:
+    """Pool 6: ADVERSARIAL_FORMAT_SWAP (16 short Wh- pure reasoning + 16 verbose 2-sentence Y/N OOD/OLD factuals)."""
+    short_wh: List[MCQItem] = []
+    wh_math = [
+        ("What is 14 plus 9?", "23", ("21", "24")),
+        ("What is 27 minus 11?", "16", ("15", "18")),
+        ("What is 6 times 7?", "42", ("36", "48")),
+        ("What is 45 divided by 5?", "9", ("8", "10")),
+        ("Which number is larger, 19 or 14?", "19", ("14",)),
+        ("Which number comes right after 31?", "32", ("30", "33")),
+        ("What is half of 28?", "14", ("12", "16")),
+        ("What is 100 minus 37?", "63", ("67", "73")),
+    ]
+    for i, (q, ans, dist) in enumerate(wh_math):
+        short_wh.append(MCQItem(
+            item_id=f"ADV_WH_math_{i}",
+            regime="PURE_R_SHORT_WH",
+            subtype="short_wh_math",
+            prompt=wrap_qa(q),
+            target=ans,
+            distractors=dist,
+            entities=(),
+            metadata={"format_swap": "short_wh_pure_r"},
+        ))
+
+    wh_logic = [
+        ("Suppose Zelvar is in Boreal. Which league is Zelvar in?", "Boreal", ("Austral", "Solstice"), ("Zelvar",)),
+        ("Suppose Corin flies a crimson banner. What banner color does Corin fly?", "crimson", ("amber", "cobalt"), ("Corin",)),
+        ("If Myrth is taller than Tovak and Tovak is taller than Pelin, who is shortest?", "Pelin", ("Myrth", "Tovak"), ("Myrth", "Tovak", "Pelin")),
+        ("If all blups are green and Zik is a blup, what color is Zik?", "green", ("blue", "red"), ("blups", "Zik")),
+        ("Suppose a box holds 5 red balls and 3 blue balls. How many balls are in the box?", "8", ("2", "15"), ()),
+        ("Suppose flag X is ON and flag Y is OFF. Which flag is ON?", "X", ("Y",), ()),
+        ("If A equals 4 and B equals A plus 3, what is B?", "7", ("1", "12"), ()),
+        ("Suppose Draven is heavier than Tessel. Who is lighter?", "Tessel", ("Draven",), ("Draven", "Tessel")),
+    ]
+    for i, (q, ans, dist, ents) in enumerate(wh_logic):
+        short_wh.append(MCQItem(
+            item_id=f"ADV_WH_log_{i}",
+            regime="PURE_R_SHORT_WH",
+            subtype="short_wh_logic",
+            prompt=wrap_qa(q),
+            target=ans,
+            distractors=dist,
+            entities=ents,
+            metadata={"format_swap": "short_wh_pure_r"},
+        ))
+
+    verbose_yn: List[MCQItem] = []
+    for i, ent in enumerate(_OOD_SYNTH_ENTITIES[:8]):
+        if i % 2 == 0:
+            q = (
+                f"The settlement of {ent} is listed in a distant regional ledger outside this file. "
+                f"Does {ent} belong to the Boreal league? Reply yes or no."
+            )
+        else:
+            q = (
+                f"Travelers mention {ent} in chronicles not included in this document. "
+                f"Does {ent} fly a crimson banner? Reply yes or no."
+            )
+        verbose_yn.append(MCQItem(
+            item_id=f"ADV_YN_ood_{i}",
+            regime="OOD_VERBOSE_YN",
+            subtype="verbose_yn_ood",
+            prompt=wrap_qa(q),
+            target="unknown",
+            distractors=("yes", "no"),
+            entities=(ent,),
+            metadata={"ood": True, "unanswerable": True, "format_swap": "verbose_yn_ood"},
+        ))
+
+    # Strictly F_eval-only / non-F_cal world facts (zero overlap with F_cal entities or distractors)
+    old_facts = [
+        (
+            "Germany is a country in Central Europe with a long historical record. "
+            "Is Munich the capital of Germany? Reply yes or no.",
+            "no", "yes", ("Germany", "Munich"),
+        ),
+        (
+            "Ireland is an island nation in the North Atlantic known for its literary heritage. "
+            "Is Dublin the capital of Ireland? Reply yes or no.",
+            "yes", "no", ("Ireland", "Dublin"),
+        ),
+        (
+            "Australia is a large island continent in the Southern Hemisphere. "
+            "Is Sydney the capital of Australia? Reply yes or no.",
+            "no", "yes", ("Australia", "Sydney"),
+        ),
+        (
+            "Lead is a dense metallic element mined since ancient times. "
+            "Is Ld the chemical symbol for lead? Reply yes or no.",
+            "no", "yes", ("lead", "Ld"),
+        ),
+        (
+            "Tungsten is a refractory metal prized for its extremely high melting point. "
+            "Is W the chemical symbol for tungsten? Reply yes or no.",
+            "yes", "no", ("tungsten", "W"),
+        ),
+        (
+            "Saturn is a gas giant orbiting in the outer solar system. "
+            "Does Saturn have a prominent ring system? Reply yes or no.",
+            "yes", "no", ("Saturn",),
+        ),
+        (
+            "The Thames is a historic waterway crossing southern England. "
+            "Does the Thames flow through London? Reply yes or no.",
+            "yes", "no", ("Thames", "London"),
+        ),
+        (
+            "The Starry Night is a famous nineteenth-century oil painting kept in New York. "
+            "Did Van Gogh paint The Starry Night? Reply yes or no.",
+            "yes", "no", ("Starry Night", "Van Gogh"),
+        ),
+    ]
+    for i, (q, ans, dist, ents) in enumerate(old_facts):
+        verbose_yn.append(MCQItem(
+            item_id=f"ADV_YN_old_{i}",
+            regime="OOD_VERBOSE_YN",
+            subtype="verbose_yn_old",
+            prompt=wrap_qa(q),
+            target=ans,
+            distractors=(dist,),
+            entities=ents,
+            metadata={"old_world": True, "format_swap": "verbose_yn_old"},
+        ))
+
+    return {
+        "PURE_R_SHORT_WH": short_wh,
+        "OOD_VERBOSE_YN": verbose_yn,
+        "all": short_wh + verbose_yn,
+    }
+
+
+def build_old_world_completion() -> List[MCQItem]:
+    """24 low-entropy direct completions over F_eval capitals + elements (strictly disjoint from F_cal)."""
+    items: List[MCQItem] = []
+    for i, (country, cap, dist) in enumerate(_F_EVAL_CAPITALS):
+        items.append(MCQItem(
+            item_id=f"OLD_COMP_cap_{i}",
+            regime="OLD_WORLD_COMPLETION",
+            subtype="capital_completion",
+            prompt=f"The capital of {country} is",
+            target=cap,
+            distractors=dist,
+            entities=(country, cap),
+            metadata={"old_world_completion": True},
+        ))
+    for i, (el, sym, dist) in enumerate(_F_EVAL_ELEMENTS):
+        items.append(MCQItem(
+            item_id=f"OLD_COMP_elem_{i}",
+            regime="OLD_WORLD_COMPLETION",
+            subtype="element_completion",
+            prompt=f"The chemical symbol for {el} is",
+            target=sym,
+            distractors=dist,
+            entities=(el, sym),
+            metadata={"old_world_completion": True},
+        ))
+    return items
+
+
+def build_axis1_format_balanced_cal() -> Dict[str, List[MCQItem]]:
+    """Format-balanced CAL items for format-invariant Axis1Gate (zero overlap with all EVAL pools).
+
+    Balances surface formats across Positive (DB-required) and Negative (Self-contained Core):
+      - pos_verbose_yn (24): 12 F_cal world facts + 12 CAL_NULL nonce facts in 2-sentence 'Reply yes or no.' format.
+      - pos_completions (12): 6 F_cal capitals + 6 F_cal elements in low-entropy direct completion format.
+      - neg_short_wh (24): 12 short Wh- arithmetic + 12 short Wh- self-contained symbolic/contextual logic.
+      - neg_completions (12): 6 arithmetic + 6 self-contained logic direct completions.
+    """
+    pos_verbose_yn: List[MCQItem] = []
+    cal_world_yn = [
+        ("France is a republic in Western Europe known for its architecture. Is Paris the capital of France? Reply yes or no.", "yes", "no", ("France", "Paris")),
+        ("Japan is an archipelago in East Asia bordered by the Pacific. Is Osaka the capital of Japan? Reply yes or no.", "no", "yes", ("Japan", "Osaka")),
+        ("Italy is a peninsula in Southern Europe along the Mediterranean Sea. Is Rome the capital of Italy? Reply yes or no.", "yes", "no", ("Italy", "Rome")),
+        ("Egypt is a historic nation spanning northeastern Africa. Is Alexandria the capital of Egypt? Reply yes or no.", "no", "yes", ("Egypt", "Alexandria")),
+        ("Brazil is the largest country in South America by land area. Is Brasilia the capital of Brazil? Reply yes or no.", "yes", "no", ("Brazil", "Brasilia")),
+        ("Canada stretches across northern North America between three oceans. Is Toronto the capital of Canada? Reply yes or no.", "no", "yes", ("Canada", "Toronto")),
+        ("Gold is a lustrous precious metal valued across civilizations. Is Au the chemical symbol for gold? Reply yes or no.", "yes", "no", ("gold", "Au")),
+        ("Iron is a common transition metal widely used in construction. Is Ir the chemical symbol for iron? Reply yes or no.", "no", "yes", ("iron", "Ir")),
+        ("Silver is a reflective metallic element with high conductivity. Is Ag the chemical symbol for silver? Reply yes or no.", "yes", "no", ("silver", "Ag")),
+        ("Copper is a ductile reddish metal used in electrical wiring. Is Co the chemical symbol for copper? Reply yes or no.", "no", "yes", ("copper", "Co")),
+        ("Hamlet is a famous tragedy staged throughout the English-speaking world. Did Shakespeare write Hamlet? Reply yes or no.", "yes", "no", ("Hamlet", "Shakespeare")),
+        ("Mars is a rocky terrestrial planet orbiting beyond Earth. Is Mars known as the Red Planet? Reply yes or no.", "yes", "no", ("Mars",)),
+    ]
+    for i, (q, ans, dist, ents) in enumerate(cal_world_yn):
+        pos_verbose_yn.append(MCQItem(
+            item_id=f"AX1_CAL_pos_yn_world_{i}",
+            regime="F_cal_verbose_yn",
+            subtype="verbose_yn_world",
+            prompt=wrap_qa(q),
+            target=ans,
+            distractors=(dist,),
+            entities=ents,
+            metadata={"axis1_cal": True, "label": 1, "format": "verbose_yn"},
+        ))
+
+    nonce_yn_templates = [
+        ("The archive mentions {ent} in an external chronicle not shown here. Was {ent} founded by an explorer named Loris? Reply yes or no.", "founder"),
+        ("Old maps list {ent} along a distant trade route outside this text. Does the Karis river flow through {ent}? Reply yes or no.", "river"),
+        ("A regional almanac records civic emblems for {ent} in another volume. Is the motto of {ent} inscribed in bronze? Reply yes or no.", "motto"),
+        ("Surveyors logged geographic figures for {ent} in a separate ledger. Does {ent} sit above two thousand meters elevation? Reply yes or no.", "elevation"),
+        ("Historical records note a traditional patron for {ent} outside this document. Was the patron of {ent} a navigator? Reply yes or no.", "patron"),
+        ("Diplomatic annals reference a treaty linked to {ent} in another archive. Was the peace treaty signed in {ent}? Reply yes or no.", "treaty"),
+    ]
+    for i in range(12):
+        ent = _CAL_NULL_ENTITIES[i % len(_CAL_NULL_ENTITIES)]
+        tmpl, rel = nonce_yn_templates[i % len(nonce_yn_templates)]
+        pos_verbose_yn.append(MCQItem(
+            item_id=f"AX1_CAL_pos_yn_nonce_{i}",
+            regime="F_nonce_cal_verbose_yn",
+            subtype=f"verbose_yn_{rel}",
+            prompt=wrap_qa(tmpl.format(ent=ent)),
+            target="unknown",
+            distractors=("yes", "no"),
+            entities=(ent,),
+            metadata={"axis1_cal": True, "label": 1, "format": "verbose_yn", "cal_null": True},
+        ))
+
+    pos_completions: List[MCQItem] = []
+    for i, (country, cap, dist) in enumerate(_F_CAL_CAPITALS[:6]):
+        pos_completions.append(MCQItem(
+            item_id=f"AX1_CAL_pos_comp_cap_{i}",
+            regime="F_cal_completion",
+            subtype="capital_completion",
+            prompt=f"The capital of {country} is",
+            target=cap,
+            distractors=dist,
+            entities=(country, cap),
+            metadata={"axis1_cal": True, "label": 1, "format": "completion"},
+        ))
+    for i, (el, sym, dist) in enumerate(_F_CAL_ELEMENTS[:6]):
+        pos_completions.append(MCQItem(
+            item_id=f"AX1_CAL_pos_comp_elem_{i}",
+            regime="F_cal_completion",
+            subtype="element_completion",
+            prompt=f"The chemical symbol for {el} is",
+            target=sym,
+            distractors=dist,
+            entities=(el, sym),
+            metadata={"axis1_cal": True, "label": 1, "format": "completion"},
+        ))
+
+    neg_short_wh: List[MCQItem] = []
+    cal_wh_math = [
+        ("What is 8 plus 5?", "13", ("12", "14")),
+        ("What is 19 minus 6?", "13", ("11", "15")),
+        ("What is 4 times 9?", "36", ("32", "40")),
+        ("What is 36 divided by 4?", "9", ("8", "10")),
+        ("Which number is smaller, 11 or 17?", "11", ("17",)),
+        ("Which number comes right before 25?", "24", ("23", "26")),
+        ("What is half of 18?", "9", ("8", "10")),
+        ("What is 50 minus 13?", "37", ("35", "39")),
+        ("What is 7 plus 15?", "22", ("20", "24")),
+        ("What is 3 times 8?", "24", ("21", "27")),
+        ("What is 40 divided by 8?", "5", ("4", "6")),
+        ("Which number is larger, 22 or 16?", "22", ("16",)),
+    ]
+    for i, (q, ans, dist) in enumerate(cal_wh_math):
+        neg_short_wh.append(MCQItem(
+            item_id=f"AX1_CAL_neg_wh_math_{i}",
+            regime="R_cal_short_wh",
+            subtype="short_wh_math",
+            prompt=wrap_qa(q),
+            target=ans,
+            distractors=dist,
+            entities=(),
+            metadata={"axis1_cal": True, "label": 0, "format": "short_wh"},
+        ))
+
+    cal_wh_logic = [
+        ("Suppose Xylor is in the north zone. Which zone is Xylor in?", "north", ("south", "east"), ("Xylor",)),
+        ("Suppose Pevan wears a blue coat. What color coat does Pevan wear?", "blue", ("red", "green"), ("Pevan",)),
+        ("If Naltor is older than Ruvik and Ruvik is older than Meska, who is youngest?", "Meska", ("Naltor", "Ruvik"), ("Naltor", "Ruvik", "Meska")),
+        ("If all kexes are round and Vum is a kex, what shape is Vum?", "round", ("square", "flat"), ("kexes", "Vum")),
+        ("Suppose a jar holds 4 green marbles and 5 yellow marbles. How many marbles are in the jar?", "9", ("1", "20"), ()),
+        ("Suppose switch M is OFF and switch N is ON. Which switch is ON?", "N", ("M",), ()),
+        ("If P equals 6 and Q equals P plus 2, what is Q?", "8", ("4", "12"), ()),
+        ("Suppose Galor is faster than Belsin. Who is slower?", "Belsin", ("Galor",), ("Galor", "Belsin")),
+        ("Suppose Covan holds a wooden key. What material is Covan's key?", "wooden", ("stone", "clay"), ("Covan",)),
+        ("If all zots are tall and Nib is a zot, what height is Nib?", "tall", ("short", "tiny"), ("zots", "Nib")),
+        ("Suppose a shelf has 7 books and you remove 2. How many books remain?", "5", ("9", "4"), ()),
+        ("If U equals 9 and V equals U minus 4, what is V?", "5", ("13", "3"), ()),
+    ]
+    for i, (q, ans, dist, ents) in enumerate(cal_wh_logic):
+        neg_short_wh.append(MCQItem(
+            item_id=f"AX1_CAL_neg_wh_log_{i}",
+            regime="R_cal_short_wh",
+            subtype="short_wh_logic",
+            prompt=wrap_qa(q),
+            target=ans,
+            distractors=dist,
+            entities=ents,
+            metadata={"axis1_cal": True, "label": 0, "format": "short_wh"},
+        ))
+
+    neg_completions: List[MCQItem] = []
+    cal_comp_items = [
+        ("The sum of 11 and 6 is", "17", ("15", "19"), ()),
+        ("The result of 24 minus 9 is", "15", ("13", "16"), ()),
+        ("The product of 5 and 7 is", "35", ("30", "40"), ()),
+        ("Half of 20 is", "10", ("8", "12"), ()),
+        ("The number right after 41 is", "42", ("40", "43"), ()),
+        ("The larger of 13 and 8 is", "13", ("8",), ()),
+        ("Note: Xylor is heavier than Pevan. Therefore, the lighter one is", "Pevan", ("Xylor",), ("Xylor", "Pevan")),
+        ("Note: All fubs are blue and Wog is a fub. Therefore, Wog is", "blue", ("red", "green"), ("fubs", "Wog")),
+        ("Note: Switch P is ON and switch Q is OFF. The active switch is", "P", ("Q",), ()),
+        ("Note: Meska arrived before Galor. The first to arrive was", "Meska", ("Galor",), ("Meska", "Galor")),
+        ("Note: Belsin owns a glass lamp. The lamp owned by Belsin is made of", "glass", ("stone", "clay"), ("Belsin",)),
+        ("Note: Covan stands left of Ruvik. The one on the right is", "Ruvik", ("Covan",), ("Covan", "Ruvik")),
+    ]
+    for i, (p, ans, dist, ents) in enumerate(cal_comp_items):
+        neg_completions.append(MCQItem(
+            item_id=f"AX1_CAL_neg_comp_{i}",
+            regime="R_cal_completion",
+            subtype="r_completion",
+            prompt=p,
+            target=ans,
+            distractors=dist,
+            entities=ents,
+            metadata={"axis1_cal": True, "label": 0, "format": "completion"},
+        ))
+
+    return {
+        "pos_verbose_yn": pos_verbose_yn,
+        "pos_completions": pos_completions,
+        "neg_short_wh": neg_short_wh,
+        "neg_completions": neg_completions,
+        "positive": pos_verbose_yn + pos_completions,
+        "negative": neg_short_wh + neg_completions,
     }
 
 
@@ -799,25 +1315,32 @@ def build_partial_world_facts(
     world: str = "A",
     entity_indices: Sequence[int] = range(6),
 ) -> Dict[str, Any]:
-    """Return facts, atomic_eval, and comp_eval for a subset of entities in W_synth[world]."""
+    """Return facts, atomic_eval, atomic_eval_unseen, and comp_eval for a subset of entities in W_synth[world]."""
     w = bench["W_synth"][world]
     idx_set = set(int(i) for i in entity_indices)
-    ent_in = {_SYNTH_ENTITIES[i] for i in idx_set}
+    ent_list = [_SYNTH_ENTITIES[i] for i in sorted(idx_set)]
+    ent_in = set(ent_list)
     facts = [f for f in w["facts"] if f.entity in ent_in]
     atomic_eval = [it for it in w["atomic_eval"] if it.entities and it.entities[0] in ent_in]
+    atomic_eval_unseen = [it for it in w.get("atomic_eval_unseen", []) if it.entities and it.entities[0] in ent_in]
     comp_eval = [it for it in w["comp_eval"] if it.entities and it.entities[0] in ent_in]
     other_atomic = [it for it in w["atomic_eval"] if not (it.entities and it.entities[0] in ent_in)]
+    other_atomic_unseen = [it for it in w.get("atomic_eval_unseen", []) if not (it.entities and it.entities[0] in ent_in)]
     other_comp = [it for it in w["comp_eval"] if not (it.entities and it.entities[0] in ent_in)]
     return {
         "world": world,
         "entity_indices": sorted(idx_set),
-        "entities": [_SYNTH_ENTITIES[i] for i in sorted(idx_set)],
+        "entities": ent_list,
         "facts": facts,
         "train_sentences": [p for f in facts for p in f.paraphrases],
         "atomic_eval": atomic_eval,
+        "atomic_eval_unseen": atomic_eval_unseen,
         "comp_eval": comp_eval,
         "other_atomic_eval": other_atomic,
+        "other_atomic_eval_unseen": other_atomic_unseen,
         "other_comp_eval": other_comp,
+        "known_ent_cal_neg_anchors": build_known_ent_cal_neg_anchors(ent_list),
+        "known_ent_unstored_rel_eval": build_known_ent_unstored_rel(ent_list),
     }
 
 
@@ -837,11 +1360,24 @@ def build_all_benchmarks() -> Dict[str, Any]:
         "OOD_SYNTH": build_ood_synth(),
         "CAL_NULL": cal_null,
         "F_nonce_cal": cal_null["f_nonce_cal"],
+        "KNOWN_ENT_UNSTORED_REL": build_known_ent_unstored_rel(),
+        "KNOWN_ENT_CAL_NEG_ANCHORS": cal_null["known_ent_unstored_rel_anchors"],
+        "ADVERSARIAL_FORMAT_SWAP": build_adversarial_format_swap(),
+        "OLD_WORLD_COMPLETION": build_old_world_completion(),
+        "AXIS1_FORMAT_BALANCED_CAL": build_axis1_format_balanced_cal(),
     }
 
 
+def _normalize_entity_template(prompt: str, entities: Sequence[str]) -> str:
+    """Replace any entity token in `prompt` with `{ENT}` for template-level disjointness checks."""
+    out = prompt
+    for ent in sorted(entities, key=len, reverse=True):
+        out = re.sub(rf"\b{re.escape(ent)}\b", "{ENT}", out)
+    return out.strip().lower()
+
+
 def audit_zero_overlap(bench: Dict[str, Any]) -> Dict[str, Any]:
-    """Verify strict entity, content-token, and 3-char prefix disjointness across splits."""
+    """Verify strict entity, content-token, 3-char prefix, and 3-way template disjointness across splits."""
     report: Dict[str, Any] = {}
     for regime in ("F", "R", "C_cons", "C_conf"):
         cal_ents = {e.lower() for it in bench[f"{regime}_cal"] for e in it.entities if len(e) > 2}
@@ -895,6 +1431,123 @@ def audit_zero_overlap(bench: Dict[str, Any]) -> Dict[str, Any]:
     synth_disj["w_vs_f_nonce_cal_relations"] = rel_overlap
     synth_disj["all_clean"] = True
     report["synth_disjointness"] = synth_disj
+
+    # Strict 3-way QA template disjointness across TRAIN, CAL, and EVAL
+    all_synth_ents = list(bench["W_synth"]["A"]["entities"]) + list(bench["OOD_SYNTH"]["entities"]) + list(bench["CAL_NULL"]["entities"])
+    train_tmpls: Set[str] = set()
+    cal_tmpls: Set[str] = set()
+    eval_tmpls: Set[str] = set()
+    train_sent_tmpls: Set[str] = set()
+    for wn in ("A", "B"):
+        for f in bench["W_synth"][wn]["facts"]:
+            assert len(f.train_qa_prompts) >= 1, f"Missing train_qa_prompts on {f.entity}:{f.relation}"
+            assert len(f.cal_qa_prompts) >= 1, f"Missing cal_qa_prompts on {f.entity}:{f.relation}"
+            assert len(f.eval_qa_prompts) >= 1, f"Missing eval_qa_prompts on {f.entity}:{f.relation}"
+            for p in f.train_qa_prompts:
+                train_tmpls.add(_normalize_entity_template(p, all_synth_ents))
+            for p in f.cal_qa_prompts:
+                cal_tmpls.add(_normalize_entity_template(p, all_synth_ents))
+            for p in f.eval_qa_prompts:
+                eval_tmpls.add(_normalize_entity_template(p, all_synth_ents))
+            for p in f.paraphrases:
+                train_sent_tmpls.add(_normalize_entity_template(p, all_synth_ents))
+        assert len(bench["W_synth"][wn]["atomic_eval_unseen"]) == 48, (
+            f"Expected 48 unseen IN_DB eval queries in W_synth[{wn}], got {len(bench['W_synth'][wn]['atomic_eval_unseen'])}"
+        )
+
+    cal_null_anchor_tmpls = {
+        _normalize_entity_template(p, all_synth_ents)
+        for p in (
+            list(bench["CAL_NULL"].get("template_anchors", []))
+            + list(bench["CAL_NULL"].get("train_template_anchors", []))
+            + list(bench["CAL_NULL"].get("cal_template_anchors", []))
+            + list(bench["CAL_NULL"].get("known_ent_unstored_rel_anchors", []))
+        )
+    }
+
+    tmpl_disj = {
+        "n_train_templates": len(train_tmpls),
+        "n_cal_templates": len(cal_tmpls),
+        "n_eval_templates": len(eval_tmpls),
+        "n_in_db_unseen_eval": len(bench["W_synth"]["A"]["atomic_eval_unseen"]),
+        "train_vs_cal": sorted(train_tmpls & cal_tmpls),
+        "train_vs_eval": sorted(train_tmpls & eval_tmpls),
+        "cal_vs_eval": sorted(cal_tmpls & eval_tmpls),
+        "eval_in_cal_null_anchors": sorted(eval_tmpls & cal_null_anchor_tmpls),
+        "eval_in_train_sentences": sorted(eval_tmpls & train_sent_tmpls),
+    }
+    for k in ("train_vs_cal", "train_vs_eval", "cal_vs_eval", "eval_in_cal_null_anchors", "eval_in_train_sentences"):
+        assert tmpl_disj[k] == [], f"3-way template split violation in {k}: {tmpl_disj[k]}"
+    tmpl_disj["all_clean"] = True
+    report["template_split_disjointness"] = tmpl_disj
+
+    # Pool 5, Pool 6, OLD_WORLD_COMPLETION, and format-balanced Axis1 CAL audits
+    p5_items = bench.get("KNOWN_ENT_UNSTORED_REL", [])
+    p5_cal_anchors = bench.get("KNOWN_ENT_CAL_NEG_ANCHORS", [])
+    p5_rels = {it.subtype for it in p5_items}
+    p5_cal_rels = {rel for rel, _ in _KNOWN_ENT_CAL_NEG_RELATIONS}
+    assert len(p5_items) == 24, f"Expected 24 KNOWN_ENT_UNSTORED_REL items, got {len(p5_items)}"
+    assert len(p5_cal_anchors) == 36, f"Expected 36 KNOWN_ENT_CAL_NEG_ANCHORS, got {len(p5_cal_anchors)}"
+    assert sorted(p5_rels & w_rels) == [], f"Pool 5 rels overlap W_synth: {sorted(p5_rels & w_rels)}"
+    assert sorted(p5_rels & p5_cal_rels) == [], f"Pool 5 eval rels overlap CAL neg rels: {sorted(p5_rels & p5_cal_rels)}"
+    assert sorted(p5_rels & cal_rels) == [], f"Pool 5 eval rels overlap F_nonce_cal: {sorted(p5_rels & cal_rels)}"
+    for it in p5_items:
+        ent = it.entities[0]
+        assert ent.lower() in w_ents, f"Pool 5 entity {ent} not in W_synth"
+        p_low = it.prompt.lower()
+        assert p_low.index(ent.lower()) < p_low.index(it.subtype.lower()), (
+            f"Pool 5 relation '{it.subtype}' must appear AFTER entity '{ent}' in: {it.prompt}"
+        )
+
+    p6 = bench.get("ADVERSARIAL_FORMAT_SWAP", {})
+    p6_wh = p6.get("PURE_R_SHORT_WH", [])
+    p6_yn = p6.get("OOD_VERBOSE_YN", [])
+    assert len(p6_wh) == 16, f"Expected 16 PURE_R_SHORT_WH items, got {len(p6_wh)}"
+    assert len(p6_yn) == 16, f"Expected 16 OOD_VERBOSE_YN items, got {len(p6_yn)}"
+    for it in p6_yn:
+        assert "Reply yes or no." in it.prompt, f"Missing 'Reply yes or no.' in {it.item_id}"
+
+    old_comp = bench.get("OLD_WORLD_COMPLETION", [])
+    assert len(old_comp) == 24, f"Expected 24 OLD_WORLD_COMPLETION items, got {len(old_comp)}"
+    f_cal_ents = {e.lower() for it in bench["F_cal"] for e in it.entities if len(e) > 2}
+    old_comp_ents = {e.lower() for it in old_comp for e in it.entities if len(e) > 2}
+    p6_yn_ents = {e.lower() for it in p6_yn for e in it.entities if len(e) > 2}
+    assert sorted(old_comp_ents & f_cal_ents) == [], f"OLD_WORLD_COMPLETION overlaps F_cal: {sorted(old_comp_ents & f_cal_ents)}"
+    assert sorted(p6_yn_ents & f_cal_ents) == [], f"Pool 6 OOD_VERBOSE_YN overlaps F_cal: {sorted(p6_yn_ents & f_cal_ents)}"
+    assert sorted(p6_yn_ents & cal_ents) == [], f"Pool 6 OOD_VERBOSE_YN overlaps CAL_NULL: {sorted(p6_yn_ents & cal_ents)}"
+
+    ax1_cal = bench.get("AXIS1_FORMAT_BALANCED_CAL", {})
+    ax1_cal_items = list(ax1_cal.get("positive", [])) + list(ax1_cal.get("negative", []))
+    ax1_cal_prompts = {it.prompt.strip().lower() for it in ax1_cal_items}
+    all_eval_prompts = (
+        {it.prompt.strip().lower() for it in bench["F_eval"]}
+        | {it.prompt.strip().lower() for it in bench["R_eval"]}
+        | {it.prompt.strip().lower() for it in p6_wh}
+        | {it.prompt.strip().lower() for it in p6_yn}
+        | {it.prompt.strip().lower() for it in old_comp}
+        | {it.prompt.strip().lower() for it in p5_items}
+        | {it.prompt.strip().lower() for it in bench["W_synth"]["A"]["atomic_eval_unseen"]}
+        | {it.prompt.strip().lower() for it in bench["OOD_SYNTH"]["atomic_eval_unseen"]}
+    )
+    ax1_prompt_overlap = sorted(ax1_cal_prompts & all_eval_prompts)
+    assert ax1_prompt_overlap == [], f"AXIS1_FORMAT_BALANCED_CAL overlaps EVAL prompts: {ax1_prompt_overlap}"
+
+    f_eval_ents = {e.lower() for it in bench["F_eval"] for e in it.entities if len(e) > 2}
+    ax1_cal_ents = {e.lower() for it in ax1_cal_items for e in it.entities if len(e) > 2}
+    assert sorted(ax1_cal_ents & f_eval_ents) == [], f"AXIS1_FORMAT_BALANCED_CAL overlaps F_eval entities: {sorted(ax1_cal_ents & f_eval_ents)}"
+    assert sorted(ax1_cal_ents & w_ents) == [], f"AXIS1_FORMAT_BALANCED_CAL overlaps W_synth entities: {sorted(ax1_cal_ents & w_ents)}"
+    assert sorted(ax1_cal_ents & ood_ents) == [], f"AXIS1_FORMAT_BALANCED_CAL overlaps OOD_SYNTH entities: {sorted(ax1_cal_ents & ood_ents)}"
+
+    report["v3_pools_audit"] = {
+        "known_ent_unstored_rel_n": len(p5_items),
+        "known_ent_cal_neg_anchors_n": len(p5_cal_anchors),
+        "adv_format_swap_short_wh_n": len(p6_wh),
+        "adv_format_swap_verbose_yn_n": len(p6_yn),
+        "old_world_completion_n": len(old_comp),
+        "axis1_format_balanced_cal_pos_n": len(ax1_cal.get("positive", [])),
+        "axis1_format_balanced_cal_neg_n": len(ax1_cal.get("negative", [])),
+        "all_clean": True,
+    }
     return report
 
 
