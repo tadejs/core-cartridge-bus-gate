@@ -1,0 +1,171 @@
+"""Integrity tests for the zero-build static web explainer under site/.
+
+Pure CPU / stdlib tests (no GPU, no network) verifying:
+- Required files exist under site/
+- site/data/metrics.json parses cleanly and matches verified repository reports
+- All 4 Carbon red-team probes and pending v2 preliminary tags are present
+- Every referenced figure/asset exists and is a valid PNG
+- Zero broken local links or dangling #anchors in site/index.html
+- Progressive-disclosure sections, inline SVG, interactive widgets, and KaTeX panels exist
+"""
+from __future__ import annotations
+
+import json
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SITE_DIR = ROOT / "site"
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+
+class _SiteHTMLInspector(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.ids: set[str] = set()
+        self.hrefs: list[str] = []
+        self.srcs: list[str] = []
+        self.svg_count: int = 0
+        self.details_count: int = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr_map = dict(attrs)
+        if attr_map.get("id"):
+            self.ids.add(attr_map["id"])
+        if tag in ("a", "link") and attr_map.get("href"):
+            self.hrefs.append(attr_map["href"])
+        if tag in ("img", "script", "source") and attr_map.get("src"):
+            self.srcs.append(attr_map["src"])
+        if tag == "svg":
+            self.svg_count += 1
+        if tag == "details":
+            self.details_count += 1
+
+
+def test_required_site_files_exist() -> None:
+    required = [
+        SITE_DIR / "index.html",
+        SITE_DIR / "styles.css",
+        SITE_DIR / "app.js",
+        SITE_DIR / "README.md",
+        SITE_DIR / "data" / "metrics.json",
+        SITE_DIR / "assets" / "figures",
+    ]
+    for path in required:
+        assert path.exists(), f"Missing required site artifact: {path}"
+
+
+def test_metrics_json_schema_and_verified_alignment() -> None:
+    metrics_path = SITE_DIR / "data" / "metrics.json"
+    data = json.loads(metrics_path.read_text(encoding="utf-8"))
+
+    for key in (
+        "meta",
+        "formalisms",
+        "cross_model_replication",
+        "exp01_causal_scan",
+        "exp06_battery_a",
+        "exp07_battery_b",
+        "redteam_carbon_probes",
+        "pending_v2_validations",
+        "figures",
+    ):
+        assert key in data, f"metrics.json missing required top-level key: {key}"
+
+    # Verify preliminary v2 GPU validation tags
+    assert data["meta"]["status"] == "preliminary"
+    assert "Preliminary" in data["meta"]["status_label"]
+    assert "v2 GPU validation in progress" in data["meta"]["status_label"]
+
+    pending_ids = {slot["id"] for slot in data["pending_v2_validations"]}
+    assert {"exp06_v2", "exp07_v2", "third_family_scale"}.issubset(pending_ids)
+    for slot in data["pending_v2_validations"]:
+        assert "Preliminary" in slot["status"]
+        assert "v2 GPU validation in progress" in slot["status"]
+
+    # Verify all 4 Carbon red-team probes are present and match committed JSON reports
+    assert len(data["redteam_carbon_probes"]["probes"]) == 4
+    for tag in ("qwen25_05b", "smollm2_1p7b"):
+        rt_report = json.loads((ROOT / f"reports/redteam_falsification_{tag}.json").read_text(encoding="utf-8"))
+        e7_report = json.loads((ROOT / f"reports/exp07_spliced_uncertainty_{tag}.json").read_text(encoding="utf-8"))
+        assert data["redteam_carbon_probes"][tag]["probe3_adv_short_wh_reasoning"]["abstain_rate"] == (
+            rt_report["probe3_adv_short_wh_reasoning"]["abstain_rate"]
+        )
+        assert data["exp07_battery_b"][tag]["partial_db_toggle"]["bidirectional_epistemic_flip_rate"] == (
+            e7_report["partial_db_toggle"]["bidirectional_epistemic_flip_rate"]
+        )
+        assert data["exp07_battery_b"][tag]["four_pool_full_gate"]["auroc_in_vs_ood"] == (
+            e7_report["four_pool_full_gate"]["auroc_in_vs_ood"]
+        )
+
+
+def test_all_referenced_figures_exist_and_are_valid_pngs() -> None:
+    data = json.loads((SITE_DIR / "data" / "metrics.json").read_text(encoding="utf-8"))
+    figures = data["figures"]
+    assert len(figures) >= 15, f"Expected all 15 exp01-exp07 figures, found {len(figures)}"
+
+    experiments_covered = {f["experiment"] for f in figures}
+    for exp in ("Exp01", "Exp02", "Exp03", "Exp04", "Exp05", "Exp06", "Exp07"):
+        assert exp in experiments_covered, f"Missing figure coverage for {exp}"
+
+    for fig in figures:
+        rel_path = fig["path"]
+        assert not rel_path.startswith("/") and ".." not in rel_path
+        full_path = SITE_DIR / rel_path
+        assert full_path.is_file(), f"Missing figure file referenced in metrics.json: {rel_path}"
+        raw = full_path.read_bytes()
+        assert len(raw) > 1024, f"Figure file looks truncated: {rel_path}"
+        assert raw.startswith(PNG_MAGIC), f"Figure is not a valid PNG: {rel_path}"
+
+
+def test_zero_broken_local_links_and_progressive_structure() -> None:
+    html_text = (SITE_DIR / "index.html").read_text(encoding="utf-8")
+    inspector = _SiteHTMLInspector()
+    inspector.feed(html_text)
+
+    # Check every local href and src
+    for target in inspector.hrefs + inspector.srcs:
+        if target.startswith(("http://", "https://", "mailto:", "data:")):
+            continue
+        if target.startswith("#"):
+            anchor = target[1:]
+            assert anchor in inspector.ids, f"Broken internal anchor link: {target}"
+            continue
+        clean_path = target.split("#", 1)[0].split("?", 1)[0]
+        resolved = (SITE_DIR / clean_path).resolve()
+        assert resolved.exists(), f"Broken local link/asset in site/index.html: {target}"
+        assert SITE_DIR.resolve() in resolved.parents or resolved == SITE_DIR.resolve(), (
+            f"Local link escapes site/ publish directory: {target}"
+        )
+
+    # Check progressive-disclosure sections, SVG, 3 interactive widgets, and math panels
+    for required_id in (
+        "intuition",
+        "examples",
+        "why",
+        "interactive",
+        "figures",
+        "redteam",
+        "math",
+        "try-it",
+        "widget-partial-db",
+        "widget-uncertainty-gate",
+        "widget-lesion-localizer",
+    ):
+        assert required_id in inspector.ids, f"Missing required section/widget id=#{required_id}"
+
+    assert inspector.svg_count >= 1, "Expected inline SVG BLB architecture diagram in index.html"
+    assert inspector.details_count >= 6, "Expected >=6 expandable KaTeX formal math <details> panels"
+
+    # Check app.js references valid data/metrics.json and all 4 toy examples
+    js_text = (SITE_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'fetch("data/metrics.json"' in js_text
+    for idx in range(1, 5):
+        pattern = rf"examples/0{idx}_toy_[a-z_]+\.py"
+        assert re.search(pattern, js_text), f"app.js missing toy example 0{idx} reference"
+        assert list((ROOT / "examples").glob(f"0{idx}_toy_*.py")), f"Repo missing toy example 0{idx}"
+
+    # Check all 5 rcore CLI subcommands are documented in Try It Yourself
+    for subcmd in ("atlas", "diagnose", "compile-db", "query", "swap"):
+        assert f"python -m rcore {subcmd}" in html_text, f"Missing rcore CLI subcommand in index.html: {subcmd}"
