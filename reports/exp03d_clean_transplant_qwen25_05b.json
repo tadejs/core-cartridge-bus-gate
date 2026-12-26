@@ -1,0 +1,107 @@
+{
+  "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+  "tag": "qwen25_05b",
+  "base_ceiling": {
+    "gold_A": 0.2917,
+    "gold_B": 0.2917,
+    "nofact_A": 0.1667
+  },
+  "core_ceiling": {
+    "gold_A": 0.6667,
+    "gold_B": 0.5,
+    "bare_atomA": 0.3333,
+    "bare_compA": 0.1667,
+    "L_ppl": 92.23
+  },
+  "results": [
+    {
+      "band": "mid",
+      "layers": [
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "ce_A": [
+        7.818,
+        0.003
+      ],
+      "ce_B": [
+        6.491,
+        0.003
+      ],
+      "atomA": 1.0,
+      "atomB": 1.0,
+      "latent_compA": 0.4583,
+      "latent_compB": 0.2083,
+      "latent_flip": {
+        "n": 24,
+        "a_over_b_when_dbA": 0.9583333333333334,
+        "b_over_a_when_dbB": 0.20833333333333334,
+        "clean_flip_rate": 0.20833333333333334
+      },
+      "cot_compA": 0.5417,
+      "cot_compB": 0.625,
+      "cot_flip": {
+        "n": 24,
+        "a_over_b_when_dbA": 0.8333333333333334,
+        "b_over_a_when_dbB": 0.7916666666666666,
+        "clean_flip_rate": 0.625
+      },
+      "ppl_ratio_A": 1.037,
+      "ppl_ratio_B": 0.992,
+      "neg_ctrl_attn_ablated": {
+        "latent_compA": 0.2083,
+        "cot_compA": 0.1667
+      },
+      "gen_latent_A": "both silver and bronze coins.",
+      "gen_latent_B": "violet jade, while Vener"
+    },
+    {
+      "band": "late",
+      "layers": [
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "ce_A": [
+        6.702,
+        0.003
+      ],
+      "ce_B": [
+        5.672,
+        0.001
+      ],
+      "atomA": 1.0,
+      "atomB": 1.0,
+      "latent_compA": 0.3333,
+      "latent_compB": 0.3333,
+      "latent_flip": {
+        "n": 24,
+        "a_over_b_when_dbA": 0.6666666666666666,
+        "b_over_a_when_dbB": 0.5,
+        "clean_flip_rate": 0.25
+      },
+      "cot_compA": 0.6667,
+      "cot_compB": 0.375,
+      "cot_flip": {
+        "n": 24,
+        "a_over_b_when_dbA": 1.0,
+        "b_over_a_when_dbB": 0.7916666666666666,
+        "clean_flip_rate": 0.7916666666666666
+      },
+      "ppl_ratio_A": 1.279,
+      "ppl_ratio_B": 1.829,
+      "neg_ctrl_attn_ablated": {
+        "latent_compA": 0.3333,
+        "cot_compA": 0.3333
+      },
+      "gen_latent_A": "cobalt in cobalt-based",
+      "gen_latent_B": "violet ochre. The violet"
+    }
+  ],
+  "elapsed_s": 1174.53
+}

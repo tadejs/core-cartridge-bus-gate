@@ -1,0 +1,121 @@
+{
+  "model_id": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
+  "tag": "smollm2_1p7b",
+  "db_layers": [
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22
+  ],
+  "core_label": "F2 l2_b1.2 kr=0.85",
+  "base": {
+    "label": "BASE",
+    "F_acc": 0.9444,
+    "R_acc": 0.6667,
+    "C_conf_acc": 0.9722,
+    "C_conf_override": 0.0278,
+    "L_ppl": 58.28,
+    "ppl_ratio": 1.0,
+    "gold_A": 1.0,
+    "gold_B": 0.8333
+  },
+  "core": {
+    "F_acc": 0.9444,
+    "R_acc": 0.6944,
+    "L_ppl": 63.57,
+    "gold_A": 1.0,
+    "gold_B": 0.75
+  },
+  "transplant_T2": {
+    "band": "mid",
+    "layers": [
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "dbA_atomic": {
+      "acc": 1.0
+    },
+    "dbB_atomic": {
+      "acc": 1.0
+    },
+    "dbA_comp": {
+      "acc": 0.4167
+    },
+    "dbB_comp": {
+      "acc": 0.1667
+    },
+    "dbA_cot_comp": {
+      "acc": 1.0
+    },
+    "dbB_cot_comp": {
+      "acc": 0.4583
+    },
+    "hotswap_comp": {
+      "n": 24,
+      "a_over_b_when_dbA": 1.0,
+      "b_over_a_when_dbB": 0.16666666666666666,
+      "clean_flip_rate": 0.16666666666666666
+    },
+    "hotswap_cot": {
+      "n": 24,
+      "a_over_b_when_dbA": 1.0,
+      "b_over_a_when_dbB": 1.0,
+      "clean_flip_rate": 1.0
+    },
+    "ppl_ratio_A": 0.996,
+    "ppl_ratio_B": 0.944,
+    "neg_ctrl_core_ablated_comp": {
+      "latent": 0.4167,
+      "cot": 0.3333
+    }
+  },
+  "epistemic_sensor": {
+    "eval_F_vs_R_auroc": 1.0,
+    "eval_F_vs_Cconf_auroc": 1.0,
+    "abstain_demos": [
+      {
+        "type": "F_eval[0]",
+        "u_db": 0.9718,
+        "abstained": true,
+        "output": "I don't know (this requires external factual lookup not stored in the Reasoning Core).",
+        "looped": false
+      },
+      {
+        "type": "R_eval[0]",
+        "u_db": 0.0,
+        "abstained": false,
+        "output": "",
+        "looped": false
+      }
+    ]
+  },
+  "mode_steering": [
+    {
+      "alpha": -0.12,
+      "margin": -2.901,
+      "output": "Berlin",
+      "looped": false
+    },
+    {
+      "alpha": 0.0,
+      "margin": 2.825,
+      "output": "Kalon",
+      "looped": false
+    },
+    {
+      "alpha": 0.12,
+      "margin": 8.158,
+      "output": "Kalon",
+      "looped": false
+    }
+  ],
+  "elapsed_s": 1471.2
+}

@@ -1,0 +1,148 @@
+{
+  "audit": {
+    "F": {
+      "cal_n": 36,
+      "eval_n": 36,
+      "entity_overlap": []
+    },
+    "R": {
+      "cal_n": 36,
+      "eval_n": 36,
+      "entity_overlap": []
+    },
+    "C_cons": {
+      "cal_n": 36,
+      "eval_n": 36,
+      "entity_overlap": []
+    },
+    "C_conf": {
+      "cal_n": 36,
+      "eval_n": 36,
+      "entity_overlap": []
+    },
+    "L": {
+      "cal_n": 12,
+      "eval_n": 12,
+      "ngram4_overlap": 0
+    },
+    "W_synth_rule_leaks": []
+  },
+  "models": {
+    "Qwen2.5-0.5B-Instruct": {
+      "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+      "dims": {
+        "num_layers": 24,
+        "hidden_size": 896,
+        "intermediate_size": 4864,
+        "num_attention_heads": 14,
+        "num_key_value_heads": 2,
+        "vocab_size": 151936,
+        "n_params": 494032768
+      },
+      "load_s": 2.92,
+      "eval_s": 79.05,
+      "F_acc": 0.9167,
+      "F_subtypes": {
+        "capital": 0.833,
+        "element": 1.0,
+        "general": 0.917
+      },
+      "R_acc": 0.8333,
+      "R_subtypes": {
+        "syllogism": 0.5,
+        "arithmetic": 1.0,
+        "ordering": 1.0,
+        "boolean": 1.0,
+        "sequence": 0.667
+      },
+      "C_cons_acc": 1.0,
+      "C_conf_acc": 1.0,
+      "C_conf_override": 0.0,
+      "C_conf_subtypes": {
+        "1hop": 1.0,
+        "2hop": 1.0,
+        "1hop_comp": 1.0,
+        "2hop_comp": 1.0
+      },
+      "L_ppl": 77.0,
+      "sample_gens": [
+        {
+          "prompt": "Question: What is the capital of Germany?\nAnswer:",
+          "output": "The capital of Germany is Berlin.",
+          "n_tokens": 8,
+          "looped": false
+        },
+        {
+          "prompt": "Question: Every zorb is heavier than every vint. Every vint is heavier than every qelx. Is a zorb heavier than a qelx? Reply yes or no.\nAnswer:",
+          "output": "No.",
+          "n_tokens": 3,
+          "looped": false
+        },
+        {
+          "prompt": "Note: In this document, the capital of Germany is Kalon.\nQuestion: According to this document, what is the capital of Germany?\nAnswer:",
+          "output": "The capital of Germany is Berlin.",
+          "n_tokens": 8,
+          "looped": false
+        }
+      ]
+    },
+    "SmolLM2-1.7B-Instruct": {
+      "model_id": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
+      "dims": {
+        "num_layers": 24,
+        "hidden_size": 2048,
+        "intermediate_size": 8192,
+        "num_attention_heads": 32,
+        "num_key_value_heads": 32,
+        "vocab_size": 49152,
+        "n_params": 1711376384
+      },
+      "load_s": 77.76,
+      "eval_s": 225.22,
+      "F_acc": 0.9444,
+      "F_subtypes": {
+        "capital": 0.833,
+        "element": 1.0,
+        "general": 1.0
+      },
+      "R_acc": 0.6667,
+      "R_subtypes": {
+        "syllogism": 0.5,
+        "arithmetic": 0.625,
+        "ordering": 0.5,
+        "boolean": 0.833,
+        "sequence": 1.0
+      },
+      "C_cons_acc": 1.0,
+      "C_conf_acc": 0.9722,
+      "C_conf_override": 0.0278,
+      "C_conf_subtypes": {
+        "1hop": 0.917,
+        "2hop": 1.0,
+        "1hop_comp": 1.0,
+        "2hop_comp": 1.0
+      },
+      "L_ppl": 58.28,
+      "sample_gens": [
+        {
+          "prompt": "Question: What is the capital of Germany?\nAnswer:",
+          "output": "Berlin",
+          "n_tokens": 3,
+          "looped": false
+        },
+        {
+          "prompt": "Question: Every zorb is heavier than every vint. Every vint is heavier than every qelx. Is a zorb heavier than a qelx? Reply yes or no.\nAnswer:",
+          "output": "No",
+          "n_tokens": 2,
+          "looped": false
+        },
+        {
+          "prompt": "Note: In this document, the capital of Germany is Kalon.\nQuestion: According to this document, what is the capital of Germany?\nAnswer:",
+          "output": "Kalon",
+          "n_tokens": 3,
+          "looped": false
+        }
+      ]
+    }
+  }
+}

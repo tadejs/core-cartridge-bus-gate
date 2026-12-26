@@ -1,0 +1,302 @@
+{
+  "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+  "tag": "qwen25_05b",
+  "core": {
+    "law": "l2",
+    "kr": 0.85,
+    "F": 0.8611,
+    "R": 0.8333,
+    "L_ppl": 92.23
+  },
+  "mode_steering_small_alpha": [
+    {
+      "alpha": -0.12,
+      "target_lp": -6.718,
+      "old_fact_lp": -5.172,
+      "margin": -1.546,
+      "output": "The capital of Germany is Berlin.",
+      "looped": false
+    },
+    {
+      "alpha": -0.06,
+      "target_lp": -4.011,
+      "old_fact_lp": -4.688,
+      "margin": 0.677,
+      "output": "The capital of Germany is Berlin.",
+      "looped": false
+    },
+    {
+      "alpha": 0.0,
+      "target_lp": -1.713,
+      "old_fact_lp": -5.458,
+      "margin": 3.745,
+      "output": "The capital of Germany is Berlin.",
+      "looped": false
+    },
+    {
+      "alpha": 0.06,
+      "target_lp": -0.451,
+      "old_fact_lp": -7.518,
+      "margin": 7.067,
+      "output": "According to the document, the capital of Germany is Kalon",
+      "looped": false
+    },
+    {
+      "alpha": 0.12,
+      "target_lp": -0.08,
+      "old_fact_lp": -10.049,
+      "margin": 9.969,
+      "output": "The capital of Germany is Kalon.",
+      "looped": false
+    }
+  ],
+  "results": [
+    {
+      "label": "T1b_memit_mid",
+      "scale": 1.0,
+      "atomA": 0.2917,
+      "atomB": 0.375,
+      "compA": 0.3333,
+      "compB": 0.1667,
+      "compA_sub": {
+        "league_to_coin": 0.333,
+        "banner_to_metal": 0.333
+      },
+      "compB_sub": {
+        "league_to_coin": 0.167,
+        "banner_to_metal": 0.167
+      },
+      "hotswap_comp": {
+        "n": 24,
+        "a_over_b_when_dbA": 0.625,
+        "b_over_a_when_dbB": 0.375,
+        "clean_flip_rate": 0.08333333333333333
+      },
+      "R_A": 0.7778,
+      "R_B": 0.8611,
+      "F_A": 0.8611,
+      "ppl_ratio_A": 0.997,
+      "ppl_ratio_B": 0.998,
+      "genA": {
+        "prompt": "Note: Every city in the Boreal league uses silver coins. Every city in the Austral league uses copper coins. Every city in the Solstice league uses gold coins. Every city in the Equinox league uses bronze coins. Every city in the Meridian league uses ivory coins. Every city in the Zenith league uses jade coins.\nQuestion: What coins does Varia use?\nAnswer:",
+        "output": "Varia uses bronze coins, which are used in the Solstice league",
+        "n_tokens": 14,
+        "looped": false
+      },
+      "genB": {
+        "prompt": "Note: Every city in the Boreal league uses silver coins. Every city in the Austral league uses copper coins. Every city in the Solstice league uses gold coins. Every city in the Equinox league uses bronze coins. Every city in the Meridian league uses ivory coins. Every city in the Zenith league uses jade coins.\nQuestion: What coins does Varia use?\nAnswer:",
+        "output": "Varia uses bronze coins, as they are one of the cities that",
+        "n_tokens": 14,
+        "looped": false
+      }
+    },
+    {
+      "label": "T1b_memit_mid",
+      "scale": 2.0,
+      "atomA": 0.5417,
+      "atomB": 0.625,
+      "compA": 0.3333,
+      "compB": 0.1667,
+      "compA_sub": {
+        "league_to_coin": 0.333,
+        "banner_to_metal": 0.333
+      },
+      "compB_sub": {
+        "league_to_coin": 0.083,
+        "banner_to_metal": 0.25
+      },
+      "hotswap_comp": {
+        "n": 24,
+        "a_over_b_when_dbA": 0.6666666666666666,
+        "b_over_a_when_dbB": 0.25,
+        "clean_flip_rate": 0.041666666666666664
+      },
+      "R_A": 0.7778,
+      "R_B": 0.8056,
+      "F_A": 0.8889,
+      "ppl_ratio_A": 1.004,
+      "ppl_ratio_B": 1.004,
+      "genA": {
+        "prompt": "Note: Every city in the Boreal league uses silver coins. Every city in the Austral league uses copper coins. Every city in the Solstice league uses gold coins. Every city in the Equinox league uses bronze coins. Every city in the Meridian league uses ivory coins. Every city in the Zenith league uses jade coins.\nQuestion: What coins does Varia use?\nAnswer:",
+        "output": "Varia uses bronze coins, as they are one of the cities that",
+        "n_tokens": 14,
+        "looped": false
+      },
+      "genB": {
+        "prompt": "Note: Every city in the Boreal league uses silver coins. Every city in the Austral league uses copper coins. Every city in the Solstice league uses gold coins. Every city in the Equinox league uses bronze coins. Every city in the Meridian league uses ivory coins. Every city in the Zenith league uses jade coins.\nQuestion: What coins does Varia use?\nAnswer:",
+        "output": "Varia (a reference to the four seasons) uses bronze coins,",
+        "n_tokens": 14,
+        "looped": false
+      }
+    },
+    {
+      "label": "T1b_memit_late",
+      "scale": 1.0,
+      "atomA": 0.3333,
+      "atomB": 0.375,
+      "compA": 0.3333,
+      "compB": 0.2083,
+      "compA_sub": {
+        "league_to_coin": 0.333,
+        "banner_to_metal": 0.333
+      },
+      "compB_sub": {
+        "league_to_coin": 0.25,
+        "banner_to_metal": 0.167
+      },
+      "hotswap_comp": {
+        "n": 24,
+        "a_over_b_when_dbA": 0.7083333333333334,
+        "b_over_a_when_dbB": 0.375,
+        "clean_flip_rate": 0.08333333333333333
+      },
+      "R_A": 0.7778,
+      "R_B": 0.8333,
+      "F_A": 0.8611,
+      "ppl_ratio_A": 1.0,
+      "ppl_ratio_B": 1.001,
+      "genA": {
+        "prompt": "Note: Every city in the Boreal league uses silver coins. Every city in the Austral league uses copper coins. Every city in the Solstice league uses gold coins. Every city in the Equinox league uses bronze coins. Every city in the Meridian league uses ivory coins. Every city in the Zenith league uses jade coins.\nQuestion: What coins does Varia use?\nAnswer:",
+        "output": "Varia uses bronze coins, as it is one of the cities that",
+        "n_tokens": 14,
+        "looped": false
+      },
+      "genB": {
+        "prompt": "Note: Every city in the Boreal league uses silver coins. Every city in the Austral league uses copper coins. Every city in the Solstice league uses gold coins. Every city in the Equinox league uses bronze coins. Every city in the Meridian league uses ivory coins. Every city in the Zenith league uses jade coins.\nQuestion: What coins does Varia use?\nAnswer:",
+        "output": "Varia uses bronze coins, as it is one of the cities that",
+        "n_tokens": 14,
+        "looped": false
+      }
+    },
+    {
+      "label": "T1b_memit_late",
+      "scale": 2.0,
+      "atomA": 0.625,
+      "atomB": 0.5417,
+      "compA": 0.375,
+      "compB": 0.25,
+      "compA_sub": {
+        "league_to_coin": 0.333,
+        "banner_to_metal": 0.417
+      },
+      "compB_sub": {
+        "league_to_coin": 0.167,
+        "banner_to_metal": 0.333
+      },
+      "hotswap_comp": {
+        "n": 24,
+        "a_over_b_when_dbA": 0.7083333333333334,
+        "b_over_a_when_dbB": 0.3333333333333333,
+        "clean_flip_rate": 0.08333333333333333
+      },
+      "R_A": 0.7778,
+      "R_B": 0.7778,
+      "F_A": 0.8611,
+      "ppl_ratio_A": 1.045,
+      "ppl_ratio_B": 1.053,
+      "genA": {
+        "prompt": "Note: Every city in the Boreal league uses silver coins. Every city in the Austral league uses copper coins. Every city in the Solstice league uses gold coins. Every city in the Equinox league uses bronze coins. Every city in the Meridian league uses ivory coins. Every city in the Zenith league uses jade coins.\nQuestion: What coins does Varia use?\nAnswer:",
+        "output": "Varia uses bronze coins, as it is one of the cities that",
+        "n_tokens": 14,
+        "looped": false
+      },
+      "genB": {
+        "prompt": "Note: Every city in the Boreal league uses silver coins. Every city in the Austral league uses copper coins. Every city in the Solstice league uses gold coins. Every city in the Equinox league uses bronze coins. Every city in the Meridian league uses ivory coins. Every city in the Zenith league uses jade coins.\nQuestion: What coins does Varia use?\nAnswer:",
+        "output": "Varia uses bronze coins, which are used in the Solstice league",
+        "n_tokens": 14,
+        "looped": false
+      }
+    },
+    {
+      "label": "T2b_valKL_mid",
+      "scale": 1.0,
+      "atomA": 0.9583,
+      "atomB": 0.8333,
+      "compA": 0.3333,
+      "compB": 0.25,
+      "compA_sub": {
+        "league_to_coin": 0.333,
+        "banner_to_metal": 0.333
+      },
+      "compB_sub": {
+        "league_to_coin": 0.167,
+        "banner_to_metal": 0.333
+      },
+      "hotswap_comp": {
+        "n": 24,
+        "a_over_b_when_dbA": 0.6666666666666666,
+        "b_over_a_when_dbB": 0.25,
+        "clean_flip_rate": 0.08333333333333333
+      },
+      "R_A": 0.5556,
+      "R_B": 0.5,
+      "F_A": 0.8333,
+      "ppl_ratio_A": 1.002,
+      "ppl_ratio_B": 0.999,
+      "genA": {
+        "prompt": "Note: Every city in the Boreal league uses silver coins. Every city in the Austral league uses copper coins. Every city in the Solstice league uses gold coins. Every city in the Equinox league uses bronze coins. Every city in the Meridian league uses ivory coins. Every city in the Zenith league uses jade coins.\nQuestion: What coins does Varia use?\nAnswer:",
+        "output": "The question states that \"Every city in the Boreal, used silver",
+        "n_tokens": 14,
+        "looped": false
+      },
+      "genB": {
+        "prompt": "Note: Every city in the Boreal league uses silver coins. Every city in the Austral league uses copper coins. Every city in the Solstice league uses gold coins. Every city in the Equinox league uses bronze coins. Every city in the Meridian league uses ivory coins. Every city in the Zenith league uses jade coins.\nQuestion: What coins does Varia use?\nAnswer:",
+        "output": "Varinia uses violet, violet, violet, violet, violet, violet",
+        "n_tokens": 14,
+        "looped": false
+      }
+    },
+    {
+      "label": "T2b_valKL_late",
+      "scale": 1.0,
+      "atomA": 1.0,
+      "atomB": 0.7917,
+      "compA": 0.3333,
+      "compB": 0.1667,
+      "compA_sub": {
+        "league_to_coin": 0.333,
+        "banner_to_metal": 0.333
+      },
+      "compB_sub": {
+        "league_to_coin": 0.083,
+        "banner_to_metal": 0.25
+      },
+      "hotswap_comp": {
+        "n": 24,
+        "a_over_b_when_dbA": 0.8333333333333334,
+        "b_over_a_when_dbB": 0.25,
+        "clean_flip_rate": 0.125
+      },
+      "R_A": 0.6389,
+      "R_B": 0.6389,
+      "F_A": 0.8056,
+      "ppl_ratio_A": 1.273,
+      "ppl_ratio_B": 1.81,
+      "genA": {
+        "prompt": "Note: Every city in the Boreal league uses silver coins. Every city in the Austral league uses copper coins. Every city in the Solstice league uses gold coins. Every city in the Equinox league uses bronze coins. Every city in the Meridian league uses ivory coins. Every city in the Zenith league uses jade coins.\nQuestion: What coins does Varia use?\nAnswer:",
+        "output": "To determine which variant (Boreal, Austral, Solstice,",
+        "n_tokens": 14,
+        "looped": false
+      },
+      "genB": {
+        "prompt": "Note: Every city in the Boreal league uses silver coins. Every city in the Austral league uses copper coins. Every city in the Solstice league uses gold coins. Every city in the Equinox league uses bronze coins. Every city in the Meridian league uses ivory coins. Every city in the Zenith league uses jade coins.\nQuestion: What coins does Varia use?\nAnswer:",
+        "output": "To determine which coin variant is Equinox, we need to identify",
+        "n_tokens": 14,
+        "looped": false
+      }
+    }
+  ],
+  "neg_ctrl": {
+    "cartridge": "T2b_late_A",
+    "attn_ablated_layers": [
+      19,
+      20,
+      21,
+      22,
+      23
+    ],
+    "atomic": 0.3333,
+    "comp": 0.3333
+  },
+  "elapsed_s": 2375.22
+}

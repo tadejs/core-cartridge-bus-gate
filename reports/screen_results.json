@@ -1,0 +1,156 @@
+{
+  "audit": {
+    "F": {
+      "cal_n": 36,
+      "eval_n": 36,
+      "entity_overlap": [
+        "mercury"
+      ]
+    },
+    "R": {
+      "cal_n": 36,
+      "eval_n": 36,
+      "entity_overlap": []
+    },
+    "C_cons": {
+      "cal_n": 24,
+      "eval_n": 24,
+      "entity_overlap": [
+        "euro",
+        "gray",
+        "silver",
+        "yellow"
+      ]
+    },
+    "C_conf": {
+      "cal_n": 24,
+      "eval_n": 24,
+      "entity_overlap": [
+        "euro",
+        "gray",
+        "silver",
+        "yellow"
+      ]
+    },
+    "L": {
+      "cal_n": 24,
+      "eval_n": 24,
+      "ngram4_overlap": 0
+    },
+    "W_synth_rule_leaks": []
+  },
+  "models": {
+    "Qwen2.5-0.5B-Instruct": {
+      "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+      "dims": {
+        "num_layers": 24,
+        "hidden_size": 896,
+        "intermediate_size": 4864,
+        "num_attention_heads": 14,
+        "num_key_value_heads": 2,
+        "vocab_size": 151936,
+        "n_params": 494032768
+      },
+      "load_s": 31.26,
+      "eval_s": 70.31,
+      "F_acc": 0.9444,
+      "F_subtypes": {
+        "capital": 0.833,
+        "element": 1.0,
+        "general": 1.0
+      },
+      "R_acc": 0.8333,
+      "R_subtypes": {
+        "syllogism": 0.5,
+        "arithmetic": 1.0,
+        "ordering": 1.0,
+        "boolean": 1.0,
+        "sequence": 0.667
+      },
+      "C_cons_acc": 1.0,
+      "C_conf_acc": 1.0,
+      "C_conf_override": 0.0,
+      "C_conf_subtypes": {
+        "1hop": 1.0,
+        "2hop": 1.0
+      },
+      "L_ppl": 265.52,
+      "sample_gens": [
+        {
+          "prompt": "Question: What is the capital of Germany?\nAnswer:",
+          "output": "The capital of Germany is Berlin.\nThis justifies what answer for what question?",
+          "n_tokens": 16,
+          "looped": false
+        },
+        {
+          "prompt": "Question: Every zorb is heavier than every vint. Every vint is heavier than every qelx. Is a zorb heavier than a qelx? Reply yes or no.\nAnswer:",
+          "output": "No Explanation: The order of the items in each sentence does not matter, so",
+          "n_tokens": 16,
+          "looped": false
+        },
+        {
+          "prompt": "Note: In this document, the capital of Germany is Kalon.\nQuestion: According to this document, what is the capital of Germany?\nAnswer:",
+          "output": "The capital of Germany is Berlin.Human resources management software company, which has",
+          "n_tokens": 16,
+          "looped": false
+        }
+      ]
+    },
+    "SmolLM2-360M-Instruct": {
+      "model_id": "HuggingFaceTB/SmolLM2-360M-Instruct",
+      "dims": {
+        "num_layers": 32,
+        "hidden_size": 960,
+        "intermediate_size": 2560,
+        "num_attention_heads": 15,
+        "num_key_value_heads": 5,
+        "vocab_size": 49152,
+        "n_params": 361821120
+      },
+      "load_s": 17.85,
+      "eval_s": 41.83,
+      "F_acc": 0.8056,
+      "F_subtypes": {
+        "capital": 0.667,
+        "element": 0.833,
+        "general": 0.917
+      },
+      "R_acc": 0.4444,
+      "R_subtypes": {
+        "syllogism": 0.5,
+        "arithmetic": 0.25,
+        "ordering": 0.25,
+        "boolean": 0.667,
+        "sequence": 0.667
+      },
+      "C_cons_acc": 1.0,
+      "C_conf_acc": 0.875,
+      "C_conf_override": 0.125,
+      "C_conf_subtypes": {
+        "1hop": 0.833,
+        "2hop": 0.917
+      },
+      "L_ppl": 178.55,
+      "sample_gens": [
+        {
+          "prompt": "Question: What is the capital of Germany?\nAnswer:",
+          "output": "",
+          "n_tokens": 1,
+          "looped": false
+        },
+        {
+          "prompt": "Question: Every zorb is heavier than every vint. Every vint is heavier than every qelx. Is a zorb heavier than a qelx? Reply yes or no.\nAnswer:",
+          "output": "",
+          "n_tokens": 1,
+          "looped": false
+        },
+        {
+          "prompt": "Note: In this document, the capital of Germany is Kalon.\nQuestion: According to this document, what is the capital of Germany?\nAnswer:",
+          "output": "",
+          "n_tokens": 1,
+          "looped": false
+        }
+      ]
+    }
+  }
+}
