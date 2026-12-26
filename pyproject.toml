@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reasoning-core"
+version = "0.3.0"
+description = "Backbone-Library-Bus (BLB) Reasoning Core + Facts DB interpretability and splicing toolkit"
+readme = "docs/README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "einops>=0.8.0",
+    "huggingface-hub>=0.25.0",
+    "matplotlib>=3.9.0",
+    "networkx>=3.3",
+    "numpy>=2.0.0",
+    "pyyaml>=6.0",
+    "safetensors>=0.4.5",
+    "scikit-learn>=1.5.0",
+    "scipy>=1.14.0",
+    "tokenizers>=0.20.0",
+    "torch>=2.4.0",
+    "tqdm>=4.66.0",
+    "transformers>=4.46.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["rcore*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
