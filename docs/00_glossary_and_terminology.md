@@ -1,6 +1,6 @@
-# Core Terminology & Operator Glossary (BLB Theory v3)
+# Core Terminology & Operator Glossary (Core–Cartridge–Bus / CCB Theory v3)
 
-This glossary standardizes vocabulary across all lab reports and the [`rcore/`](file:///home/tadej/workspace/reasoning-core/rcore/) operator library, reconciling mechanistic interpretability literature with [`ParkingSoman/Cale_Experimentation`](https://github.com/ParkingSoman/Cale_Experimentation) and **Carbon-audited BLB Theory (v3)**.
+This glossary standardizes vocabulary across all lab reports and the [`rcore/`](file:///home/tadej/workspace/reasoning-core/rcore/) operator library, reconciling mechanistic interpretability literature with [`ParkingSoman/Cale_Experimentation`](https://github.com/ParkingSoman/Cale_Experimentation) and **Carbon-audited Core–Cartridge–Bus (CCB) Theory (v3)**. *(Provenance: earlier v1/v2 lab notes used the working name Backbone–Library–Bus (BLB) before red-teaming downgraded Fine-9 MLP "Library" books to a diagnostic Circuit Atlas over macro hybrid regimes and dense superposition; existing code/artifact identifiers such as `reasoning-core-blb-v3` and `BLB_DB_*` are preserved for backwards compatibility.)*
 
 ---
 
@@ -9,12 +9,12 @@ This glossary standardizes vocabulary across all lab reports and the [`rcore/`](
 ### Backbone ($\mathcal{B}$)
 The **strictly invariant structural substrate** shared across all tasks and preserved bit-for-bit by every BLB operator:
 - **Exact composition**: Input embeddings ($W_E$), output head ($W_{\text{head}}$), all RMSNorm layers, **100% of Self-Attention blocks** $\{\text{Attn}^{(\ell)}\}_{\ell=0}^{L-1}$ (*Attention Purity Law*), early token-feature MLPs ($\tilde{\ell} = \ell/L < 0.17$), and the universal syntax MLP floor ($E_L$-dominant channels).
-- **Dense Superposition Regime (BLB v3 Retraction of Fine-9 MLP-Only Modularity)**: In dense 0.5B–1.7B models, MLP channels are *not* cleanly partitioned into 9 disjoint fine-grained task circuits (`R-vs-F` Jaccard $= 0.302\text{–}0.305$, `within-R` $= 0.393\text{–}0.412$; `exp06_v2` Fine-9 DDI $= 0.046\text{–}0.082$ on `0.5B`; `exp08` 4×4 extreme-sparsity specificity $\approx 0$). BLB v3 therefore replaces "Fine-9 MLP-only modularity" with **Hybrid Macro-Regimes**:
+- **Dense Superposition Regime (CCB v3 Retraction of Fine-9 MLP-Only Modularity)**: In dense 0.5B–1.7B models, MLP channels are *not* cleanly partitioned into 9 disjoint fine-grained task circuits (`R-vs-F` Jaccard $= 0.302\text{–}0.305$, `within-R` $= 0.393\text{–}0.412$; `exp06_v2` Fine-9 DDI $= 0.046\text{–}0.082$ on `0.5B`; `exp08` 4×4 extreme-sparsity specificity $\approx 0$). CCB v3 therefore replaces "Fine-9 MLP-only modularity" with a diagnostic **Circuit Atlas over Hybrid Macro-Regimes**:
   1. The **Backbone $\mathcal{B}$** is strictly invariant and suffices *even with 100% of MLPs deleted* (`bare_0pct`) to linearly separate epistemic DB-requirement (`jev_db_gate` AUROC $= 0.872$ on `Qwen2.5-0.5B`, $0.969$ on `SmolLM2-1.7B`).
   2. **Macro-Regime & Spatial Structure** (Attention vs MLP, early/mid/late bands, `F` vs `R`/`L` depth COM ordering, and `F_capital`/`F_element`/`F_general` relative sufficiency) holds causally, whereas fine-grained sub-task circuits live in dense superposition across MLP+Attention.
 - **Empirical justification (*Attention Purity Law*)**: Damping `self_attn.o_proj` collapses in-context binding (`C_conf: 1.000 → 0.417` on Qwen2.5-0.5B; `0.972 → 0.194` on SmolLM2-1.7B) while damping `mlp.down_proj` on the same layers leaves `C_conf` intact (`0.944–1.000`).
 
-### Late-Readout-Damped Backbone ($M_{\text{core}}$) — BLB v3 Reframing
+### Late-Readout-Damped Core ($M_{\text{core}}$) — CCB v3 Reframing
 Earlier v2 drafts informally described $M_{\text{core}} = \mathcal{I}(M)$ as a "world-fact-erased Reasoning Core." Carbon's red-team audit (`OLD_WORLD_COMPLETION` base accuracy $= 0.750$ on `Qwen2.5-0.5B` and $0.958$ on `SmolLM2-1.7B`; `F_acc = 0.861 / 0.944`) established that conservative late-layer carving/erasure does **not** wipe pretrained world facts into amnesia.
 - **Exact v3 definition**: $M_{\text{core}}$ is a **late-readout-damped Backbone** that attenuates late-layer parametric fact confidence while preserving `R_acc` and fluency, paired with the **Gate 2A Cartridge-Provenance Firewall** (`g_top1`, `delta_kl`, `s_key`) which enforces `97.2%–100%` abstention on both `OLD_WORLD` QA and low-entropy `OLD_WORLD_COMPLETION` prompts (`The capital of Germany is ...`) regardless of residual pretrained weights.
 - **Scale-dependent carving trade-off (`M_base + DB` vs `M_core + DB`)**: On `0.5B`, late-layer carving dampens unseen-template logit gain (`IN_DB_UNSEEN` answer rate `0.896 -> 0.438`, `mean g_top1: 12.73 -> 5.06`) while keeping `100%` MCQ accuracy and `0.113` Global ECE; on `1.7B`, carving imposes zero `IN_DB_UNSEEN` penalty (`0.646 -> 0.646`, Global ECE `0.073`).
@@ -29,7 +29,7 @@ where task utility $u_t(M)$ is continuous target-vs-best-distractor log-prob mar
 3. **Chance-Normalized Specificity**:
    $$\operatorname{Spec}_i(C_i) \triangleq \frac{\max(0,\tilde{\delta}_i(C_i))}{\max(0,\tilde{\delta}_i(C_i)) + \frac{1}{|\mathcal{T}|-1}\sum_{j \neq i}\max(0,\tilde{\delta}_j(C_i)) + \varepsilon} \in [0, 1].$$
 4. **Backup / Synergy (Hydra Effect)**: Two components $u, v$ belong to the same functional circuit even with small solo effects if their second-order interaction $I_t(u, v) = \delta_t(\{u, v\}) - \delta_t(u) - \delta_t(v) \gg 0$.
-5. **Random Matched-Filter Control (BLB v3)**: Any activation-based attribution score ($A_i^{\text{act}}$) MUST be benchmarked against equal-sparsity random channel masks z-scored on `CAL`. High $A_i^{\text{act}}$ matched by random masks (`0.95–0.99`) measures **prompt-cluster representation geometry**, not causal circuit localization; causal attribution must be verified via knockout KL vs random (`AUROC`) and held-out `EVAL` removal signatures.
+5. **Random Matched-Filter Control (CCB v3)**: Any activation-based attribution score ($A_i^{\text{act}}$) MUST be benchmarked against equal-sparsity random channel masks z-scored on `CAL`. High $A_i^{\text{act}}$ matched by random masks (`0.95–0.99`) measures **prompt-cluster representation geometry**, not causal circuit localization; causal attribution must be verified via knockout KL vs random (`AUROC`) and held-out `EVAL` removal signatures.
 
 ### Parametric Facts DB ($\mathcal{D}_{\text{param}}$) & Two Operational Bands
 Entity-keyed associative key-value maps in MLP weights operating across two empirically distinct bands:
@@ -75,9 +75,9 @@ compiled strictly from `train_qa_prompts` (6 train phrasings disjoint from 4 `ca
 
 ---
 
-## 4. Text & Diagnostic Operators (BLB v3 Hardened)
+## 4. Text & Diagnostic Operators (CCB v3 Hardened)
 
-- **Format-Invariant Two-Axis Epistemic Uncertainty Gate ($\mathcal{U}$, BLB v3)**:
+- **Format-Invariant Two-Axis Epistemic Uncertainty Gate ($\mathcal{U}$, CCB v3)**:
   - **Axis 1 — Format-Invariant DB-Requirement $q_{\text{DB}}(x) \in [0, 1]$**: Trained on `M_core` (`L06, L10, L14, L18`, `attn + mlp_out`) with PCA($64$) + regularized logistic regression ($\alpha = 16.0$) over **format-balanced** positive/negative pairs (short Wh- AND verbose 2-sentence Y/N prompts on *both* sides). Defeats Carbon Probe 3 (`ADV_SHORT_WH_R` answer rate `1.000`, `ADV_VERBOSE_YN_FACT` abstain rate `1.000`, `AUROC = 1.000` on both models).
   - **Axis 2 — Cartridge-Provenance Firewall $c_{\text{DB}}(x) = \text{Gate2A}(x) \times \text{Gate2B}(x) \in [0, 1]$**:
     - **Gate 2A (Cartridge Provenance)**: `g_top1` (with `CAL`-derived floor `g_top1_floor_cal`), `delta_kl`, and `s_key`, calibrated against `CAL_NULL ∪ F_cal ∪ KNOWN_ENT_CAL_NEG` (kills `OLD_WORLD`, `OLD_WORLD_COMPLETION`, and `KNOWN_ENT_UNSTORED_REL` at `97.2%–100%` abstention).

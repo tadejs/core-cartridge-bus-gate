@@ -7,7 +7,9 @@
 
 ---
 
-## 1. BLB Theory v3 Audit: Retracting Fine-9 MLP-Only Modularity → Hybrid Macro-Regimes
+## 1. Core–Cartridge–Bus (CCB) v3 Audit: Retracting Fine-9 MLP-Only "Library" Modularity → Diagnostic Circuit Atlas over Hybrid Macro-Regimes
+
+*(Naming provenance: earlier v1/v2 lab notes used the working name Backbone–Library–Bus (BLB) before red-teaming downgraded Fine-9 MLP "Library" books to a diagnostic Circuit Atlas over macro hybrid regimes and dense superposition.)*
 
 Carbon's red-team falsification (`reports/redteam_falsification_*.json`) identified three methodological weaknesses in `exp06` v1:
 1. **`Test A2` Activation Resonance ($A^{\text{act}}$) had no random matched-filter control:** 3-seed random 10% channel masks z-scored on `CAL` matched specialist masks (`0.935–0.950` Fine-9/10 vs `0.954–0.958`), proving $A^{\text{act}}$ measures **prompt-cluster representation geometry** rather than causal circuit localization.
@@ -51,10 +53,10 @@ Evaluating $M|_{\mathcal{B} \cup C_i(0.25)}$ against $M|_{\mathcal{B}}$ cleanly 
 
 ## 4. What Holds Strictly vs. What Was Downgraded (Scientific Summary)
 
-1. **Validated & Hardened in BLB v3:**
+1. **Validated & Hardened in CCB v3:**
    - **Forward-Only Spatial Gain-Drop Localizer ($\rho_{\text{mod}}^{(\ell)}$):** Achieves **`0.990` IoU on `Qwen2.5-0.5B`** and **`0.928` IoU on `SmolLM2-1.7B`** across 24 diverse lesion severities (`0.1, 0.5, 0.7`), 1-layer faults, and simultaneous `MLP+Attn` (`both`) faults — outperforming naive residual-stream drift (`0.119 / 0.162`) by **`5.7×–8.3×`**, with **`0.000` non-tautological Healthy Null false alarm** (clean & `0.5%` weight noise, zero `EVAL` oracle).
    - **Causal Knockout KL above Random (`Test A2`):** With `AttrPatch + AttnHead(C_conf)`, targeted 10% knockouts induce **`2.4×`** (`0.5B`, `AUROC = 0.821`) to **`8.5×`** (`1.7B`, `AUROC = 0.988`) more KL divergence than equal-size random masks, lifting fine-grained causal argmax to `0.343` (`0.5B`) and `0.482` (`1.7B`, `4.3×` chance).
    - **Scale-Dependent Macro-Regime Emergence:** Moving from `0.5B` to `1.7B` doubles Macro-5 `ddi_norm` (`0.287 → 0.649`, `4.7×` diag/off) and quadruples `AttrPatch` Fine-9 `ddi_norm` (`0.082 → 0.373`).
-2. **Honestly Retracted / Downgraded in BLB v3:**
+2. **Honestly Retracted / Downgraded in CCB v3:**
    - **Fine-9 MLP-Only Modularity** is retracted as a universal claim on dense `0.5B–1.7B` models; `A^act` (`0.95–0.99`) is explicitly reclassified as **prompt-cluster representation geometry** (matched by 3-seed random filters), and non-tautological behavioral-only functional lesion ID remains `0.00` on `0.5B` and `0.40` on `1.7B` due to dense collateral fragility (even though lesion *detection* is `100%`).
    - Consistent with **`exp08` Micro-Jev** (`reports/exp08_micro_jev_*.json`), dense MLP pruning to `98%–99.9%` sparsity collapses System-2 prose (`11.6×–10^6×`) with near-zero 4×4 task specificity, whereas **Attention-only `bare_0pct` (100% MLPs deleted)** cleanly isolates epistemic routing `jev_db_gate` (`AUROC = 0.872` on `0.5B`, `0.969` on `1.7B`).
