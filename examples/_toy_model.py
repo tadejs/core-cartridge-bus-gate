@@ -1,6 +1,7 @@
 """Lightweight self-contained toy CausalLM + Tokenizer for instant CPU `--toy` runs."""
 from __future__ import annotations
 
+import hashlib
 from typing import Any, Dict, List, Tuple
 
 import numpy as np
@@ -22,7 +23,8 @@ class ToyTokenizer:
 
     def _tid(self, w: str) -> int:
         if w not in self._w2i:
-            idx = 4 + (abs(hash(w)) % (self.vocab_size - 4))
+            h = int.from_bytes(hashlib.blake2b(w.encode("utf-8"), digest_size=8).digest(), "little")
+            idx = 4 + (h % (self.vocab_size - 4))
             self._w2i[w] = idx
             self._i2w.setdefault(idx, w)
         return self._w2i[w]
