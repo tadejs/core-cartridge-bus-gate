@@ -645,6 +645,8 @@ def build_value_masked_kl_mlp_db(
     null_anchor_texts: Optional[Sequence[str]] = None,
     null_act_weight: float = 0.0,
     include_qa_paraphrases: bool = True,
+    supervise_stop_token: bool = True,
+    stop_token_str: str = "\n",
     anchors_per_step: int = 8,
     max_anchor_tokens: int = 128,
     core_acts: Optional[Dict[int, np.ndarray]] = None,
@@ -661,14 +663,15 @@ def build_value_masked_kl_mlp_db(
 ) -> DBCartridge:
     """Value-only masked, KL-anchored low-rank down_proj DB cartridge on `db_layers`.
 
-    Upgraded BLB v2 implementation:
+    Upgraded BLB v3 implementation:
       - Preserves the final decision token (`a_ids[:, -max_anchor_tokens:]`, fixing the
         48-token left-truncation bug).
       - Anchors KL across `anchor_texts` + `null_anchor_texts` (`anchors_per_step=8` batched).
       - Optional direct L2 penalty `null_act_weight * ||Delta W_down a(x_null)||_2^2` on
-        template-matched `CAL_NULL` prompts.
-      - Optionally includes `wrap_qa` atomic paraphrases (`include_qa_paraphrases=True`,
-        strictly zero reasoning rules!).
+        template-matched `CAL_NULL` and known-entity unstored-relation prompts.
+      - Trains QA paraphrases STRICTLY on `fact.train_qa_prompts` (NEVER `fact.eval_prompt`!).
+      - Optionally supervises trailing stop token (`\\n`) immediately after `fact.value` so
+        greedy generation terminates cleanly without rambling.
       - Stores compile-time training-entity key vectors `K_train[li]` `(d_ff, N_facts)` and
         anchor activation mean `a_anchor_mean[li]` `(d_ff,)` inside `DBCartridge.metadata`.
       - Optional `core_nullspace_proj` orthogonalizes the cartridge against `core_acts`.
@@ -737,30 +740,48 @@ def build_value_masked_kl_mlp_db(
             elif X.shape[1] == d:
                 core_basis_out[li] = basis
 
-    # 3. Prepare value-masked atomic training examples (strictly atomic, zero rules!)
+    # 3. Prepare value-masked atomic training examples (strictly atomic, zero rules, ZERO eval_prompt!)
+    stop_ids: List[int] = []
+    if supervise_stop_token and stop_token_str:
+        cand_stop = tokenizer.encode(stop_token_str, add_special_tokens=False)
+        if cand_stop:
+            dec_stop = tokenizer.decode(cand_stop, skip_special_tokens=False)
+            if dec_stop == stop_token_str or (stop_token_str in dec_stop) or bool(stop_token_str.strip()):
+                stop_ids = [int(t) for t in cand_stop]
+
     examples: List[Tuple[List[int], List[int]]] = []
     for fact in atomic_facts:
-        prompt_pairs: List[Tuple[str, str]] = []
+        # (prefix, value, append_stop)
+        prompt_pairs: List[Tuple[str, str, bool]] = []
         for sent in fact.paraphrases:
             idx = sent.rfind(fact.value)
             if idx <= 0:
                 continue
-            prompt_pairs.append((sent[:idx].rstrip(), fact.value))
-        if include_qa_paraphrases and getattr(fact, "eval_prompt", None):
-            # Include wrap_qa atomic query (2 copies to balance 5 declarative paraphrases)
-            prompt_pairs.append((fact.eval_prompt, fact.value))
-            prompt_pairs.append((fact.eval_prompt, fact.value))
+            # Supervise stop token on sentence-final declarative templates too
+            is_tail = (idx + len(fact.value) >= len(sent) - 2)
+            prompt_pairs.append((sent[:idx].rstrip(), fact.value, is_tail))
+        if include_qa_paraphrases:
+            train_qas = getattr(fact, "train_qa_prompts", ()) or ()
+            if not train_qas:
+                raise ValueError(
+                    f"AtomicFact ({fact.entity}:{fact.relation}) missing train_qa_prompts; "
+                    "refusing to fall back to fact.eval_prompt (strict 3-way template split)."
+                )
+            for tq in train_qas:
+                prompt_pairs.append((tq, fact.value, True))
 
-        for prefix, val in prompt_pairs:
+        for prefix, val, use_stop in prompt_pairs:
             p_ids = tokenizer.encode(prefix, add_special_tokens=True)
             f_ids = tokenizer.encode(prefix + " " + val, add_special_tokens=True)
             if len(f_ids) > len(p_ids) and f_ids[: len(p_ids)] == p_ids:
                 c_start = len(p_ids)
-                full = f_ids
+                full = list(f_ids)
             else:
                 v_ids = tokenizer.encode(" " + val, add_special_tokens=False)
                 c_start = len(p_ids)
-                full = p_ids + v_ids
+                full = list(p_ids) + list(v_ids)
+            if use_stop and stop_ids:
+                full = full + stop_ids
             labels = [-100] * len(full)
             for j in range(c_start, len(full)):
                 labels[j] = full[j]
@@ -936,6 +957,9 @@ def build_value_masked_kl_mlp_db(
             "kl_weight": kl_weight,
             "null_act_weight": null_act_weight,
             "include_qa_paraphrases": include_qa_paraphrases,
+            "qa_source": "train_qa_prompts" if include_qa_paraphrases else "none",
+            "supervise_stop_token": bool(supervise_stop_token),
+            "stop_token_ids": list(stop_ids),
             "anchors_per_step": anchors_per_step,
             "n_examples": len(examples),
             "n_anchors": len(anchors),

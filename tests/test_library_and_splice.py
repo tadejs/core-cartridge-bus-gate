@@ -53,8 +53,14 @@ from rcore.splice import (
     CoreOutputCache,
     PlattCalibrator,
     SplicedModel,
+    build_spliced_model,
     cache_core_outputs,
+    calibrate_g_top1_floor_on_cal,
+    compute_masked_margin_and_entropy,
     compute_splice_features,
+    fit_axis1_gate,
+    get_special_token_ids,
+    parse_compositional_prompt,
     query_with_uncertainty,
 )
 
@@ -653,4 +659,272 @@ def test_exp06_v2_battery_a_fixes_and_portability(tmp_path: Path) -> None:
     assert res_cli.returncode == 0
     for flag in ("--dtype", "--device", "--num-threads", "--model", "--tag"):
         assert flag in res_cli.stdout
+
+
+class _NewlineAndSpecialToyTokenizer(_ToyTokenizer):
+    """Toy tokenizer supporting explicit newline stop token and chat special tokens (<|im_end|>, <|endoftext|>)."""
+
+    def __init__(self, vocab_size: int = 128) -> None:
+        super().__init__(vocab_size=vocab_size)
+        self._word_to_id.update({"\n": 2, "<|im_end|>": 3, "<|endoftext|>": 4})
+        self._id_to_word.update({2: "\n", 3: "<|im_end|>", 4: "<|endoftext|>"})
+        self.all_special_ids = [0, 1, 3, 4]
+
+    def _tok_id(self, word: str) -> int:
+        if word not in self._word_to_id:
+            idx = 5 + (abs(hash(word)) % (self.vocab_size - 5))
+            self._word_to_id[word] = idx
+            if idx not in self._id_to_word:
+                self._id_to_word[idx] = word
+        return self._word_to_id[word]
+
+    def encode(self, text: str, add_special_tokens: bool = True, return_tensors: str | None = None) -> Any:
+        if text == "\n":
+            toks = [2]
+        else:
+            toks = [self._tok_id(w) for w in text.strip().split()] or [5]
+        if add_special_tokens:
+            toks = [1] + toks
+        if return_tensors == "pt":
+            return torch.tensor([toks], dtype=torch.long)
+        return toks
+
+    def decode(self, ids: Any, skip_special_tokens: bool = True) -> str:
+        if isinstance(ids, torch.Tensor):
+            ids = ids.tolist()
+        if ids == [2] or ids == (2,):
+            return "\n"
+        words = []
+        for tid in ids:
+            if skip_special_tokens and tid in (0, 1, 3, 4):
+                continue
+            words.append(self._id_to_word.get(int(tid), f"t{tid}"))
+        return " ".join(words)
+
+
+def test_v3_eos_masking_and_core_routed_platt() -> None:
+    tok = _NewlineAndSpecialToyTokenizer(vocab_size=64)
+    sp_ids = get_special_token_ids(tok, vocab_size=64)
+    assert set(sp_ids) >= {0, 1, 3, 4}
+
+    # Logits where <|im_end|> (3) and <|endoftext|> (4) dominate with logit 100.0,
+    # while top content tokens are id=10 (3.0) and id=11 (2.5)
+    logits = torch.zeros(64, dtype=torch.float32)
+    logits[0] = 50.0   # pad
+    logits[1] = 80.0   # eos
+    logits[3] = 100.0  # <|im_end|>
+    logits[4] = 95.0   # <|endoftext|>
+    logits[10] = 3.0
+    logits[11] = 2.5
+
+    margin, h_out, top1 = compute_masked_margin_and_entropy(logits, sp_ids)
+    assert top1 == 10
+    assert np.isclose(margin, 0.5, atol=1e-5)
+    assert h_out > 2.0  # True content entropy (not ~0.0 from <|im_end|> dominance!)
+
+    # Verify M_core EOS-masked margin is used for Core-routed (q_DB < tau_q) Platt p_conf
+    torch.manual_seed(11)
+    model = _ToyCausalLM(vocab_size=64, n_layers=4, d=12, d_ff=24)
+    # Give cartridge a large delta so spliced vocab_margin differs sharply from core_vocab_margin
+    cart = DBCartridge(
+        name="eos_test_cart", method="mock", layers=[2],
+        deltas={2: torch.randn(12, 24) * 3.0},
+        metadata={"K_train": {2: torch.randn(24, 2)}, "a_anchor_mean": {2: torch.zeros(24)}},
+    )
+    prompts = ["Question: Compute 5 + 3.\nAnswer:", "Question: Which league is Varia in?\nAnswer:"]
+    cache = cache_core_outputs(model, tok, prompts, axis1_layers=(1, 2))
+    assert cache.core_vocab_margin is not None and cache.core_vocab_margin.shape == (2,)
+
+    # Force prompt 0 -> Core-routed (q_DB < 0.5), prompt 1 -> DB-routed (q_DB >= 0.5)
+    class _FixedAxis1:
+        layers = [1, 2]
+
+        def predict(self, feats: np.ndarray) -> np.ndarray:
+            return np.array([0.05, 0.95], dtype=np.float32)
+
+    sc_2a = StandardScaler().fit([[0, 0, 0], [5, 4, 3]])
+    clf_2a = LogisticRegression().fit(sc_2a.transform([[0, 0, 0], [5, 4, 3]]), [0, 1])
+    sc_2b = StandardScaler().fit([[0.2, -4.5], [5.0, -0.3]])
+    clf_2b = LogisticRegression().fit(sc_2b.transform([[0.2, -4.5], [5.0, -0.3]]), [0, 1])
+    ax2 = Axis2Gate(scaler_2a=sc_2a, clf_2a=clf_2a, scaler_2b=sc_2b, clf_2b=clf_2b)
+    platt = PlattCalibrator(a=1.2, b=-0.3)
+    spliced = SplicedModel(
+        core_model=model, cartridge=cart, axis1_gate=_FixedAxis1(),  # type: ignore[arg-type]
+        axis2_gate=ax2, platt_calibrator=platt,
+    )
+    sc = spliced.score_prompts(tok, prompts, core_cache=cache)
+    expected_p0 = float(platt.predict(np.array([cache.core_vocab_margin[0]]))[0])
+    expected_p1 = float(platt.predict(np.array([sc["vocab_margin"][1]]))[0])
+    assert np.isclose(sc["eff_vocab_margin"][0], cache.core_vocab_margin[0], atol=1e-5)
+    assert np.isclose(sc["eff_vocab_margin"][1], sc["vocab_margin"][1], atol=1e-5)
+    assert np.isclose(sc["p_conf"][0], expected_p0, atol=1e-5)
+    assert np.isclose(sc["p_conf"][1], expected_p1, atol=1e-5)
+
+
+def test_v3_stop_token_train_qa_only_g_top1_floor_and_scale0_bare() -> None:
+    torch.manual_seed(12)
+    model = _ToyCausalLM(vocab_size=128, n_layers=6, d=16, d_ff=32)
+    tok = _NewlineAndSpecialToyTokenizer(vocab_size=128)
+    bench = build_all_benchmarks()
+    facts = bench["W_synth"]["A"]["facts"][:4]
+
+    # 1. Stop-token supervision + strict train_qa_prompts training (NEVER eval_prompt)
+    cart = build_value_masked_kl_mlp_db(
+        model, tok, facts, db_layers=[2, 3],
+        anchor_texts=bench["L_cal"][:2],
+        null_anchor_texts=bench["CAL_NULL"]["template_anchors"][:4],
+        include_qa_paraphrases=True, supervise_stop_token=True,
+        anchors_per_step=4, rank=4, epochs=2, lr=1e-3,
+    )
+    assert cart.metadata["qa_source"] == "train_qa_prompts"
+    assert cart.metadata["supervise_stop_token"] is True
+    assert cart.metadata["stop_token_ids"] == [2]
+
+    # Refuses to fall back to fact.eval_prompt when train_qa_prompts is empty
+    f_no_train = AtomicFact(
+        entity="Varia", relation="league", value="Boreal", world="A",
+        paraphrases=("The league of Varia is Boreal.",),
+        eval_prompt="Question: Which league is Varia in?\nAnswer:",
+        distractors=("Austral",), train_qa_prompts=(), cal_qa_prompts=(), eval_qa_prompts=(),
+    )
+    with pytest.raises(ValueError, match="train_qa_prompts"):
+        build_value_masked_kl_mlp_db(
+            model, tok, [f_no_train], db_layers=[2], anchor_texts=[], include_qa_paraphrases=True, epochs=1,
+        )
+
+    # 2. CAL-calibrated g_top1_floor in Gate 2A
+    floor = calibrate_g_top1_floor_on_cal(
+        pos_g_top1=np.array([4.0, 5.5, 7.0, 9.0]),
+        neg_g_top1=np.array([-0.1, 0.0, 0.4, 1.0]),
+    )
+    assert 1.0 < floor < 4.0 and np.isclose(floor, 2.5, atol=1e-5)
+
+    # Gate 2A with calibrated floor rejects high-s_key, low-g_top1 (Pool 5 unstored relation)
+    X2a_fit = np.vstack([np.tile([0.0, 0.0, 0.0], (10, 1)), np.tile([5.0, 4.0, 3.0], (10, 1))])
+    sc_2a = StandardScaler().fit(X2a_fit)
+    clf_2a = LogisticRegression().fit(sc_2a.transform(X2a_fit), [0] * 10 + [1] * 10)
+    X2b_fit = np.vstack([np.tile([0.2, -4.5], (10, 1)), np.tile([5.0, -0.3], (10, 1))])
+    sc_2b = StandardScaler().fit(X2b_fit)
+    clf_2b = LogisticRegression().fit(sc_2b.transform(X2b_fit), [0] * 10 + [1] * 10)
+    gate_with_floor = Axis2Gate(scaler_2a=sc_2a, clf_2a=clf_2a, scaler_2b=sc_2b, clf_2b=clf_2b, g_top1_floor=floor)
+    g2a, _, c_db = gate_with_floor.predict_components(
+        g_top1=np.array([0.8, 6.0]),
+        delta_kl=np.array([2.0, 5.0]),
+        s_key=np.array([4.0, 4.0]),
+        vocab_margin=np.array([5.0, 5.0]),
+        H_out=np.array([0.3, 0.3]),
+    )
+    assert g2a[0] <= 0.25 and c_db[0] <= 0.25
+    assert g2a[1] > 0.85 and c_db[1] > 0.85
+
+    # 3. Format-balanced Axis1Gate with PCA (min(64, N-1)) + build_spliced_model + real scale=0.0 bare scoring
+    mini_bench = {
+        "F_cal": bench["F_cal"][:6],
+        "F_nonce_cal": bench["F_nonce_cal"][:6],
+        "R_cal": bench["R_cal"][:6],
+        "C_cons_cal": bench["C_cons_cal"][:6],
+        "CAL_NULL": bench["CAL_NULL"],
+        "AXIS1_FORMAT_BALANCED_CAL": {
+            "positive": bench["AXIS1_FORMAT_BALANCED_CAL"]["positive"][:6],
+            "negative": bench["AXIS1_FORMAT_BALANCED_CAL"]["negative"][:6],
+        },
+    }
+    ax1 = fit_axis1_gate(model, tok, mini_bench, axis1_layers=(1, 3, 4), format_balanced=True, use_pca=True, pca_dim=64)
+    assert ax1.pca is not None
+    # N = 18 pos + 18 neg = 36 -> min(64, 35, 3*2*16=96) = 35
+    assert ax1.pca.n_components == 35
+
+    spliced = build_spliced_model(model, tok, cart, mini_bench, facts, axis1_gate=ax1)
+    assert spliced.axis2_gate.g_top1_floor is not None
+
+    test_prompts = [facts[0].eval_qa_prompts[0], facts[1].eval_qa_prompts[1]]
+    bare_sc = spliced.score_bare(tok, test_prompts)
+    # Actual scale=0.0 forward scoring: exact 0.0 g_top1, delta_kl, s_key; c_DB computed by real Axis2Gate (not hardcoded 0.0!)
+    assert np.allclose(bare_sc["g_top1"], 0.0, atol=1e-5)
+    assert np.allclose(bare_sc["delta_kl"], 0.0, atol=1e-5)
+    assert np.allclose(bare_sc["s_key"], 0.0, atol=1e-6)
+    assert np.all(bare_sc["c_DB"] > 0.0) and np.all(bare_sc["c_DB"] < 1.0)
+
+
+def test_v3_zero_oracle_cot_bus_parser_and_routing() -> None:
+    bench = build_all_benchmarks()
+    wA = bench["W_synth"]["A"]
+
+    # 1. Parser extracts entity & relation strictly from compositional prompts (zero caller metadata!)
+    p_league = parse_compositional_prompt(wA["comp_eval"][0].prompt)
+    assert p_league is not None
+    assert p_league["entity"] == wA["facts"][0].entity
+    assert p_league["relation"] == "league"
+    assert p_league["entity"] in p_league["atomic_prompt"]
+
+    p_banner = parse_compositional_prompt(wA["comp_eval"][1].prompt)
+    assert p_banner is not None
+    assert p_banner["entity"] == wA["facts"][1].entity
+    assert p_banner["relation"] == "banner"
+
+    p_ood = parse_compositional_prompt(bench["OOD_SYNTH"]["comp_eval"][0].prompt)
+    assert p_ood is not None
+    assert p_ood["entity"] == bench["OOD_SYNTH"]["entities"][0]
+    assert p_ood["relation"] == "league"
+
+    # Must return None for atomic queries, PURE_R, OLD_WORLD, and in-context C_cons/C_conf!
+    assert parse_compositional_prompt(wA["atomic_eval_unseen"][0].prompt) is None
+    assert parse_compositional_prompt(bench["R_eval"][0].prompt) is None
+    assert parse_compositional_prompt(bench["F_eval"][0].prompt) is None
+    assert parse_compositional_prompt(bench["C_cons_eval"][0].prompt) is None
+    assert parse_compositional_prompt(bench["C_conf_eval"][0].prompt) is None
+
+    # 2. End-to-end Zero-Oracle query_with_uncertainty(..., cot_bus='auto') with zero caller entity/relation/candidates
+    torch.manual_seed(13)
+    model = _ToyCausalLM(vocab_size=128, n_layers=4, d=12, d_ff=24)
+    tok = _NewlineAndSpecialToyTokenizer(vocab_size=128)
+    cart = DBCartridge(
+        name="zo_cart", method="mock", layers=[2],
+        deltas={2: torch.zeros(12, 24)},
+        metadata={"K_train": {2: torch.zeros(24, 1)}, "a_anchor_mean": {2: torch.zeros(24)}},
+    )
+
+    class _AlwaysAnswerAxis1:
+        layers = [1, 2]
+        def predict(self, feats: np.ndarray) -> np.ndarray:
+            return np.ones((feats.shape[0],), dtype=np.float32) * 0.95
+
+    class _ControllableAxis2:
+        def __init__(self, c_val: float) -> None:
+            self.c_val = c_val
+        def predict_components(self, g_top1, delta_kl, s_key, vocab_margin, H_out):
+            n = len(g_top1)
+            v = np.full((n,), self.c_val, dtype=np.float32)
+            return v, np.ones((n,), dtype=np.float32), v
+
+    # When c_DB high -> executes 2-step Zero-Oracle CoT-BUS automatically!
+    sp_ans = SplicedModel(
+        core_model=model, cartridge=cart,
+        axis1_gate=_AlwaysAnswerAxis1(),  # type: ignore[arg-type]
+        axis2_gate=_ControllableAxis2(0.92),  # type: ignore[arg-type]
+        platt_calibrator=PlattCalibrator(1.0, 0.0),
+    )
+    res_in = query_with_uncertainty(sp_ans, tok, wA["comp_eval"][0].prompt, cot_bus="auto", max_new_tokens=4)
+    assert res_in["cot_bus_mode"] == "auto_zero_oracle"
+    assert res_in["parsed_entity"] == wA["facts"][0].entity
+    assert res_in["parsed_relation"] == "league"
+    assert res_in["abstained"] is False
+    assert "bus_prompt" in res_in and wA["facts"][0].entity in res_in["bus_prompt"]
+
+    # Non-compositional atomic prompt routes automatically to direct_1pass
+    res_atom = query_with_uncertainty(sp_ans, tok, wA["atomic_eval_unseen"][0].prompt, cot_bus="auto", max_new_tokens=4)
+    assert res_atom["cot_bus_mode"] == "direct_1pass"
+
+    # When c_DB low (e.g. OOD_SYNTH) -> abstains cleanly in Step 1 without hallucinating!
+    sp_abst = SplicedModel(
+        core_model=model, cartridge=cart,
+        axis1_gate=_AlwaysAnswerAxis1(),  # type: ignore[arg-type]
+        axis2_gate=_ControllableAxis2(0.05),  # type: ignore[arg-type]
+        platt_calibrator=PlattCalibrator(1.0, 0.0),
+    )
+    res_ood = query_with_uncertainty(sp_abst, tok, bench["OOD_SYNTH"]["comp_eval"][0].prompt, cot_bus="auto", max_new_tokens=4)
+    assert res_ood["cot_bus_mode"] == "auto_zero_oracle"
+    assert res_ood["abstained"] is True
+    assert res_ood["retrieved_fact"] is None
+    assert "I don't know" in res_ood["output"]
 
