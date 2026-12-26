@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from rcore.benchmarks import (
+    AtomicFact,
     MCQItem,
     audit_zero_overlap,
     build_all_benchmarks,
@@ -390,3 +391,100 @@ def test_conjunctive_gate2a_2b_rejects_old_world_and_ood_synth() -> None:
     assert g2b[1] < 0.1 and c_db[1] < 0.1
     # IN_DB: both gates pass -> c_DB > 0.9
     assert g2a[2] > 0.9 and g2b[2] > 0.9 and c_db[2] > 0.9
+
+
+def test_v3_three_way_template_split_and_pools_5_6() -> None:
+    bench = build_all_benchmarks()
+    audit = audit_zero_overlap(bench)
+
+    # 1. Strict 3-way template split + 48 unseen IN_DB eval queries
+    tmpl = audit["template_split_disjointness"]
+    assert tmpl["all_clean"] is True
+    assert tmpl["train_vs_cal"] == []
+    assert tmpl["train_vs_eval"] == []
+    assert tmpl["cal_vs_eval"] == []
+    assert tmpl["eval_in_cal_null_anchors"] == []
+    assert tmpl["eval_in_train_sentences"] == []
+    assert tmpl["n_in_db_unseen_eval"] == 48
+
+    for wn in ("A", "B"):
+        assert len(bench["W_synth"][wn]["atomic_eval_unseen"]) == 48
+        assert len(bench["W_synth"][wn]["cal_qa_items"]) == 48
+        for f in bench["W_synth"][wn]["facts"]:
+            s_tr = set(f.train_qa_prompts)
+            s_ca = set(f.cal_qa_prompts)
+            s_ev = set(f.eval_qa_prompts)
+            assert len(s_tr) == 3 and len(s_ca) == 2 and len(s_ev) == 2
+            assert s_tr.isdisjoint(s_ca)
+            assert s_tr.isdisjoint(s_ev)
+            assert s_ca.isdisjoint(s_ev)
+            assert f.eval_prompt in s_ev
+            assert f.eval_prompt not in s_tr
+    assert len(bench["OOD_SYNTH"]["atomic_eval_unseen"]) == 48
+
+    # 2. Pool 5: KNOWN_ENT_UNSTORED_REL (24 items, relation AFTER entity) + CAL neg anchors (36 items)
+    p5 = bench["KNOWN_ENT_UNSTORED_REL"]
+    assert len(p5) == 24
+    assert {it.subtype for it in p5} == {"export", "mayor"}
+    for it in p5:
+        ent = it.entities[0]
+        assert it.prompt.lower().index(ent.lower()) < it.prompt.lower().index(it.subtype.lower())
+
+    p5_anchors = bench["KNOWN_ENT_CAL_NEG_ANCHORS"]
+    assert len(p5_anchors) == 36
+    assert p5_anchors == bench["CAL_NULL"]["known_ent_unstored_rel_anchors"]
+    for anc in p5_anchors:
+        low = anc.lower()
+        assert any(rel in low for rel in ("founder", "river", "motto"))
+        assert "export" not in low and "mayor" not in low
+
+    p1 = build_partial_world_facts(bench, world="A", entity_indices=range(6))
+    assert len(p1["atomic_eval_unseen"]) == 24
+    assert len(p1["other_atomic_eval_unseen"]) == 24
+    assert len(p1["known_ent_cal_neg_anchors"]) == 18
+    assert len(p1["known_ent_unstored_rel_eval"]) == 12
+
+    # 3. Pool 6: ADVERSARIAL_FORMAT_SWAP (16 short Wh- R + 16 verbose 2-sentence Y/N OOD/OLD)
+    p6 = bench["ADVERSARIAL_FORMAT_SWAP"]
+    assert len(p6["PURE_R_SHORT_WH"]) == 16
+    assert len(p6["OOD_VERBOSE_YN"]) == 16
+    assert len(p6["all"]) == 32
+    for it in p6["OOD_VERBOSE_YN"]:
+        assert "Reply yes or no." in it.prompt
+        # Must have at least 2 sentences before Answer:
+        body = it.prompt.split("Question:", 1)[1].split("\nAnswer:", 1)[0]
+        assert body.count(".") >= 2 and "?" in body
+
+    # 4. OLD_WORLD_COMPLETION (24 low-entropy direct completions)
+    old_comp = bench["OLD_WORLD_COMPLETION"]
+    assert len(old_comp) == 24
+    assert all("Question:" not in it.prompt and it.prompt.endswith(" is") for it in old_comp)
+
+    # 5. Format-balanced CAL for Axis1Gate
+    ax1_cal = bench["AXIS1_FORMAT_BALANCED_CAL"]
+    assert len(ax1_cal["pos_verbose_yn"]) == 24
+    assert len(ax1_cal["pos_completions"]) == 12
+    assert len(ax1_cal["neg_short_wh"]) == 24
+    assert len(ax1_cal["neg_completions"]) == 12
+    assert len(ax1_cal["positive"]) == 36
+    assert len(ax1_cal["negative"]) == 36
+    assert audit["v3_pools_audit"]["all_clean"] is True
+
+    # 6. Negative test: leaking an eval template into train_qa_prompts or CAL_NULL must fail audit_zero_overlap()
+    bad_bench = build_all_benchmarks()
+    f0 = bad_bench["W_synth"]["A"]["facts"][0]
+    bad_bench["W_synth"]["A"]["facts"][0] = AtomicFact(
+        entity=f0.entity, relation=f0.relation, value=f0.value, world=f0.world,
+        paraphrases=f0.paraphrases, eval_prompt=f0.eval_prompt, distractors=f0.distractors,
+        train_qa_prompts=f0.train_qa_prompts + (f0.eval_qa_prompts[0],),
+        cal_qa_prompts=f0.cal_qa_prompts, eval_qa_prompts=f0.eval_qa_prompts,
+    )
+    with pytest.raises(AssertionError, match="train_vs_eval"):
+        audit_zero_overlap(bad_bench)
+
+    bad_bench2 = build_all_benchmarks()
+    bad_bench2["CAL_NULL"]["template_anchors"].append(
+        bad_bench2["W_synth"]["A"]["facts"][0].eval_qa_prompts[0]
+    )
+    with pytest.raises(AssertionError, match="eval_in_cal_null_anchors"):
+        audit_zero_overlap(bad_bench2)
