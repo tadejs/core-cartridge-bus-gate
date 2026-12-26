@@ -203,3 +203,49 @@ def test_cli_end_to_end_all_five_subcommands(tmp_path: Path, capsys: pytest.Capt
     # Verify public API exports on `rcore` package
     for sym in ("compile_facts_db", "run_atlas", "run_diagnose", "run_query", "run_swap", "load_facts_file", "save_cartridge", "load_cartridge"):
         assert hasattr(rcore, sym)
+
+
+def test_toy_examples_line_limit_import_and_smoke() -> None:
+    import importlib.util
+
+    examples_dir = ROOT / "examples"
+    assert (examples_dir / "README.md").exists()
+    expected_scripts = [
+        "01_toy_synthetic_db_hotswap.py",
+        "02_toy_uncertainty_abstention.py",
+        "03_toy_cot_bus_multihop.py",
+        "04_toy_circuit_atlas_and_lesion.py",
+    ]
+    for fname in expected_scripts:
+        p = examples_dir / fname
+        assert p.exists(), f"Missing example script: {p}"
+        n_lines = len(p.read_text(encoding="utf-8").splitlines())
+        assert n_lines < 120, f"{fname} has {n_lines} lines (must be < 120)"
+
+        # Dynamic import + instant CPU `--toy` execution
+        spec = importlib.util.spec_from_file_location(p.stem, p)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        res = mod.main(["--toy"])
+        assert isinstance(res, dict) and len(res) > 0
+
+    # Verify Example 01 restoration guarantee and Example 04 lesion detection explicitly
+    p1 = examples_dir / "01_toy_synthetic_db_hotswap.py"
+    s1 = importlib.util.spec_from_file_location("ex01_check", p1)
+    assert s1 and s1.loader
+    m1 = importlib.util.module_from_spec(s1)
+    s1.loader.exec_module(m1)
+    out1 = m1.main(["--toy"])
+    assert out1["max_restore_diff"] <= 1e-6
+
+    p4 = examples_dir / "04_toy_circuit_atlas_and_lesion.py"
+    s4 = importlib.util.spec_from_file_location("ex04_check", p4)
+    assert s4 and s4.loader
+    m4 = importlib.util.module_from_spec(s4)
+    s4.loader.exec_module(m4)
+    out4 = m4.main(["--toy"])
+    assert out4["Healthy"]["is_lesioned"] is False
+    assert out4["MLP lesion"]["is_lesioned"] is True and out4["MLP lesion"]["pred_module"] == "mlp"
+    assert out4["Attn lesion"]["is_lesioned"] is True and out4["Attn lesion"]["pred_module"] == "attn"
+    assert out4["MLP+Attn both"]["is_lesioned"] is True and out4["MLP+Attn both"]["pred_module"] == "both"
