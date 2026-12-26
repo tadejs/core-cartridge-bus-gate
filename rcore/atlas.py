@@ -319,7 +319,7 @@ def compute_subtype_overlap_matrix(
     pb_norms = {}
     for li in range(num_layers):
         G = compute_down_pullback_gram(model, li)
-        pb_norms[li] = compute_channel_norms(model, li, G_pull=G).numpy().astype(np.float64)
+        pb_norms[li] = compute_channel_norms(model, li, G_pull=G).cpu().numpy().astype(np.float64)
 
     # Slice indices per subtype within EVAL
     def _subtype_idxs(regime: str, subtype: str) -> List[int]:

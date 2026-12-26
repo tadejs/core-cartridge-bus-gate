@@ -18,13 +18,14 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .env import get_transformer_layers
+from .env import get_model_device, get_transformer_layers
 
 
 def compute_down_pullback_gram(model: Any, layer_idx: int, reg: float = 0.0) -> torch.Tensor:
     """Construct PSD downstream consumer pullback Gram G_pull[l] in R^{d x d}."""
     layers = get_transformer_layers(model)
     d = model.config.hidden_size
+    dev = get_model_device(model)
     if layer_idx + 1 < len(layers):
         nxt = layers[layer_idx + 1]
         mats = []
@@ -35,22 +36,21 @@ def compute_down_pullback_gram(model: Any, layer_idx: int, reg: float = 0.0) -> 
             if hasattr(nxt.mlp, proj_name):
                 mats.append(getattr(nxt.mlp, proj_name).weight.detach().float())
         # Compute G = sum W^T W normalized to trace = d
-        G = torch.zeros((d, d), dtype=torch.float32)
+        G = torch.zeros((d, d), dtype=torch.float32, device=dev)
         for W in mats:
             G += W.T @ W
     else:
         head = model.get_output_embeddings()
         W = head.weight.detach().float()
-        # Use randomized sketch if vocab is huge (>64K) for speed on CPU
         if W.shape[0] > 65536:
-            idx = torch.linspace(0, W.shape[0] - 1, 32768).long()
+            idx = torch.linspace(0, W.shape[0] - 1, 32768, device=W.device).long()
             W = W[idx]
         G = W.T @ W
     tr = float(torch.trace(G).item())
     if tr > 1e-12:
         G = G * (d / tr)
     if reg > 0:
-        G = G + reg * torch.eye(d, dtype=torch.float32)
+        G = G + reg * torch.eye(d, dtype=torch.float32, device=G.device)
     return G
 
 
@@ -60,7 +60,7 @@ def compute_channel_norms(model: Any, layer_idx: int, G_pull: Optional[torch.Ten
     W_down = layer.mlp.down_proj.weight.detach().float()  # (d, d_ff)
     if G_pull is None:
         return torch.linalg.norm(W_down, dim=0)
-    GW = G_pull @ W_down
+    GW = G_pull.to(W_down.device) @ W_down
     quad = torch.clamp((W_down * GW).sum(dim=0), min=0.0)
     return torch.sqrt(quad)
 
@@ -203,8 +203,8 @@ def add_residual_steering(
             def _hook(_m: Any, _i: Any, out: Any, dv: torch.Tensor = vec, sc: float = float(alpha)) -> Any:
                 if isinstance(out, tuple):
                     h = out[0]
-                    return (h + sc * dv.to(h.dtype).view(1, 1, -1),) + out[1:]
-                return out + sc * dv.to(out.dtype).view(1, 1, -1)
+                    return (h + sc * dv.to(device=h.device, dtype=h.dtype).view(1, 1, -1),) + out[1:]
+                return out + sc * dv.to(device=out.device, dtype=out.dtype).view(1, 1, -1)
 
             handles.append(layers[li].register_forward_hook(_hook))
         yield
@@ -245,16 +245,17 @@ def collect_prompt_activations(
         k: {li: [] for li in cache.layer_indices}
         for k in ("attn", "mlp_out", "mlp_u", "mlp_act")
     }
+    dev = get_model_device(model)
     with cache:
         for p in prompts:
             cache.clear()
-            ids = tokenizer.encode(p, return_tensors="pt", add_special_tokens=True)
+            ids = tokenizer.encode(p, return_tensors="pt", add_special_tokens=True).to(dev)
             if token_slice == "all" and ids.shape[1] > max_seq_tokens_for_all:
                 ids = ids[:, -max_seq_tokens_for_all:]
             _ = model(input_ids=ids)
             for k in ("attn", "mlp_out", "mlp_u", "mlp_act"):
                 for li, t in cache.data[k].items():
-                    buf[k][li].append(t.reshape(-1, t.shape[-1]).numpy())
+                    buf[k][li].append(t.reshape(-1, t.shape[-1]).cpu().numpy())
 
     out: Dict[str, Dict[int, np.ndarray]] = {}
     for k in ("attn", "mlp_out", "mlp_u", "mlp_act"):

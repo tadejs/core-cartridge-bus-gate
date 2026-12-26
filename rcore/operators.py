@@ -34,7 +34,7 @@ from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
 from .benchmarks import detect_repetition_loop
-from .env import get_model_dims, get_transformer_layers
+from .env import get_model_device, get_model_dims, get_transformer_layers
 from .hooks import (
     ActivationCache,
     add_residual_steering,
@@ -96,10 +96,10 @@ def score_channels(
         if law == "loudness":
             mult = np.ones_like(rms)
         elif law == "l2":
-            mult = compute_channel_norms(model, li, G_pull=None).numpy().astype(np.float64)
+            mult = compute_channel_norms(model, li, G_pull=None).cpu().numpy().astype(np.float64)
         else:
             G = pullback_grams[li] if (pullback_grams and li in pullback_grams) else compute_down_pullback_gram(model, li)
-            mult = compute_channel_norms(model, li, G_pull=G).numpy().astype(np.float64)
+            mult = compute_channel_norms(model, li, G_pull=G).cpu().numpy().astype(np.float64)
         scores[li] = (rms * mult).astype(np.float32)
     return scores
 
@@ -176,8 +176,7 @@ def carve_core(
             W_down = all_layers[li].mlp.down_proj.weight  # (d, d_ff)
             if refit_acts is not None and li in refit_acts and k < d_ff:
                 A = refit_acts[li].astype(np.float32)  # (N, d_ff)
-                # Center? No — preserve exact MLP output y = W_down @ a
-                A_t = torch.from_numpy(A)  # (N, d_ff)
+                A_t = torch.from_numpy(A).to(W_down.device)  # (N, d_ff)
                 W_f = W_down.detach().float()
                 A_k = A_t[:, keep_idx]  # (N, k)
                 # Y_target = A @ W_f.T  -> (N, d)
@@ -265,8 +264,8 @@ def erase_db_subspace(
     idxs = sorted(subspaces.keys()) if layers is None else list(layers)
     with torch.no_grad():
         for li in idxs:
-            U = torch.from_numpy(subspaces[li]).float()  # (d, k)
             W = all_layers[li].mlp.down_proj.weight.detach().float()
+            U = torch.from_numpy(subspaces[li]).float().to(W.device)  # (d, k)
             W_new = W - float(alpha) * (U @ (U.T @ W))
             all_layers[li].mlp.down_proj.weight.copy_(W_new.to(all_layers[li].mlp.down_proj.weight.dtype))
 
@@ -282,8 +281,8 @@ def project_keep_subspace(
     idxs = sorted(core_subspaces.keys()) if layers is None else list(layers)
     with torch.no_grad():
         for li in idxs:
-            U = torch.from_numpy(core_subspaces[li]).float()  # (d, k)
             W = all_layers[li].mlp.down_proj.weight.detach().float()
+            U = torch.from_numpy(core_subspaces[li]).float().to(W.device)  # (d, k)
             W_new = U @ (U.T @ W)
             all_layers[li].mlp.down_proj.weight.copy_(W_new.to(all_layers[li].mlp.down_proj.weight.dtype))
 
@@ -595,6 +594,359 @@ def build_mlp_db_cartridge(
     )
 
 
+def _find_entity_last_pos(tokenizer: Any, ids: Sequence[int], entity: str) -> int:
+    """Locate the final token index of `entity` inside tokenized `ids`."""
+    ids_list = list(ids)
+    for cand in (f" {entity}", entity):
+        e_ids = tokenizer.encode(cand, add_special_tokens=False)
+        if not e_ids:
+            continue
+        m = len(e_ids)
+        for i in range(len(ids_list) - m + 1):
+            if ids_list[i : i + m] == e_ids:
+                return i + m - 1
+    # Fallback via cumulative decode character offset
+    ent_l = entity.lower()
+    full_dec = tokenizer.decode(ids_list, skip_special_tokens=False)
+    pos_char = full_dec.lower().find(ent_l)
+    if pos_char >= 0:
+        end_char = pos_char + len(entity)
+        for i in range(len(ids_list)):
+            if len(tokenizer.decode(ids_list[: i + 1], skip_special_tokens=False)) >= end_char:
+                return i
+    for i, tid in enumerate(ids_list):
+        if ent_l[:4] in tokenizer.decode([tid]).lower():
+            return i
+    return max(0, len(ids_list) - 2)
+
+
+def _canonical_fact_prompt(fact: Any) -> str:
+    """Canonical atomic prompt placing the entity before the predicate tail."""
+    rel = getattr(fact, "relation", "")
+    ent = fact.entity
+    if rel == "league":
+        return f"The league of {ent} is"
+    if rel == "banner":
+        return f"The banner color of {ent} is"
+    if getattr(fact, "paraphrases", None):
+        sent = fact.paraphrases[0]
+        idx = sent.rfind(fact.value)
+        return sent[:idx].rstrip() if idx > 0 else sent
+    return str(ent)
+
+
+def build_value_masked_kl_mlp_db(
+    model: Any,
+    tokenizer: Any,
+    atomic_facts: Sequence[Any],
+    db_layers: Sequence[int],
+    anchor_texts: Sequence[str],
+    *,
+    null_anchor_texts: Optional[Sequence[str]] = None,
+    null_act_weight: float = 0.0,
+    include_qa_paraphrases: bool = True,
+    anchors_per_step: int = 8,
+    max_anchor_tokens: int = 128,
+    core_acts: Optional[Dict[int, np.ndarray]] = None,
+    core_nullspace_proj: bool = False,
+    core_nullspace_k: int = 16,
+    name: str = "value_kl_mlp_db",
+    rank: int = 16,
+    epochs: int = 14,
+    lr: float = 2.5e-3,
+    kl_weight: float = 2.5,
+    weight_decay: float = 0.05,
+    batch_size: int = 24,
+    seed: int = 7,
+) -> DBCartridge:
+    """Value-only masked, KL-anchored low-rank down_proj DB cartridge on `db_layers`.
+
+    Upgraded BLB v2 implementation:
+      - Preserves the final decision token (`a_ids[:, -max_anchor_tokens:]`, fixing the
+        48-token left-truncation bug).
+      - Anchors KL across `anchor_texts` + `null_anchor_texts` (`anchors_per_step=8` batched).
+      - Optional direct L2 penalty `null_act_weight * ||Delta W_down a(x_null)||_2^2` on
+        template-matched `CAL_NULL` prompts.
+      - Optionally includes `wrap_qa` atomic paraphrases (`include_qa_paraphrases=True`,
+        strictly zero reasoning rules!).
+      - Stores compile-time training-entity key vectors `K_train[li]` `(d_ff, N_facts)` and
+        anchor activation mean `a_anchor_mean[li]` `(d_ff,)` inside `DBCartridge.metadata`.
+      - Optional `core_nullspace_proj` orthogonalizes the cartridge against `core_acts`.
+    """
+    layers_sorted = sorted(db_layers)
+    all_layers = get_transformer_layers(model)
+    dev = get_model_device(model)
+    d = int(model.config.hidden_size)
+    d_ff = int(model.config.intermediate_size)
+    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
+
+    # 1. Capture compile-time K_train[li] (d_ff, N_facts) and a_anchor_mean[li] (d_ff,) on M_core
+    k_lists: Dict[int, List[torch.Tensor]] = {li: [] for li in layers_sorted}
+    with torch.no_grad():
+        cache_k = ActivationCache(model, layers=layers_sorted, capture_mlp_act=True, token_slice="all")
+        with cache_k:
+            for fact in atomic_facts:
+                canon = _canonical_fact_prompt(fact)
+                c_ids = tokenizer.encode(canon, add_special_tokens=True)
+                ent_pos = _find_entity_last_pos(tokenizer, c_ids, fact.entity)
+                cache_k.clear()
+                _ = model(input_ids=torch.tensor([c_ids], dtype=torch.long, device=dev))
+                for li in layers_sorted:
+                    k_lists[li].append(cache_k.data["mlp_act"][li][0, ent_pos, :].detach().float().cpu())
+
+        K_train: Dict[int, torch.Tensor] = {
+            li: torch.stack(k_lists[li], dim=1) if k_lists[li] else torch.zeros((d_ff, 0), dtype=torch.float32)
+            for li in layers_sorted
+        }
+
+        all_anchor_prompts = list(anchor_texts) + (list(null_anchor_texts) if null_anchor_texts else [])
+        a_sum: Dict[int, torch.Tensor] = {li: torch.zeros((d_ff,), dtype=torch.float64) for li in layers_sorted}
+        a_cnt: Dict[int, int] = {li: 0 for li in layers_sorted}
+        if all_anchor_prompts:
+            cache_a = ActivationCache(model, layers=layers_sorted, capture_mlp_act=True, token_slice="all")
+            with cache_a:
+                for txt in all_anchor_prompts:
+                    a_ids = tokenizer.encode(txt, return_tensors="pt", add_special_tokens=True).to(dev)
+                    if a_ids.shape[1] > max_anchor_tokens:
+                        a_ids = a_ids[:, -max_anchor_tokens:]
+                    cache_a.clear()
+                    _ = model(input_ids=a_ids)
+                    for li in layers_sorted:
+                        t_act = cache_a.data["mlp_act"][li].reshape(-1, d_ff).double()
+                        a_sum[li] += t_act.sum(dim=0).cpu()
+                        a_cnt[li] += int(t_act.shape[0])
+        a_anchor_mean: Dict[int, torch.Tensor] = {
+            li: (a_sum[li] / max(1, a_cnt[li])).float() for li in layers_sorted
+        }
+
+    # 2. Optional core-orthogonal projection basis from core_acts
+    core_basis_in: Dict[int, torch.Tensor] = {}
+    core_basis_out: Dict[int, torch.Tensor] = {}
+    if core_nullspace_proj and core_acts is not None and core_nullspace_k > 0:
+        for li in layers_sorted:
+            if li not in core_acts:
+                continue
+            X = torch.from_numpy(core_acts[li].astype(np.float32))
+            if X.shape[0] < 2:
+                continue
+            _, _, vh = torch.linalg.svd(X - X.mean(dim=0, keepdim=True), full_matrices=False)
+            k_use = min(int(core_nullspace_k), vh.shape[0])
+            basis = vh[:k_use].T.contiguous().to(dev)  # (dim, k_use)
+            if X.shape[1] == d_ff:
+                core_basis_in[li] = basis
+            elif X.shape[1] == d:
+                core_basis_out[li] = basis
+
+    # 3. Prepare value-masked atomic training examples (strictly atomic, zero rules!)
+    examples: List[Tuple[List[int], List[int]]] = []
+    for fact in atomic_facts:
+        prompt_pairs: List[Tuple[str, str]] = []
+        for sent in fact.paraphrases:
+            idx = sent.rfind(fact.value)
+            if idx <= 0:
+                continue
+            prompt_pairs.append((sent[:idx].rstrip(), fact.value))
+        if include_qa_paraphrases and getattr(fact, "eval_prompt", None):
+            # Include wrap_qa atomic query (2 copies to balance 5 declarative paraphrases)
+            prompt_pairs.append((fact.eval_prompt, fact.value))
+            prompt_pairs.append((fact.eval_prompt, fact.value))
+
+        for prefix, val in prompt_pairs:
+            p_ids = tokenizer.encode(prefix, add_special_tokens=True)
+            f_ids = tokenizer.encode(prefix + " " + val, add_special_tokens=True)
+            if len(f_ids) > len(p_ids) and f_ids[: len(p_ids)] == p_ids:
+                c_start = len(p_ids)
+                full = f_ids
+            else:
+                v_ids = tokenizer.encode(" " + val, add_special_tokens=False)
+                c_start = len(p_ids)
+                full = p_ids + v_ids
+            labels = [-100] * len(full)
+            for j in range(c_start, len(full)):
+                labels[j] = full[j]
+            examples.append((full, labels))
+
+    # 4. Precompute tail-preserving KL anchor probabilities on M_core
+    n_base_anchors = len(anchor_texts)
+    anchors: List[Tuple[List[int], torch.Tensor]] = []
+    with torch.no_grad():
+        for txt in all_anchor_prompts:
+            a_ids = tokenizer.encode(txt, return_tensors="pt", add_special_tokens=True).to(dev)
+            if a_ids.shape[1] > max_anchor_tokens:
+                a_ids = a_ids[:, -max_anchor_tokens:]
+            logits = model(input_ids=a_ids).logits[:, -1, :].float().detach()
+            anchors.append((a_ids[0].cpu().tolist(), F.softmax(logits, dim=-1).squeeze(0)))
+
+    # 5. Low-rank trainable adapters B @ A strictly on db_layers down_proj
+    torch.manual_seed(seed)
+    params: List[torch.Tensor] = []
+    adapters: Dict[int, Tuple[torch.nn.Parameter, torch.nn.Parameter]] = {}
+    for li in layers_sorted:
+        A = torch.nn.Parameter((torch.randn(rank, d_ff) * (1.0 / np.sqrt(d_ff))).to(dev))
+        B = torch.nn.Parameter(torch.zeros(d, rank, device=dev))
+        adapters[li] = (A, B)
+        params.extend([A, B])
+
+    record_null_deltas = False
+    null_delta_buf: Dict[int, torch.Tensor] = {}
+    handles = []
+    for li in layers_sorted:
+        A, B = adapters[li]
+        b_in = core_basis_in.get(li)
+        b_out = core_basis_out.get(li)
+
+        def _hook(
+            _m: Any,
+            inp: Tuple[Any, ...],
+            out: torch.Tensor,
+            idx: int = li,
+            A_p: torch.nn.Parameter = A,
+            B_p: torch.nn.Parameter = B,
+            P_in: Optional[torch.Tensor] = b_in,
+            P_out: Optional[torch.Tensor] = b_out,
+        ) -> torch.Tensor:
+            x = inp[0].float()
+            if P_in is not None:
+                x = x - (x @ P_in) @ P_in.T
+            delta = (x @ A_p.T) @ B_p.T
+            if P_out is not None:
+                delta = delta - (delta @ P_out) @ P_out.T
+            if record_null_deltas:
+                null_delta_buf[idx] = delta
+            return out + delta.to(out.dtype)
+
+        handles.append(all_layers[li].mlp.down_proj.register_forward_hook(_hook))
+
+    def _pad_left(seqs: Sequence[Sequence[int]]) -> Tuple[torch.Tensor, torch.Tensor]:
+        mlen = max(len(s) for s in seqs)
+        in_ids = torch.full((len(seqs), mlen), pad_id, dtype=torch.long)
+        amask = torch.zeros((len(seqs), mlen), dtype=torch.long)
+        for bi, s in enumerate(seqs):
+            in_ids[bi, mlen - len(s) :] = torch.tensor(s, dtype=torch.long)
+            amask[bi, mlen - len(s) :] = 1
+        return in_ids.to(dev), amask.to(dev)
+
+    def _forward_logits_tail(in_ids: torch.Tensor, amask: torch.Tensor, keep_tail: int) -> torch.Tensor:
+        try:
+            return model(input_ids=in_ids, attention_mask=amask, logits_to_keep=keep_tail).logits.float()
+        except TypeError:
+            return model(input_ids=in_ids, attention_mask=amask).logits[:, -keep_tail:, :].float()
+
+    losses: List[float] = []
+    try:
+        opt = torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay)
+        rng = np.random.default_rng(seed)
+        n_null_pool = len(anchors) - n_base_anchors
+        for _ep in range(epochs):
+            order = rng.permutation(len(examples))
+            ep_loss = 0.0
+            nb = 0
+            for st in range(0, len(order), batch_size):
+                batch = [examples[i] for i in order[st : st + batch_size]]
+                max_len = max(len(x[0]) for x in batch)
+                in_ids = torch.full((len(batch), max_len), pad_id, dtype=torch.long)
+                amask = torch.zeros((len(batch), max_len), dtype=torch.long)
+                labs = torch.full((len(batch), max_len), -100, dtype=torch.long)
+                max_val_toks = 1
+                for bi, (s, lb) in enumerate(batch):
+                    in_ids[bi, max_len - len(s) :] = torch.tensor(s, dtype=torch.long)
+                    amask[bi, max_len - len(s) :] = 1
+                    labs[bi, max_len - len(lb) :] = torch.tensor(lb, dtype=torch.long)
+                    n_val = sum(1 for v in lb if v != -100)
+                    if n_val > max_val_toks:
+                        max_val_toks = n_val
+
+                keep_ce = min(max_len - 1, max_val_toks + 1)
+                opt.zero_grad()
+                logits_tail = _forward_logits_tail(in_ids.to(dev), amask.to(dev), keep_ce + 1)[:, :-1, :]
+                ce = F.cross_entropy(
+                    logits_tail.reshape(-1, logits_tail.shape[-1]),
+                    labs[:, -keep_ce:].to(dev).reshape(-1),
+                    ignore_index=-100,
+                )
+                loss = ce
+
+                # Balanced single batched pass over (R_cal + L_cal) + CAL_NULL anchors (left-padded, 1 tail logit)
+                if anchors and (kl_weight > 0.0 or (null_act_weight > 0.0 and n_null_pool > 0)):
+                    if n_null_pool > 0 and n_base_anchors > 0 and anchors_per_step >= 2:
+                        k_null = min(max(2, anchors_per_step // 3), n_null_pool)
+                        k_base = max(1, anchors_per_step - k_null)
+                        b_idxs = rng.choice(n_base_anchors, size=k_base, replace=(n_base_anchors < k_base))
+                        n_idxs = n_base_anchors + rng.choice(n_null_pool, size=k_null, replace=(n_null_pool < k_null))
+                        a_idxs = np.concatenate([b_idxs, n_idxs])
+                    else:
+                        k_samp_tot = min(anchors_per_step, len(anchors))
+                        a_idxs = rng.choice(len(anchors), size=k_samp_tot, replace=(len(anchors) < k_samp_tot))
+
+                    a_seqs = [anchors[int(ai)][0] for ai in a_idxs]
+                    a_probs = torch.stack([anchors[int(ai)][1] for ai in a_idxs], dim=0).to(dev)
+                    a_in, a_mask = _pad_left(a_seqs)
+
+                    null_mask_pos = [bi for bi, ai in enumerate(a_idxs) if int(ai) >= n_base_anchors]
+                    need_null_l2 = bool(null_act_weight > 0.0 and len(null_mask_pos) > 0)
+                    null_delta_buf.clear()
+                    record_null_deltas = need_null_l2
+                    last_logits = _forward_logits_tail(a_in, a_mask, 1)[:, -1, :]
+                    record_null_deltas = False
+
+                    if kl_weight > 0.0:
+                        lp = F.log_softmax(last_logits, dim=-1)
+                        kl_tot = F.kl_div(lp, a_probs, reduction="batchmean")
+                        loss = loss + float(kl_weight) * kl_tot
+
+                    if need_null_l2:
+                        null_l2 = torch.tensor(0.0, device=dev)
+                        for li in layers_sorted:
+                            d_last = null_delta_buf[li][null_mask_pos, -1, :]
+                            null_l2 = null_l2 + (d_last ** 2).sum(dim=-1).mean()
+                        null_l2 = null_l2 / max(1, len(layers_sorted))
+                        loss = loss + float(null_act_weight) * null_l2
+
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(params, 1.0)
+                opt.step()
+                ep_loss += float(ce.item())
+                nb += 1
+            losses.append(ep_loss / max(1, nb))
+    finally:
+        record_null_deltas = False
+        for h in handles:
+            h.remove()
+
+    deltas: Dict[int, torch.Tensor] = {}
+    for li, (A, B) in adapters.items():
+        dw = (B.detach().float() @ A.detach().float()).cpu()
+        if li in core_basis_in:
+            P_in = core_basis_in[li].cpu()
+            dw = dw - (dw @ P_in) @ P_in.T
+        if li in core_basis_out:
+            P_out = core_basis_out[li].cpu()
+            dw = dw - P_out @ (P_out.T @ dw)
+        deltas[li] = dw
+
+    return DBCartridge(
+        name=name,
+        method="value_kl_mlp_db",
+        layers=layers_sorted,
+        deltas=deltas,
+        metadata={
+            "rank": rank,
+            "epochs": epochs,
+            "lr": lr,
+            "kl_weight": kl_weight,
+            "null_act_weight": null_act_weight,
+            "include_qa_paraphrases": include_qa_paraphrases,
+            "anchors_per_step": anchors_per_step,
+            "n_examples": len(examples),
+            "n_anchors": len(anchors),
+            "ce_start": round(losses[0], 3) if losses else 0.0,
+            "ce_end": round(losses[-1], 3) if losses else 0.0,
+            "K_train": K_train,
+            "a_anchor_mean": a_anchor_mean,
+        },
+    )
+
+
 # ---------------------------------------------------------------------------
 # 4. Text Operators: Epistemic Sensor (U_DB) & Mode Steering
 # ---------------------------------------------------------------------------
@@ -661,6 +1013,7 @@ def abstain_or_answer(
     *,
     threshold: float = 0.65,
     max_new_tokens: int = 24,
+    use_chat_template: bool = False,
 ) -> Dict[str, Any]:
     """Epistemically honest text operator: abstains cleanly if DB lookup is flagged."""
     u_db = epistemic_score(model, tokenizer, prompt, sensor)
@@ -671,7 +1024,18 @@ def abstain_or_answer(
             "output": "I don't know (this requires external factual lookup not stored in the Reasoning Core).",
             "looped": False,
         }
-    ids = tokenizer.encode(prompt, return_tensors="pt", add_special_tokens=True)
+    if use_chat_template and getattr(tokenizer, "chat_template", None):
+        clean_q = prompt.removesuffix("\nAnswer:").strip()
+        msgs = [
+            {"role": "system", "content": "Answer concisely with the exact answer only."},
+            {"role": "user", "content": clean_q},
+        ]
+        rendered = tokenizer.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+        ids = tokenizer.encode(rendered, return_tensors="pt", add_special_tokens=False)
+    else:
+        ids = tokenizer.encode(prompt, return_tensors="pt", add_special_tokens=True)
+    dev = get_model_device(model)
+    ids = ids.to(dev)
     out = model.generate(
         input_ids=ids, max_new_tokens=max_new_tokens, do_sample=False,
         pad_token_id=tokenizer.pad_token_id, eos_token_id=tokenizer.eos_token_id,
@@ -691,6 +1055,7 @@ def compute_mode_steering_vectors(
     """Compute normalized residual difference vectors: v_mode[l] = mean(ctx) - mean(param)."""
     layers_sorted = sorted(layers)
     all_layers = get_transformer_layers(model)
+    dev = get_model_device(model)
     buf_c: Dict[int, List[np.ndarray]] = {li: [] for li in layers_sorted}
     buf_p: Dict[int, List[np.ndarray]] = {li: [] for li in layers_sorted}
 
@@ -702,10 +1067,10 @@ def compute_mode_steering_vectors(
                 for li in layers_sorted:
                     def _h(_m: Any, _i: Any, out: Any, idx: int = li) -> None:
                         t = out[0] if isinstance(out, tuple) else out
-                        out_map[idx] = t[:, -1, :].detach().float().numpy()
+                        out_map[idx] = t[:, -1, :].detach().float().cpu().numpy()
                     handles.append(all_layers[li].register_forward_hook(_h))
                 try:
-                    ids = tokenizer.encode(p, return_tensors="pt", add_special_tokens=True)
+                    ids = tokenizer.encode(p, return_tensors="pt", add_special_tokens=True).to(dev)
                     _ = model(input_ids=ids)
                 finally:
                     for h in handles:
@@ -735,7 +1100,8 @@ def steer_generate(
     max_new_tokens: int = 24,
 ) -> Dict[str, Any]:
     """Generate text steered along Context/Core (+alpha) vs Parametric/DB (-alpha)."""
-    ids = tokenizer.encode(prompt, return_tensors="pt", add_special_tokens=True)
+    dev = get_model_device(model)
+    ids = tokenizer.encode(prompt, return_tensors="pt", add_special_tokens=True).to(dev)
     with add_residual_steering(model, steering_vectors, alpha=alpha):
         out = model.generate(
             input_ids=ids, max_new_tokens=max_new_tokens, do_sample=False,

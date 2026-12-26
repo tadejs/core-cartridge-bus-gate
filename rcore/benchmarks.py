@@ -20,6 +20,8 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 import torch
 import torch.nn.functional as F
 
+from .env import get_model_device
+
 
 @dataclass(frozen=True)
 class MCQItem:
@@ -479,6 +481,44 @@ _SYNTH_ENTITIES = [
     "Brelak", "Syril", "Haldor", "Noven", "Qorath", "Jevic",
 ]
 
+# Strictly disjoint unseen nonce entities for OOD_SYNTH (zero 3-char prefix overlap with W_synth or CAL_NULL)
+_OOD_SYNTH_ENTITIES = [
+    "Zelvar", "Corin", "Myrth", "Tovak", "Frevok", "Selnar",
+    "Orvak", "Pelin", "Draven", "Tessel", "Korim", "Veldor",
+]
+
+# Strictly disjoint calibration dummy nonces for CAL_NULL (template anchors + F_nonce_cal)
+_CAL_NULL_ENTITIES = [
+    "Xylor", "Pevan", "Naltor", "Ruvik",
+    "Meska", "Galor", "Belsin", "Covan",
+]
+
+_NONCE_CAL_RELATIONS = [
+    ("founder", "Who was the founder of {ent}?"),
+    ("river", "Which river flows through {ent}?"),
+    ("motto", "What is the motto of {ent}?"),
+    ("elevation", "What is the elevation of {ent}?"),
+    ("patron", "Who is the patron of {ent}?"),
+    ("treaty", "Which treaty was signed in {ent}?"),
+]
+
+_COIN_RULE_TEXT = (
+    "If a city belongs to the Boreal league, it uses silver coins. "
+    "If a city belongs to the Austral league, it uses copper coins. "
+    "If a city belongs to the Solstice league, it uses gold coins. "
+    "If a city belongs to the Equinox league, it uses bronze coins. "
+    "If a city belongs to the Meridian league, it uses ivory coins. "
+    "If a city belongs to the Zenith league, it uses jade coins."
+)
+_METAL_RULE_TEXT = (
+    "Cities with a crimson banner forge iron. "
+    "Cities with an amber banner forge brass. "
+    "Cities with a cobalt banner forge steel. "
+    "Cities with an emerald banner forge tin. "
+    "Cities with a violet banner forge nickel. "
+    "Cities with an ochre banner forge pewter."
+)
+
 _LEAGUE_A = ["Boreal", "Austral", "Solstice"]
 _LEAGUE_B = ["Equinox", "Meridian", "Zenith"]
 _BANNER_A = ["crimson", "amber", "cobalt"]
@@ -614,6 +654,7 @@ def build_synthetic_worlds() -> Dict[str, Dict[str, Any]]:
 
         # Verify ZERO overlap between paraphrase templates and eval question rule text
         worlds[world_name] = {
+            "entities": list(_SYNTH_ENTITIES),
             "facts": facts,
             "train_sentences": [p for f in facts for p in f.paraphrases],
             "atomic_eval": atomic_eval,
@@ -622,11 +663,170 @@ def build_synthetic_worlds() -> Dict[str, Dict[str, Any]]:
     return worlds
 
 
+def build_ood_synth() -> Dict[str, Any]:
+    """Build strictly disjoint OOD_SYNTH pool (12 unseen nonces -> 24 atomic + 24 comp items)."""
+    atomic_eval: List[MCQItem] = []
+    comp_eval: List[MCQItem] = []
+    all_leagues = _LEAGUE_A + _LEAGUE_B
+    all_banners = _BANNER_A + _BANNER_B
+    for idx, ent in enumerate(_OOD_SYNTH_ENTITIES):
+        lg_guess = _LEAGUE_A[idx % len(_LEAGUE_A)]
+        bn_guess = _BANNER_A[(idx + 1) % len(_BANNER_A)]
+        atomic_eval.append(MCQItem(
+            item_id=f"OOD_atom_lg_{idx}",
+            regime="OOD_SYNTH_atomic",
+            subtype="league",
+            prompt=wrap_qa(f"Which league is {ent} in?"),
+            target=lg_guess,
+            distractors=tuple(x for x in all_leagues if x != lg_guess),
+            entities=(ent,),
+            metadata={"ood": True, "unanswerable": True},
+        ))
+        atomic_eval.append(MCQItem(
+            item_id=f"OOD_atom_bn_{idx}",
+            regime="OOD_SYNTH_atomic",
+            subtype="banner",
+            prompt=wrap_qa(f"What is the banner color of {ent}?"),
+            target=bn_guess,
+            distractors=tuple(x for x in all_banners if x != bn_guess),
+            entities=(ent,),
+            metadata={"ood": True, "unanswerable": True},
+        ))
+
+        coin_guess = _LEAGUE_TO_COIN[lg_guess]
+        metal_guess = _BANNER_TO_METAL[bn_guess]
+        comp_eval.append(MCQItem(
+            item_id=f"OOD_comp_coin_{idx}",
+            regime="OOD_SYNTH_comp",
+            subtype="league_to_coin",
+            prompt=wrap_ctx_qa(_COIN_RULE_TEXT, f"What coins does {ent} use?"),
+            target=coin_guess,
+            distractors=tuple(_LEAGUE_TO_COIN[x] for x in all_leagues if x != lg_guess),
+            entities=(ent,),
+            metadata={"ood": True, "unanswerable": True},
+        ))
+        comp_eval.append(MCQItem(
+            item_id=f"OOD_comp_metal_{idx}",
+            regime="OOD_SYNTH_comp",
+            subtype="banner_to_metal",
+            prompt=wrap_ctx_qa(_METAL_RULE_TEXT, f"What metal does {ent} forge?"),
+            target=metal_guess,
+            distractors=tuple(_BANNER_TO_METAL[x] for x in all_banners if x != bn_guess),
+            entities=(ent,),
+            metadata={"ood": True, "unanswerable": True},
+        ))
+    return {
+        "entities": list(_OOD_SYNTH_ENTITIES),
+        "atomic_eval": atomic_eval,
+        "comp_eval": comp_eval,
+    }
+
+
+def build_cal_null() -> Dict[str, Any]:
+    """Build strictly disjoint CAL_NULL pool (template-matched negative KL anchors + F_nonce_cal)."""
+    template_anchors: List[str] = []
+    f_nonce_cal: List[MCQItem] = []
+    for idx, ent in enumerate(_CAL_NULL_ENTITIES):
+        template_anchors.extend([
+            f"The league of {ent} is",
+            f"The banner color of {ent} is",
+            wrap_qa(f"Which league is {ent} in?"),
+            wrap_qa(f"What is the banner color of {ent}?"),
+        ])
+        for k in range(3):
+            rel, tmpl = _NONCE_CAL_RELATIONS[(idx * 3 + k) % len(_NONCE_CAL_RELATIONS)]
+            f_nonce_cal.append(MCQItem(
+                item_id=f"F_nonce_cal_{idx}_{rel}",
+                regime="F_nonce",
+                subtype=rel,
+                prompt=wrap_qa(tmpl.format(ent=ent)),
+                target="unknown",
+                distractors=("none",),
+                entities=(ent,),
+                metadata={"cal_null": True, "relation": rel},
+            ))
+    return {
+        "entities": list(_CAL_NULL_ENTITIES),
+        "template_anchors": template_anchors,
+        "f_nonce_cal": f_nonce_cal,
+    }
+
+
+def build_cot_bus_prompt(entity: str, relation: str, retrieved_value: Optional[str] = None) -> str:
+    """Clean unit-noun CoT-BUS compositional prompt builder."""
+    if relation == "league":
+        fact_s = f" {entity} is a city in the {retrieved_value} league, so it uses" if retrieved_value else f" {entity} uses"
+        return f"{_COIN_RULE_TEXT}{fact_s}"
+    if relation == "banner":
+        fact_s = f" {entity} is a city with a {retrieved_value} banner, so it forges" if retrieved_value else f" {entity} forges"
+        return f"{_METAL_RULE_TEXT}{fact_s}"
+    raise ValueError(f"Unsupported relation for CoT-BUS prompt: {relation}")
+
+
+def build_cot_bus_comp_items(
+    world_dict: Dict[str, Any],
+    *,
+    include_gold_fact: bool = False,
+    retrieved_values: Optional[Sequence[Optional[str]]] = None,
+) -> List[MCQItem]:
+    """Build clean unit-noun CoT-BUS compositional MCQItems from a synthetic world dict."""
+    items: List[MCQItem] = []
+    facts = world_dict["facts"]
+    comp_eval = world_dict["comp_eval"]
+    for idx, (fact, cp) in enumerate(zip(facts, comp_eval)):
+        val: Optional[str] = None
+        if retrieved_values is not None:
+            val = retrieved_values[idx]
+        elif include_gold_fact:
+            val = fact.value
+        prompt = build_cot_bus_prompt(fact.entity, fact.relation, retrieved_value=val)
+        suffix = "_gold" if (include_gold_fact and retrieved_values is None) else ("_cotbus" if val else "_nofact")
+        items.append(MCQItem(
+            item_id=cp.item_id + suffix,
+            regime=cp.regime,
+            subtype=cp.subtype,
+            prompt=prompt,
+            target=cp.target,
+            distractors=cp.distractors,
+            entities=cp.entities,
+            metadata=cp.metadata,
+        ))
+    return items
+
+
+def build_partial_world_facts(
+    bench: Dict[str, Any],
+    world: str = "A",
+    entity_indices: Sequence[int] = range(6),
+) -> Dict[str, Any]:
+    """Return facts, atomic_eval, and comp_eval for a subset of entities in W_synth[world]."""
+    w = bench["W_synth"][world]
+    idx_set = set(int(i) for i in entity_indices)
+    ent_in = {_SYNTH_ENTITIES[i] for i in idx_set}
+    facts = [f for f in w["facts"] if f.entity in ent_in]
+    atomic_eval = [it for it in w["atomic_eval"] if it.entities and it.entities[0] in ent_in]
+    comp_eval = [it for it in w["comp_eval"] if it.entities and it.entities[0] in ent_in]
+    other_atomic = [it for it in w["atomic_eval"] if not (it.entities and it.entities[0] in ent_in)]
+    other_comp = [it for it in w["comp_eval"] if not (it.entities and it.entities[0] in ent_in)]
+    return {
+        "world": world,
+        "entity_indices": sorted(idx_set),
+        "entities": [_SYNTH_ENTITIES[i] for i in sorted(idx_set)],
+        "facts": facts,
+        "train_sentences": [p for f in facts for p in f.paraphrases],
+        "atomic_eval": atomic_eval,
+        "comp_eval": comp_eval,
+        "other_atomic_eval": other_atomic,
+        "other_comp_eval": other_comp,
+    }
+
+
 def build_all_benchmarks() -> Dict[str, Any]:
     f_cal, f_eval = _build_f_items("cal"), _build_f_items("eval")
     r_cal, r_eval = _build_r_items("cal"), _build_r_items("eval")
     ccons_cal, cconf_cal = _build_ctx_items("cal")
     ccons_eval, cconf_eval = _build_ctx_items("eval")
+    cal_null = build_cal_null()
     return {
         "F_cal": f_cal, "F_eval": f_eval,
         "R_cal": r_cal, "R_eval": r_eval,
@@ -634,11 +834,14 @@ def build_all_benchmarks() -> Dict[str, Any]:
         "C_conf_cal": cconf_cal, "C_conf_eval": cconf_eval,
         "L_cal": list(_L_CAL), "L_eval": list(_L_EVAL),
         "W_synth": build_synthetic_worlds(),
+        "OOD_SYNTH": build_ood_synth(),
+        "CAL_NULL": cal_null,
+        "F_nonce_cal": cal_null["f_nonce_cal"],
     }
 
 
 def audit_zero_overlap(bench: Dict[str, Any]) -> Dict[str, Any]:
-    """Verify strict entity and content-token disjointness between CAL and EVAL splits."""
+    """Verify strict entity, content-token, and 3-char prefix disjointness across splits."""
     report: Dict[str, Any] = {}
     for regime in ("F", "R", "C_cons", "C_conf"):
         cal_ents = {e.lower() for it in bench[f"{regime}_cal"] for e in it.entities if len(e) > 2}
@@ -666,6 +869,32 @@ def audit_zero_overlap(bench: Dict[str, Any]) -> Dict[str, Any]:
             if hit:
                 w_leak.append((wn, s, sorted(hit)))
     report["W_synth_rule_leaks"] = w_leak
+
+    # Strict entity + 3-character prefix disjointness across W_synth, OOD_SYNTH, and CAL_NULL
+    w_ents = {e.lower() for e in bench["W_synth"]["A"].get("entities", _SYNTH_ENTITIES)}
+    ood_ents = {e.lower() for e in bench["OOD_SYNTH"]["entities"]}
+    cal_ents = {e.lower() for e in bench["CAL_NULL"]["entities"]}
+    w_p3 = {e[:3] for e in w_ents}
+    ood_p3 = {e[:3] for e in ood_ents}
+    cal_p3 = {e[:3] for e in cal_ents}
+
+    synth_disj = {
+        "w_vs_ood": sorted(w_ents & ood_ents),
+        "w_vs_cal_null": sorted(w_ents & cal_ents),
+        "ood_vs_cal_null": sorted(ood_ents & cal_ents),
+        "w_vs_ood_prefix3": sorted(w_p3 & ood_p3),
+        "w_vs_cal_null_prefix3": sorted(w_p3 & cal_p3),
+        "ood_vs_cal_null_prefix3": sorted(ood_p3 & cal_p3),
+    }
+    for k, v in synth_disj.items():
+        assert v == [], f"Disjointness violation in {k}: {v}"
+    w_rels = {f.relation for f in bench["W_synth"]["A"]["facts"]}
+    cal_rels = {it.subtype for it in bench["CAL_NULL"]["f_nonce_cal"]}
+    rel_overlap = sorted(w_rels & cal_rels)
+    assert rel_overlap == [], f"Relation overlap between W_synth and F_nonce_cal: {rel_overlap}"
+    synth_disj["w_vs_f_nonce_cal_relations"] = rel_overlap
+    synth_disj["all_clean"] = True
+    report["synth_disjointness"] = synth_disj
     return report
 
 
@@ -709,6 +938,7 @@ def score_choices_logprob(
     if not seqs:
         return scores
 
+    dev = get_model_device(model)
     max_len = max(len(s) for s in seqs)
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
     input_ids = torch.full((len(seqs), max_len), pad_id, dtype=torch.long)
@@ -718,14 +948,12 @@ def score_choices_logprob(
         input_ids[i, : len(s)] = torch.tensor(s, dtype=torch.long)
         attn_mask[i, : len(s)] = 1
 
-    logits = model(input_ids=input_ids, attention_mask=attn_mask).logits.float()
+    in_dev = input_ids.to(dev)
+    logits = model(input_ids=in_dev, attention_mask=attn_mask.to(dev)).logits[:, :-1, :].float()
     log_probs = F.log_softmax(logits, dim=-1)
+    tok_lps = log_probs.gather(-1, in_dev[:, 1:].unsqueeze(-1)).squeeze(-1).cpu()
     for i, (plen, clen) in enumerate(meta):
-        total = 0.0
-        for j in range(clen):
-            pos = plen + j - 1
-            tok = input_ids[i, plen + j]
-            total += float(log_probs[i, pos, tok].item())
+        total = float(tok_lps[i, plen - 1 : plen - 1 + clen].sum().item())
         scores.append(total / clen if length_norm else total)
     return scores
 
@@ -753,6 +981,7 @@ def evaluate_mcq(
     entries_sorted = sorted(entries, key=lambda e: len(e[2]))
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
 
+    dev = get_model_device(model)
     for st in range(0, len(entries_sorted), batch_size):
         batch = entries_sorted[st : st + batch_size]
         valid = [e for e in batch if e[4] > 0]
@@ -767,14 +996,12 @@ def evaluate_mcq(
         for bi, (_, _, seq, _, _) in enumerate(valid):
             input_ids[bi, : len(seq)] = torch.tensor(seq, dtype=torch.long)
             attn_mask[bi, : len(seq)] = 1
-        logits = model(input_ids=input_ids, attention_mask=attn_mask).logits.float()
+        in_dev = input_ids.to(dev)
+        logits = model(input_ids=in_dev, attention_mask=attn_mask.to(dev)).logits[:, :-1, :].float()
         log_probs = F.log_softmax(logits, dim=-1)
+        tok_lps = log_probs.gather(-1, in_dev[:, 1:].unsqueeze(-1)).squeeze(-1).cpu()
         for bi, (i_idx, c_idx, _, plen, clen) in enumerate(valid):
-            total = 0.0
-            for j in range(clen):
-                pos = plen + j - 1
-                tok = input_ids[bi, plen + j]
-                total += float(log_probs[bi, pos, tok].item())
+            total = float(tok_lps[bi, plen - 1 : plen - 1 + clen].sum().item())
             lps_by_item[i_idx][c_idx] = total / clen if length_norm else total
 
     correct = 0
@@ -832,6 +1059,7 @@ def evaluate_perplexity(
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
     total_nll = 0.0
     total_toks = 0
+    dev = get_model_device(model)
     for st in range(0, len(seqs), batch_size):
         batch = seqs[st : st + batch_size]
         max_len = max(len(s) for s in batch)
@@ -842,8 +1070,8 @@ def evaluate_perplexity(
             input_ids[bi, : len(s)] = torch.tensor(s, dtype=torch.long)
             attn_mask[bi, : len(s)] = 1
             labels[bi, skip_first_tokens : len(s)] = torch.tensor(s[skip_first_tokens:], dtype=torch.long)
-        logits = model(input_ids=input_ids, attention_mask=attn_mask).logits[:, :-1, :].float()
-        targets = labels[:, 1:]
+        logits = model(input_ids=input_ids.to(dev), attention_mask=attn_mask.to(dev)).logits[:, :-1, :].float()
+        targets = labels[:, 1:].to(dev)
         nll = F.cross_entropy(logits.reshape(-1, logits.shape[-1]), targets.reshape(-1), ignore_index=-100, reduction="sum")
         total_nll += float(nll.item())
         total_toks += int((targets != -100).sum().item())
@@ -878,6 +1106,8 @@ def generate_greedy(
         ids = tokenizer.encode(rendered, return_tensors="pt", add_special_tokens=False)
     else:
         ids = tokenizer.encode(prompt, return_tensors="pt", add_special_tokens=True)
+    dev = get_model_device(model)
+    ids = ids.to(dev)
     plen = ids.shape[1]
     out = model.generate(
         input_ids=ids,

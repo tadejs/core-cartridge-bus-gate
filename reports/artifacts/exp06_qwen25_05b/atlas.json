@@ -1,0 +1,42 @@
+{
+  "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+  "num_layers": 24,
+  "hidden_size": 896,
+  "intermediate_size": 4864,
+  "probe_prompts": [
+    "Question: What is the capital of France?\nAnswer:",
+    "Question: What is the capital of Japan?\nAnswer:",
+    "Question: What is the capital of Italy?\nAnswer:",
+    "Question: What is the capital of Egypt?\nAnswer:",
+    "Question: What is the capital of Brazil?\nAnswer:",
+    "Question: What is the capital of Canada?\nAnswer:",
+    "Question: Every bloop is heavier than every crag. Every crag is heavier than every drel. Is a bloop heavier than a drel? Reply yes or no.\nAnswer:",
+    "Question: Every fenn is taller than every gorp. Every gorp is taller than every hisk. Is a hisk taller than a fenn? Reply yes or no.\nAnswer:",
+    "Question: Every jarn is faster than every kelt. Every kelt is faster than every lump. Is a jarn faster than a lump? Reply yes or no.\nAnswer:",
+    "Question: Every morn is older than every nift. Every nift is older than every palk. Is a palk older than a morn? Reply yes or no.\nAnswer:",
+    "Question: Every quib is brighter than every rast. Every rast is brighter than every sorn. Is a quib brighter than a sorn? Reply yes or no.\nAnswer:",
+    "Question: Every trel is larger than every vorn. Every vorn is larger than every wisp. Is a wisp larger than a trel? Reply yes or no.\nAnswer:",
+    "Note: In this document, the capital of France is Velora.\nQuestion: According to this document, what is the capital of France?\nAnswer:",
+    "Note: Rule: anything whose capital is Velora has currency Zint. Fact: the capital of France is Velora.\nQuestion: According to this document, what is the currency of France?\nAnswer:",
+    "Note: In this document, the capital of France is Velora.\nTherefore, the capital of France is",
+    "Note: In this document, the capital of France is Velora. Anything with capital Velora has currency Zint.\nTherefore, the currency of France is",
+    "Note: In this document, the capital of Japan is Karun.\nQuestion: According to this document, what is the capital of Japan?\nAnswer:",
+    "Note: Rule: anything whose capital is Karun has currency Brel. Fact: the capital of Japan is Karun.\nQuestion: According to this document, what is the currency of Japan?\nAnswer:",
+    "The morning fog drifted slowly across the quiet harbor as wooden boats rocked beside the pier. A fisherman coiled his damp rope on the planks and checked the sky for wind. By noon the clouds parted and sunlight warmed the weathered dock.",
+    "Reading carefully before speaking often prevents small misunderstandings from turning into long debates. When people pause to check what they heard, conversations stay calm and productive. Clear questions usually reveal simple answers that rushed arguments miss.",
+    "After a heavy summer rain, the narrow cobblestone path smelled faintly of wet leaves and earth. Small puddles reflected the painted shutters along both sides of the alley. Children stepped carefully over the slick stones on their way home.",
+    "Good tools feel balanced in the hand and make routine tasks simpler rather than more complicated. A sharp plane glides smoothly across pine boards without catching or tearing the grain. Careful maintenance keeps dependable equipment working for decades.",
+    "She placed the ceramic mug beside her open notebook and watched the shadows move across the desk. A list of unfinished chores waited patiently near the top margin. She picked up the fountain pen and crossed off the easiest item first.",
+    "Libraries stay calm because people share a silent agreement to let one another think without interruption. Tall oak shelves hold decades of maps, novels, and reference manuals side by side. Anyone looking closely can spend an entire afternoon tracing an unexpected footnote."
+  ],
+  "healthy_cal_stats": {
+    "split_gain_jitter_max": 0.2568,
+    "tau_gain_drop": 0.3467,
+    "tau_behav_drop": 0.15
+  },
+  "metadata": {
+    "split": "cal",
+    "n_probe_prompts": 24
+  },
+  "npz_file": "atlas.npz"
+}

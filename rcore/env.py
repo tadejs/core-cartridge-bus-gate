@@ -1,4 +1,4 @@
-"""Environment configuration and model loading utilities (CPU-safe, storage-aware)."""
+"""Environment configuration and model loading utilities (GPU/ROCm + CPU-safe, storage-aware)."""
 from __future__ import annotations
 
 import os
@@ -12,11 +12,27 @@ REPORTS_DIR = WORKSPACE_ROOT / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"
 
 
-def configure_cpu_env(num_threads: int = 12) -> None:
-    """Force CPU-only execution (never touch occupied RX 6800 XT GPUs) and route HF cache."""
-    os.environ["CUDA_VISIBLE_DEVICES"] = ""
-    os.environ["ROCR_VISIBLE_DEVICES"] = ""
-    os.environ["HIP_VISIBLE_DEVICES"] = ""
+def get_model_device(model: Any) -> Any:
+    """Return the torch.device hosting `model` (safely handles forward-only wrappers)."""
+    import torch
+
+    inner = getattr(model, "_model", model)
+    try:
+        return next(inner.parameters()).device
+    except StopIteration:
+        return torch.device("cpu")
+
+
+def configure_cpu_env(num_threads: int = 12, *, device: str = "auto") -> str:
+    """Configure compute environment (uses ROCm/CUDA GPU when available unless RCORE_DEVICE=cpu)."""
+    req = os.environ.get("RCORE_DEVICE", device).lower()
+    if req == "cpu":
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+        os.environ["ROCR_VISIBLE_DEVICES"] = ""
+        os.environ["HIP_VISIBLE_DEVICES"] = ""
+    else:
+        os.environ.setdefault("HSA_OVERRIDE_GFX_VERSION", "10.3.0")
+
     os.environ["HF_HOME"] = str(HF_HOME)
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
     HF_HOME.mkdir(parents=True, exist_ok=True)
@@ -25,8 +41,13 @@ def configure_cpu_env(num_threads: int = 12) -> None:
     import torch
 
     torch.set_num_threads(int(num_threads))
-    if torch.cuda.is_available():
-        raise RuntimeError("GPU unexpectedly visible; aborting to avoid colliding with llama-server.")
+    if req == "cpu":
+        return "cpu"
+    if req.startswith("cuda") and torch.cuda.is_available():
+        return req
+    if req == "auto" and torch.cuda.is_available():
+        return "cuda:0"
+    return "cpu"
 
 
 def load_model_and_tokenizer(
@@ -34,15 +55,18 @@ def load_model_and_tokenizer(
     *,
     dtype: str = "float32",
     num_threads: int = 12,
+    device: str = "auto",
 ) -> Tuple[Any, Any]:
-    """Load a HuggingFace CausalLM on CPU with deterministic eval settings."""
-    configure_cpu_env(num_threads=num_threads)
+    """Load a HuggingFace CausalLM on GPU (when available) or CPU with deterministic eval settings."""
+    target_device = configure_cpu_env(num_threads=num_threads, device=device)
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     torch_dtype = {
         "float32": torch.float32,
         "fp32": torch.float32,
+        "float16": torch.float16,
+        "fp16": torch.float16,
         "bfloat16": torch.bfloat16,
         "bf16": torch.bfloat16,
     }[dtype.lower()]
@@ -58,6 +82,7 @@ def load_model_and_tokenizer(
         low_cpu_mem_usage=True,
         attn_implementation="eager",
     )
+    model.to(target_device)
     model.eval()
     for p in model.parameters():
         p.requires_grad_(False)
