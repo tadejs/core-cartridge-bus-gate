@@ -128,9 +128,9 @@ res = query_with_uncertainty(spliced, tok, "Who is Varia's mayor?", cot_bus="aut
           </article>
         </div>
 
-        <!-- Clean, Low-Text Core-Cartridge-Bus SVG Diagram -->
+        <!-- Diagram 1A: Normal Transformer vs. Transformer + Cartridge (CCB) -->
         <div class="diagram-frame">
-          <svg class="blb-svg" viewBox="0 0 960 320" role="img" aria-label="Core-Cartridge-Bus two-step execution diagram">
+          <svg class="blb-svg" viewBox="0 0 960 350" role="img" aria-label="Normal Transformer versus Transformer with CCB Cartridge">
             <defs>
               <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" opacity="0.65" />
@@ -143,60 +143,271 @@ res = query_with_uncertainty(spliced, tok, "Who is Varia's mayor?", cot_bus="aut
               </marker>
             </defs>
 
-            <rect x="14" y="14" width="932" height="292" rx="14" fill="var(--surface-subtle)" stroke="var(--border)" />
+            <!-- LEFT: Normal Transformer -->
+            <rect x="14" y="14" width="248" height="322" rx="14" fill="var(--surface-subtle)" stroke="var(--border)" />
+            <text x="138" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">Normal Transformer</text>
+            <text x="138" y="60" text-anchor="middle" font-size="10.5" fill="var(--ink-soft)">One monolithic stack of L layers</text>
 
-            <!-- CORE Rail -->
-            <rect x="44" y="42" width="700" height="72" rx="12" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="2.2" />
-            <text x="394" y="74" text-anchor="middle" font-size="16" font-weight="700" fill="var(--c-backbone)">CORE  (Frozen Base Model)</text>
-            <text x="394" y="96" text-anchor="middle" font-size="12" fill="var(--ink-muted)">Self-Attention + Norms + Embeddings + Syntax MLPs &mdash; never edited</text>
+            <rect x="44" y="78" width="188" height="48" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.4" />
+            <text x="138" y="99" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--c-backbone)">Early Layers (L00–03)</text>
+            <text x="138" y="115" text-anchor="middle" font-size="10" fill="var(--ink-muted)">Self-Attn + MLP (syntax)</text>
 
-            <!-- Early / Mid / Late MLP slots below CORE -->
-            <rect x="44" y="142" width="180" height="68" rx="10" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
-            <text x="134" y="172" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">Early MLPs</text>
-            <text x="134" y="191" text-anchor="middle" font-size="11" fill="var(--ink-soft)">Syntax floor (frozen)</text>
+            <rect x="44" y="138" width="188" height="58" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.4" />
+            <text x="138" y="162" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--c-backbone)">Mid Layers (L04–08)</text>
+            <text x="138" y="179" text-anchor="middle" font-size="10" fill="var(--ink-muted)">Self-Attn + MLP (binding)</text>
 
-            <rect x="254" y="138" width="246" height="76" rx="10" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="2.4" stroke-dasharray="6 3" />
-            <text x="377" y="168" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--c-db)">CARTRIDGE  (Plug-In)</text>
-            <text x="377" y="188" text-anchor="middle" font-size="11.5" fill="var(--ink-muted)">Mid-layer MLPs &middot; &ell;/L &approx; 0.17–0.35</text>
-            <text x="377" y="204" text-anchor="middle" font-size="10.5" fill="var(--c-pass)" class="svg-mono">mount / unmount via `with`</text>
+            <rect x="44" y="208" width="188" height="54" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.4" />
+            <text x="138" y="231" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--c-backbone)">Late Layers (L09–23)</text>
+            <text x="138" y="247" text-anchor="middle" font-size="10" fill="var(--ink-muted)">Self-Attn + MLP (facts/readout)</text>
 
-            <rect x="530" y="142" width="214" height="68" rx="10" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
-            <text x="637" y="172" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">Late MLPs</text>
-            <text x="637" y="191" text-anchor="middle" font-size="11" fill="var(--ink-soft)">Pretrained facts (overlapping)</text>
+            <rect x="44" y="276" width="188" height="36" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+            <text x="138" y="299" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">LM Head &rarr; Next Token</text>
 
-            <!-- Vertical connectors to CORE -->
-            <line x1="134" y1="142" x2="134" y2="116" stroke="currentColor" opacity="0.55" stroke-width="1.6" marker-end="url(#arrow-ink)" />
-            <line x1="377" y1="138" x2="377" y2="116" stroke="#d97706" stroke-width="2.2" marker-end="url(#arrow-db)" />
-            <line x1="637" y1="142" x2="637" y2="116" stroke="currentColor" opacity="0.55" stroke-width="1.6" marker-end="url(#arrow-ink)" />
+            <line x1="138" y1="126" x2="138" y2="136" stroke="currentColor" opacity="0.5" stroke-width="1.4" marker-end="url(#arrow-ink)" />
+            <line x1="138" y1="196" x2="138" y2="206" stroke="currentColor" opacity="0.5" stroke-width="1.4" marker-end="url(#arrow-ink)" />
+            <line x1="138" y1="262" x2="138" y2="274" stroke="currentColor" opacity="0.5" stroke-width="1.4" marker-end="url(#arrow-ink)" />
 
-            <!-- Provenance Firewall -->
-            <rect x="778" y="42" width="142" height="168" rx="12" fill="var(--surface)" stroke="var(--c-warn)" stroke-width="2" />
-            <text x="849" y="74" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">PROVENANCE</text>
-            <text x="849" y="92" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">FIREWALL</text>
-            <line x1="798" y1="106" x2="900" y2="106" stroke="var(--border)" />
-            <text x="849" y="130" text-anchor="middle" font-size="11" fill="var(--ink-muted)">From Cartridge?</text>
-            <rect x="796" y="146" width="106" height="24" rx="5" fill="var(--c-pass-bg)" stroke="var(--c-pass)" />
-            <text x="849" y="162" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--c-pass)">Answer</text>
-            <rect x="796" y="176" width="106" height="24" rx="5" fill="var(--c-fail-bg)" stroke="var(--c-fail)" />
-            <text x="849" y="192" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--c-fail)">&ldquo;I don&rsquo;t know&rdquo;</text>
+            <!-- RIGHT: CCB Transformer -->
+            <rect x="284" y="14" width="662" height="322" rx="14" fill="var(--surface-subtle)" stroke="var(--border)" />
+            <text x="615" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">With Core–Cartridge–Bus (CCB)</text>
+            <text x="615" y="60" text-anchor="middle" font-size="10.5" fill="var(--ink-soft)">Early, Mid &amp; Late base weights are ALL inside the frozen Core</text>
 
-            <line x1="744" y1="78" x2="776" y2="78" stroke="#7c3aed" stroke-width="2.2" marker-end="url(#arrow-bus)" />
+            <!-- Outer CORE box wrapping Early + Mid base + Late + Attn -->
+            <rect x="308" y="76" width="444" height="186" rx="12" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="2" />
+            <text x="530" y="96" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--c-backbone)">CORE  &mdash;  100% Frozen Pretrained Base Model</text>
 
-            <!-- Clean 2-Step BUS Loop -->
-            <rect x="44" y="242" width="380" height="44" rx="22" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.8" />
-            <text x="234" y="268" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-db)">BUS Step 1 (Cartridge ON):  &ldquo;Varia&rdquo; &rarr; &ldquo;Boreal&rdquo;</text>
+            <!-- Early / Mid / Late inside CORE -->
+            <rect x="324" y="108" width="122" height="138" rx="8" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.3" />
+            <text x="385" y="138" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">Early (L00–03)</text>
+            <text x="385" y="158" text-anchor="middle" font-size="10" fill="var(--ink-muted)">Self-Attn + MLP</text>
+            <text x="385" y="182" text-anchor="middle" font-size="9.5" fill="var(--c-backbone)" class="svg-mono">frozen</text>
+            <text x="385" y="220" text-anchor="middle" font-size="9.5" fill="var(--ink-soft)">syntax floor</text>
 
-            <line x1="426" y1="264" x2="496" y2="264" stroke="#7c3aed" stroke-width="2.4" marker-end="url(#arrow-bus)" />
+            <rect x="462" y="108" width="136" height="72" rx="8" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.3" />
+            <text x="530" y="131" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">Mid (L04–08)</text>
+            <text x="530" y="148" text-anchor="middle" font-size="9.8" fill="var(--ink-muted)">Self-Attn + W_down</text>
+            <text x="530" y="166" text-anchor="middle" font-size="9.5" fill="var(--c-backbone)" class="svg-mono">frozen</text>
 
-            <rect x="498" y="242" width="422" height="44" rx="22" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.8" />
-            <text x="709" y="268" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-bus)">BUS Step 2 (Cartridge OFF):  Core deduces &ldquo;Boreal &rarr; silver&rdquo;</text>
+            <!-- Cartridge plugged onto Mid W_down -->
+            <rect x="462" y="186" width="136" height="60" rx="8" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="2.3" stroke-dasharray="5 3" />
+            <text x="530" y="209" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-db)">+ CARTRIDGE</text>
+            <text x="530" y="225" text-anchor="middle" font-size="9.5" fill="var(--ink-muted)" class="svg-mono">&Delta;W_down = B&middot;A</text>
+            <text x="530" y="239" text-anchor="middle" font-size="8.8" fill="var(--c-pass)" class="svg-mono">only edited slot</text>
+
+            <rect x="614" y="108" width="122" height="138" rx="8" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.3" />
+            <text x="675" y="138" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">Late (L09–23)</text>
+            <text x="675" y="158" text-anchor="middle" font-size="10" fill="var(--ink-muted)">Self-Attn + MLP</text>
+            <text x="675" y="182" text-anchor="middle" font-size="9.5" fill="var(--c-backbone)" class="svg-mono">frozen</text>
+            <text x="675" y="220" text-anchor="middle" font-size="9.5" fill="var(--ink-soft)">pretrained facts</text>
+
+            <line x1="446" y1="144" x2="460" y2="144" stroke="currentColor" opacity="0.5" stroke-width="1.4" marker-end="url(#arrow-ink)" />
+            <line x1="598" y1="144" x2="612" y2="144" stroke="currentColor" opacity="0.5" stroke-width="1.4" marker-end="url(#arrow-ink)" />
+
+            <!-- Provenance Firewall Sidecar -->
+            <rect x="774" y="76" width="150" height="186" rx="12" fill="var(--surface)" stroke="var(--c-warn)" stroke-width="2" />
+            <text x="849" y="104" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--ink)">PROVENANCE</text>
+            <text x="849" y="120" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--ink)">FIREWALL</text>
+            <line x1="792" y1="132" x2="906" y2="132" stroke="var(--border)" />
+            <text x="849" y="152" text-anchor="middle" font-size="9.8" fill="var(--ink-muted)">q_DB &middot; G2A &middot; G2B</text>
+            <rect x="792" y="166" width="114" height="26" rx="5" fill="var(--c-pass-bg)" stroke="var(--c-pass)" />
+            <text x="849" y="183" text-anchor="middle" font-size="10" font-weight="700" fill="var(--c-pass)">Answer</text>
+            <rect x="792" y="198" width="114" height="26" rx="5" fill="var(--c-fail-bg)" stroke="var(--c-fail)" />
+            <text x="849" y="215" text-anchor="middle" font-size="10" font-weight="700" fill="var(--c-fail)">&ldquo;I don&rsquo;t know&rdquo;</text>
+            <text x="849" y="246" text-anchor="middle" font-size="8.8" fill="var(--ink-soft)">runtime sidecar gate</text>
+
+            <line x1="752" y1="168" x2="772" y2="168" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrow-bus)" />
+
+            <!-- 2-Step CoT-BUS at bottom -->
+            <rect x="308" y="278" width="290" height="40" rx="20" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.6" />
+            <text x="453" y="302" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--c-db)">BUS 1 (Cartridge ON): &ldquo;Varia&rdquo; &rarr; &ldquo;Boreal&rdquo;</text>
+            <line x1="598" y1="298" x2="624" y2="298" stroke="#7c3aed" stroke-width="2.2" marker-end="url(#arrow-bus)" />
+            <rect x="626" y="278" width="298" height="40" rx="20" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.6" />
+            <text x="775" y="302" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--c-bus)">BUS 2 (Cartridge OFF): &ldquo;Boreal &rarr; silver&rdquo;</text>
           </svg>
           <p class="diagram-caption">
-            <strong>How the 4 pieces interact:</strong> Mount a <strong>Cartridge</strong> into mid-layer MLPs inside the frozen <strong>Core</strong>. The <strong>Provenance Firewall</strong> filters out unstored and stale pretrained answers. For multi-hop questions, the <strong>Bus (<code>CoT-BUS</code>)</strong> reads the atomic fact in Step 1, then detaches the Cartridge so the Core executes the rule cleanly in Step 2.
+            <strong>Diagram 1A — Normal Transformer vs. CCB:</strong> Early, Mid, and Late base layers—plus 100% of self-attention—are <em>all</em> part of the frozen <strong>Core</strong>. CCB adds only a removable low-rank Cartridge on mid-layer MLP projections, a sidecar Provenance Firewall, and a 2-step token Bus.
           </p>
         </div>
 
-        <!-- Two CS Design Questions Directly Under the Diagram -->
+        <!-- Diagram 1B: Zoom Inside One Cartridge Layer -->
+        <div class="diagram-frame" style="margin-top: 1.15rem;">
+          <svg class="blb-svg" viewBox="0 0 960 225" role="img" aria-label="Zoom inside one SwiGLU MLP layer with an attached low-rank Cartridge">
+            <defs>
+              <marker id="arrow-ink2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" opacity="0.65" />
+              </marker>
+              <marker id="arrow-db2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" />
+              </marker>
+            </defs>
+
+            <rect x="14" y="12" width="932" height="200" rx="14" fill="var(--surface-subtle)" stroke="var(--border)" />
+            <text x="34" y="36" font-size="12" font-weight="700" fill="var(--ink)">Diagram 1B &mdash; Zoom Inside One Mid-Layer MLP (e.g. L06) With a Rank-16 Cartridge Attached</text>
+
+            <!-- Input h_in -->
+            <rect x="34" y="88" width="92" height="48" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+            <text x="80" y="110" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--ink)" class="svg-mono">h_in</text>
+            <text x="80" y="126" text-anchor="middle" font-size="9.5" fill="var(--ink-soft)" class="svg-mono">dim = d</text>
+
+            <!-- Gate + Up -->
+            <rect x="156" y="76" width="136" height="72" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.5" />
+            <text x="224" y="100" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-backbone)">gate_proj &middot; up_proj</text>
+            <text x="224" y="118" text-anchor="middle" font-size="10" fill="var(--ink-muted)" class="svg-mono">SiLU(gate) &odot; up</text>
+            <text x="224" y="136" text-anchor="middle" font-size="9.2" fill="var(--c-backbone)" class="svg-mono">frozen Core</text>
+
+            <!-- Activation a_t -->
+            <rect x="322" y="88" width="84" height="48" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+            <text x="364" y="110" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--ink)" class="svg-mono">a_t</text>
+            <text x="364" y="126" text-anchor="middle" font-size="9.5" fill="var(--ink-soft)" class="svg-mono">dim = d_ff</text>
+
+            <!-- Top parallel branch: Frozen W_down -->
+            <rect x="444" y="54" width="194" height="48" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.5" />
+            <text x="541" y="76" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-backbone)" class="svg-mono">W_down  (d &times; d_ff)</text>
+            <text x="541" y="92" text-anchor="middle" font-size="9.5" fill="var(--ink-muted)">frozen Core weights</text>
+
+            <!-- Bottom parallel branch: Low-rank Cartridge B * A -->
+            <rect x="444" y="120" width="194" height="58" rx="8" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="2" stroke-dasharray="5 3" />
+            <text x="541" y="141" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--c-db)" class="svg-mono">+ scale &middot; B &middot; A</text>
+            <text x="541" y="156" text-anchor="middle" font-size="9.5" fill="var(--ink-muted)" class="svg-mono">A: r&times;d_ff  &rarr;  B: d&times;r  (r=16)</text>
+            <text x="541" y="170" text-anchor="middle" font-size="8.8" fill="var(--c-pass)" class="svg-mono">Cartridge (added on mount)</text>
+
+            <!-- Sum circle -->
+            <circle cx="678" cy="112" r="18" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6" />
+            <text x="678" y="117" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)">+</text>
+
+            <!-- Output -->
+            <rect x="722" y="88" width="84" height="48" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+            <text x="764" y="110" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--ink)" class="svg-mono">&Delta;h_mlp</text>
+            <text x="764" y="126" text-anchor="middle" font-size="9.5" fill="var(--ink-soft)" class="svg-mono">to h_out</text>
+
+            <!-- Metadata sidecar box -->
+            <rect x="826" y="54" width="102" height="124" rx="8" fill="var(--surface)" stroke="var(--c-warn)" stroke-width="1.6" />
+            <text x="877" y="76" text-anchor="middle" font-size="10" font-weight="700" fill="var(--ink)">Cartridge</text>
+            <text x="877" y="90" text-anchor="middle" font-size="10" font-weight="700" fill="var(--ink)">Metadata</text>
+            <line x1="838" y1="100" x2="916" y2="100" stroke="var(--border)" />
+            <text x="877" y="120" text-anchor="middle" font-size="9.5" fill="var(--c-db)" class="svg-mono">K_train</text>
+            <text x="877" y="135" text-anchor="middle" font-size="9" fill="var(--ink-muted)" class="svg-mono">a_anchor_mean</text>
+            <text x="877" y="158" text-anchor="middle" font-size="8.6" fill="var(--ink-soft)">feeds Firewall</text>
+            <text x="877" y="170" text-anchor="middle" font-size="8.6" fill="var(--ink-soft)" class="svg-mono">s_key score</text>
+
+            <!-- Arrows -->
+            <line x1="126" y1="112" x2="154" y2="112" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
+            <line x1="292" y1="112" x2="320" y2="112" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
+            <path d="M 406 102 L 424 102 L 424 78 L 442 78" fill="none" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
+            <path d="M 406 122 L 424 122 L 424 148 L 442 148" fill="none" stroke="#d97706" stroke-width="1.8" marker-end="url(#arrow-db2)" />
+            <path d="M 638 78 L 678 78 L 678 92" fill="none" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
+            <path d="M 638 148 L 678 148 L 678 132" fill="none" stroke="#d97706" stroke-width="1.8" marker-end="url(#arrow-db2)" />
+            <line x1="696" y1="112" x2="720" y2="112" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
+            <line x1="638" y1="164" x2="824" y2="164" stroke="#d97706" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.65" />
+
+            <text x="34" y="198" font-size="10" fill="var(--ink-soft)">On unmount: subtract <tspan class="svg-mono">scale &middot; (B &middot; A)</tspan> from <tspan class="svg-mono">W_down</tspan> &rarr; exact restoration (<tspan class="svg-mono">&le; 4.2e-7</tspan>).</text>
+          </svg>
+        </div>
+
+        <!-- How a Cartridge Is Built, What's Inside & How Big -->
+        <h3 style="margin-top: 2.1rem; margin-bottom: 0.7rem;">How a Cartridge Is Built — What’s Inside &amp; How Big</h3>
+        <div class="grid-2">
+          <article class="card">
+            <span class="tag tag-db">Compilation · 4 Steps (~80 SGD Steps)</span>
+            <h3>How we compile facts into a cartridge</h3>
+            <ol style="margin:0.4rem 0 0;padding-left:1.25rem;font-size:0.9rem;color:var(--ink-muted);line-height:1.55;">
+              <li><strong>Freeze Core &amp; attach rank-16 adapters:</strong> Place trainable low-rank factors <code>(B_&ell;, A_&ell;)</code> on 5 mid-layer <code>mlp.down_proj</code> matrices (zero attention/embedding/norm params).</li>
+              <li><strong>Value-masked cross-entropy:</strong> Compute loss <em>only</em> on the target answer tokens plus a trailing <code>\n</code> stop token so outputs halt cleanly without memorizing prompt prefixes.</li>
+              <li><strong>Three preservation guardrails:</strong> (a) KL anchor loss on reasoning/prose keeps fluency intact (<code>ppl&times; &approx; 1.00</code>); (b) negative relation &amp; nonce-template penalty <code>||&Delta;W a(x_null)||&sup2;</code> stops entity-keyed bleed; (c) optional Core-nullspace projection.</li>
+              <li><strong>Save metadata keys:</strong> Snapshot mean activation keys <code>K_train</code> &amp; <code>a_anchor_mean</code> inside <code>cartridge.metadata</code> for the runtime Provenance Firewall.</li>
+            </ol>
+          </article>
+
+          <article class="card">
+            <span class="tag tag-library">Footprint · Low-Rank Storage</span>
+            <h3>What’s inside a <code>DBCartridge</code> &amp; exact sizes</h3>
+            <p style="font-size:0.88rem;color:var(--ink-muted);margin:0 0 0.7rem;">
+              Stored as low-rank factors <code>B_&ell; &isin; &Ropf;<sup>d&times;r</sup>, A_&ell; &isin; &Ropf;<sup>r&times;d_ff</sup></code> (<code>r=16</code> across 5 layers) plus ~200–400 KB of <code>K_train</code> key metadata:
+            </p>
+            <div class="table-wrap" style="margin:0;">
+              <table style="font-size:0.84rem;">
+                <thead>
+                  <tr>
+                    <th>Model (5 layers, r=16)</th>
+                    <th class="num">Params</th>
+                    <th class="num">Low-Rank (fp16)</th>
+                    <th class="num">% of Base</th>
+                    <th class="num">Dense Delta</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Qwen2.5-0.5B</strong></td>
+                    <td class="num">460.8K</td>
+                    <td class="num"><strong>900 KB</strong></td>
+                    <td class="num">0.09%</td>
+                    <td class="num">41.6 MB</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Llama-3.2-1B</strong></td>
+                    <td class="num">819.2K</td>
+                    <td class="num"><strong>1.6 MB</strong></td>
+                    <td class="num">0.07%</td>
+                    <td class="num">160 MB</td>
+                  </tr>
+                  <tr>
+                    <td><strong>SmolLM2-1.7B</strong></td>
+                    <td class="num">819.2K</td>
+                    <td class="num"><strong>1.6 MB</strong></td>
+                    <td class="num">0.05%</td>
+                    <td class="num">160 MB</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p style="font-size:0.8rem;color:var(--ink-soft);margin:0.6rem 0 0;">
+              Note: in memory during a <code>with transplant_db(...)</code> block, deltas are added onto <code>W_down</code> with zero extra runtime FLOPs per token.
+            </p>
+          </article>
+        </div>
+
+        <!-- All Moving Parts & What Breaks Without Each -->
+        <h3 style="margin-top: 2.1rem; margin-bottom: 0.7rem;">All Moving Parts — What Each Does &amp; What Happens Without It</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:21%;">Moving Part</th>
+                <th style="width:31%;">What It Does</th>
+                <th style="width:48%;">What Happens Without It</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. Core</strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">All frozen base layers (Early/Mid/Late MLPs + 100% Attn)</span></td>
+                <td>Provides syntax, fluency, context copying, rule execution, and variable routing.</td>
+                <td>Editing attention crashes context-conflict accuracy (<code>0.97 &rarr; 0.19</code>); unanchored MLP edits blow up perplexity (<code>&gt;1,000&times;</code>).</td>
+              </tr>
+              <tr>
+                <td><strong>2. Cartridge</strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;"><code>B&middot;A</code> on mid MLPs + <code>K_train</code></span></td>
+                <td>Stores hot-swappable custom atomic facts (<code>100%</code> unseen-phrasing recall; exact detach).</td>
+                <td>0% recall on custom facts. Without negative relation anchors, known entities bleed stored attributes onto unstored questions (<em>“Varia’s mayor?” &rarr; “Boreal”</em>).</td>
+              </tr>
+              <tr>
+                <td><strong>3. Bus (<code>CoT-BUS</code>)</strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">2-step token handoff</span></td>
+                <td>Reads the atomic fact with Cartridge ON, then turns Cartridge OFF so Core deduces multi-hop rules.</td>
+                <td>Single-pass latent multi-hop over edited weights collapses (<code>0.12–0.21</code> flip rate vs. <code>1.00</code> closed-set / <code>0.67–0.75</code> zero-oracle).</td>
+              </tr>
+              <tr>
+                <td><strong>4. Provenance Firewall</strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;"><code>q_DB &times; Gate2A &times; Gate2B</code></span></td>
+                <td>Decides: route to Core (math/logic), answer from Cartridge, or abstain (<em>“I don’t know”</em>).</td>
+                <td>Without <code>q_DB</code>: pure reasoning gets falsely abstained (<code>0%–47%</code> answer). Without <code>Gate2A</code>: pretrained facts (<em>“Germany’s capital?”</em>) leak through. Without <code>Gate2B</code>: unseen entities hallucinate.</td>
+              </tr>
+              <tr>
+                <td><strong>Still Needed at Scale</strong><br /><span style="color:var(--ink-soft);font-size:0.78rem;">Open engineering work</span></td>
+                <td>Production roadmap beyond 12–24 facts per single cartridge.</td>
+                <td>(1) A <strong>Cartridge Router</strong> to select <em>which</em> domain cartridge to mount across 10K+ facts; (2) a <strong>Single-Pass Provenance Head</strong> to remove the separate bare-Core reference pass.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Two CS Design Questions -->
         <div class="grid-2" style="margin-top: 1.5rem;">
           <article class="card">
             <span class="tag tag-db">Design Q1 · Layer Selection</span>
