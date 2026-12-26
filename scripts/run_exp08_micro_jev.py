@@ -35,7 +35,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from rcore.benchmarks import build_all_benchmarks, evaluate_perplexity
-from rcore.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, get_transformer_layers, load_model_and_tokenizer
+from rcore.env import (
+    FIGURES_DIR,
+    REPORTS_DIR,
+    get_model_device,
+    get_model_dims,
+    get_transformer_layers,
+    load_model_and_tokenizer,
+)
 from rcore.hooks import compute_down_pullback_gram
 from rcore.micro_jev import (
     apply_micro_jev_pruning,
@@ -244,6 +251,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="", help="HF model ID")
     ap.add_argument("--tag", default="", help="Output tag (e.g. qwen25_05b, smollm2_1p7b)")
+    ap.add_argument("--dtype", choices=["float32", "bfloat16", "float16"], default="float32")
+    ap.add_argument("--device", default="auto", help="Compute device: auto, cpu, cuda:0, mps, ...")
     ap.add_argument("--num-threads", type=int, default=8)
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--audit-only", action="store_true", help="Run zero-overlap & leakage audit only")
@@ -275,7 +284,10 @@ def main() -> None:
     print(f"=== EXP08 MICRO-JEV ({args.tag}) | model={args.model} | threads={args.num_threads} ===")
     print("Audit all_clean:", audit["all_clean"])
 
-    model, tok = load_model_and_tokenizer(args.model, dtype="float32", num_threads=args.num_threads)
+    model, tok = load_model_and_tokenizer(
+        args.model, dtype=args.dtype, num_threads=args.num_threads, device=args.device,
+    )
+    print(f"Loaded on device={get_model_device(model)} dtype={args.dtype}")
     dims = get_model_dims(model)
     L = dims["num_layers"]
     all_layers = get_transformer_layers(model)
@@ -473,6 +485,8 @@ def main() -> None:
     out = {
         "model_id": args.model,
         "tag": args.tag,
+        "dtype": args.dtype,
+        "device": str(get_model_device(model)),
         "dims": dims,
         "scopes": {k: {"layers": v, "n_pruned": len(v), "n_preserved": L - len(v)} for k, v in scopes.items()},
         "keep_ratios": list(KEEP_RATIOS),
