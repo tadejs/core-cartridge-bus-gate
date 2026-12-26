@@ -1,47 +1,60 @@
-# Lab Report 05 — Circuit Library & Model Atlas (Battery A: `exp06`)
+# Lab Report 05 — Circuit Library & Model Atlas (Battery A: `exp06` → `exp06_v2`)
 
 **Date:** 2026-12-26  
 **Models:** `Qwen/Qwen2.5-0.5B-Instruct` (`494M`, `L=24, d=896, d_ff=4864`) & `HuggingFaceTB/SmolLM2-1.7B-Instruct` (`1.71B`, `L=24, d=2048, d_ff=8192`)  
-**Code / Artifacts:** [library.py](file:///home/tadej/workspace/reasoning-core/rcore/library.py), [run_exp06_circuit_library_atlas.py](file:///home/tadej/workspace/reasoning-core/scripts/run_exp06_circuit_library_atlas.py), [exp06_circuit_library_qwen25_05b.json](file:///home/tadej/workspace/reasoning-core/reports/exp06_circuit_library_qwen25_05b.json), [exp06_circuit_library_smollm2_1p7b.json](file:///home/tadej/workspace/reasoning-core/reports/exp06_circuit_library_smollm2_1p7b.json)  
-**Figures:** [exp06_circuit_library_qwen25_05b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp06_circuit_library_qwen25_05b.png) · [exp06_circuit_library_smollm2_1p7b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp06_circuit_library_smollm2_1p7b.png)
+**Code / Artifacts:** [library.py](file:///home/tadej/workspace/reasoning-core/rcore/library.py), [run_exp06_v2_circuit_library_atlas.py](file:///home/tadej/workspace/reasoning-core/scripts/run_exp06_v2_circuit_library_atlas.py), [exp06_v2_circuit_library_qwen25_05b.json](file:///home/tadej/workspace/reasoning-core/reports/exp06_v2_circuit_library_qwen25_05b.json), [exp06_v2_circuit_library_smollm2_1p7b.json](file:///home/tadej/workspace/reasoning-core/reports/exp06_v2_circuit_library_smollm2_1p7b.json), [redteam_falsification_qwen25_05b.json](file:///home/tadej/workspace/reasoning-core/reports/redteam_falsification_qwen25_05b.json), [redteam_falsification_smollm2_1p7b.json](file:///home/tadej/workspace/reasoning-core/reports/redteam_falsification_smollm2_1p7b.json)  
+**Figures:** [exp06_v2_circuit_library_qwen25_05b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp06_v2_circuit_library_qwen25_05b.png) · [exp06_v2_circuit_library_smollm2_1p7b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp06_v2_circuit_library_smollm2_1p7b.png) · *(v1 baseline: [exp06_circuit_library_qwen25_05b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp06_circuit_library_qwen25_05b.png), [exp06_circuit_library_smollm2_1p7b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp06_circuit_library_smollm2_1p7b.png))*
 
 ---
 
-## 1. Explicit Assumptions & Scope
-1. **Strict `CAL`-Only Library Fitting:** All 9 QA books (`F_capital, F_element, F_general, R_arith, R_syll, R_order, R_bool, R_seq, C_conf`) + `L` Backbone (`L_cal`), contrastive specialist masks $M_i^{\text{spec}}$ (`edit_layers=4..22`, `knockout_frac=0.10`), continuous-margin removal-signature matrix $\Delta_{ij}^{(\text{margin})}$ (positive-is-damage), and baseline input-normalized sublayer gain ratios $g_{\text{mod},0}^{(\ell)}$ are fitted strictly on `CAL`. `R_seq` is explicitly included (fixing the earlier omission).
-2. **Zero Trained Keyword Probes (Test A2):** Blind prompt attribution operates solely via (a) 1-pass `CAL`-z-scored specialist-mask Activation Resonance $A_i^{\text{act}}(x)$ and (b) label-free causal knockout KL $A_i^{\text{causal}}(x) = D_{\text{KL}}(p_M(\cdot|x) \| p_{M \setminus M_i^{\text{spec}}}(\cdot|x))$ on held-out `EVAL` prompt prefixes (`N = 120`).
-3. **Forward-Only Diagnosis (Test A3):** `ForwardOnlyModelWrapper` structurally forbids `.parameters()`, `.named_parameters()`, `.state_dict()`, and `.model` access (enforced by unit tests), restricting `diagnose_model_lesion` strictly to forward logits and runtime sublayer norm ratios.
+## 1. BLB Theory v3 Audit: Retracting Fine-9 MLP-Only Modularity → Hybrid Macro-Regimes
+
+Carbon's red-team falsification (`reports/redteam_falsification_*.json`) identified three methodological weaknesses in `exp06` v1:
+1. **`Test A2` Activation Resonance ($A^{\text{act}}$) had no random matched-filter control:** 3-seed random 10% channel masks z-scored on `CAL` matched specialist masks (`0.935–0.950` Fine-9/10 vs `0.954–0.958`), proving $A^{\text{act}}$ measures **prompt-cluster representation geometry** rather than causal circuit localization.
+2. **`Test A3` Healthy Null used an oracle `EVAL` baseline (`healthy_eval_margins`):** Making `Healthy Null = 0.00` tautological.
+3. **`Test A3` Spatial Lesions only tested severe `scale=0.1` single-module 3-layer windows** against raw sublayer diff rather than true residual-stream drift $\|h_{\text{lesion}}^{(\ell)} - h_0^{(\ell)}\|_2 / \|h_0^{(\ell)}\|_2$.
+
+`exp06_v2` resolves all three with strict zero-leakage controls:
+- Compares **3 discovery formalisms** strictly fitted on `CAL`: `Pullback` (fixed `L`), `AttrPatch` (gradient×activation MLP), and `AttrPatch + AttnHead(C_conf)` (hybrid MLP+Attention).
+- Adds **Backbone-conditioned relative sufficiency** at `keep_frac = 0.25`.
+- Runs a **3-seed Random Matched-Filter Control** on `Test A2` alongside length-trimmed `L` prompts and Spearman rank correlation $\rho(A^{\text{act}}, A^{\text{causal}})$.
+- Removes the `EVAL` oracle from `Test A3` entirely (`tau_gain_drop`, `tau_behav_drop` calibrated solely on `CAL` split-half jitter + `0.5%` weight noise) and expands spatial lesions to **24 cases** (`3-layer` at scales `0.1, 0.5, 0.7`, `1-layer@0.1`, and simultaneous `MLP+Attn "both"`).
 
 ---
 
-## 2. Iteration Log
-1. **Iteration 1 (`Qwen2.5-0.5B`):** Built 10-book library (`L04..22`, `knockout_frac=0.10`). Test A2 `A^act` hit `0.958` Fine-10 / `0.992` Macro-5 and Test A3 spatial localization hit `1.000` Gain IoU (`6/6`), but Test A1 `ddi_top1` was `0.20` and Test A3 functional diagnosis hit `0.20` because `dyn = max(baseline, 0.25)` amplified near-chance tasks (`R_syll=-0.165, R_order=0.071`) by `4×` and common-mode `R_seq`/`R_arith` fragility dominated raw cosine matching.
-2. **Iteration 2 (`Qwen2.5-0.5B`, `top_frac=0.25` functional lesions + column-max scaling):** Over-perturbed `L` channels (`Macro-5 Top-1 = 0.00`).
-3. **Iteration 3 (`Qwen2.5-0.5B` + `SmolLM2-1.7B`, `CAL`-vs-`EVAL` fractional normalization + `random`-orthogonal matching):** Raised `Qwen2.5-0.5B` 5-book functional Macro-5 Top-1 to `0.600` (`3/5`: `R_arith`, `R_bool->R_logic`, `C_conf`), while keeping `Healthy Null = 0.00` false alarm and `Spatial Gain IoU = 1.000`. Replicated on `SmolLM2-1.7B` with stronger Macro-5/Fine-9 DDI (`0.408 / 0.281`) and `Causal TargetKL vs Random AUROC = 0.929`.
+## 2. Unpatched Red-Team Falsification vs. `exp06_v2` Hardened Results
+
+| Test / Metric | `Qwen2.5-0.5B` Unpatched / v1 | `Qwen2.5-0.5B` `exp06_v2` | `SmolLM2-1.7B` Unpatched / v1 | `SmolLM2-1.7B` `exp06_v2` | Honest Verdict |
+|---|---:|---:|---:|---:|:---|
+| **A1 Macro-5 `ddi_norm` (`Pullback` / `AttrPatch` / `Attr+Attn`)** | `0.211` *(v1)* | `0.287 / 0.283 / 0.258` | `0.408` *(v1)* | **`0.649 / 0.649 / 0.562`** *(diag/off = `4.7×`)* | **Macro-Regime Scales** |
+| **A1 Fine-9 `ddi_norm` (`Pullback` / `AttrPatch` / `Attr+Attn`)** | `0.122` *(v1)* | `0.046 / 0.082 / 0.075` | `0.281` *(v1)* | `0.209 /` **`0.373`** `/ 0.311` | **Fine-9 Retracted on 0.5B; Partial at 1.7B** |
+| **A1 Fine-9 `mean_spec` (`Pullback` / `AttrPatch` / `Attr+Attn`)** | `0.488` *(v1)* | `0.411 / 0.399 / 0.396` | `0.501` *(v1)* | `0.459 / 0.543 /` **`0.580`** | **Hybrid Attn+Attr Improves Spec** |
+| **A2 `9-QA` `A^act` vs 3-Seed Random Matched Filter (`Pullback`)** | `0.954 vs 0.935` | **`0.954 vs 0.954`** *(tied!)* | `0.954 vs 0.948` | **`0.954 vs 0.957`** *(tied!)* | **Geometry Only (Downgraded)** |
+| **A2 `9-QA` `A^causal` Top-1 / Macro-5 (`Pullback` → `Attr+Attn`)** | `0.185 / —` | `0.213/0.435 →` **`0.343/0.426`** | `0.287 / —` | `0.204/0.444 →` **`0.482/0.574`** | **Genuine Causal Gain (`4.3×` chance on 1.7B)** |
+| **A2 Causal Target KL vs Random KL `AUROC` (`Pullback` → `Attr+Attn`)** | `0.770` *(v1)* | `0.775 →` **`0.821`** (`2.4×` KL) | `0.929` *(v1)* | `0.958 →` **`0.988`** (`8.5×` KL) | **Strong Causal Signal** |
+| **A2 Spearman `rho(A^act, A^causal)` (`9-QA`, `Pullback`)** | `0.337` | `0.260` | `0.499` | `0.471` | **Weak-to-Moderate Coupling** |
+| **A3 Non-Tautological Healthy Null (Clean & `0.5%` Noise, Zero `EVAL` Oracle)** | *(oracle in v1)* | **`0.000` FA** (`0.449 < 0.474`) | *(oracle in v1)* | **`0.000` FA** (`0.329 < 0.338`) | **PASS (Non-Tautological)** |
+| **A3 24-Case Spatial Localization: Gain-Drop IoU vs True Res-Drift IoU** | `1.000` *(6 cases)* | **`0.990` vs `0.119`** (`8.3×`!) | `1.000` *(6 cases)* | **`0.928` vs `0.162`** (`5.7×`!) | **PASS (Headline Result)** |
+| **A3 24-Case Spatial Module Acc (incl. `3/3` simultaneous `both`)** | `1.000` *(6 cases)* | **`0.875`** (`21/24`, `3/3` `both`) | `1.000` *(6 cases)* | **`0.833`** (`20/24`, `3/3` `both`) | **PASS** |
+| **A3 5 Non-Tautological Functional Lesions (Macro-5 / Fine-10)** | `0.600 / 0.400` *(oracle)* | `0.000 / 0.000` *(all `5/5` detected)* | `0.400 / 0.400` *(oracle)* | `0.400 / 0.400` (`F_cap`, `C_conf`) | **Detection 100%; Fine ID Limited by Superposition** |
+| **A3 2 Compound Lesions (`NNLS` `recall_2`)** | `0.00, 0.50` | **`1.00`** (`F_cap+R_arith`), `0.00` | `0.50, 0.50` | `0.50` (`F_cap+R_arith`), `0.00` | **Partial (Dense Superposition)** |
 
 ---
 
-## 3. Cross-Model Verified Results
+## 3. Backbone-Conditioned Relative Sufficiency (`keep_frac = 0.25`) & Scale Insights
 
-| Metric | `Qwen2.5-0.5B` | `SmolLM2-1.7B` | Notes |
-|---|---:|---:|---|
-| **Test A1: Macro-5 `ddi_top1` / `ddi_norm`** | `0.200 / 0.211` | **`0.400 / 0.408`** | `SmolLM2` diag/off = `0.432 / 0.182` (`2.38×`) |
-| **Test A1: Fine-9 `ddi_top1` / `ddi_norm` / `mean_spec`** | `0.111 / 0.122 / 0.488` | **`0.333 / 0.281 / 0.501`** | `SmolLM2` `F_capital=0.806, F_element=0.833, L=0.848` |
-| **Test A1: Depth COM Ordering $\mu_i$** | `R (14.2–14.6) < F (14.9–15.6)` | `R (16.2–16.6) < C_conf (16.7) < F (17.5–18.0) < L (18.0)` | Consistent `R` earlier than `F/L` across both pretrains |
-| **Test A1: Hydra `L04–08 vs L14–22` (`I_band`)** | `L: +0.356` *(synergistic)* | `C_conf: +1.670` *(synergistic)* | Band backup on `L` (`0.5B`) & `C_conf` (`1.7B`) |
-| **Test A2: `A^act` (Fine-10 / Macro-5)** | **`0.958 / 0.992`** | **`0.958 / 0.983`** | 1 forward pass, zero keyword probes |
-| **Test A2: `A^causal` (Fine-10 / Macro-5)** | `0.192 / 0.525` | `0.300 / 0.400` | Prompt-prefix KL on `10%` knockout |
-| **Test A2: Causal Target KL vs Random KL (`AUROC`)** | `2.244 vs 1.081` (`0.770`) | **`2.125 vs 0.435` (`0.929`)** | `SmolLM2` target KL `4.9×` random baseline |
-| **Test A3: Healthy Null False Alarm** | **`0.000`** | **`0.000`** | Calibrated on `CAL` split gain jitter |
-| **Test A3: Spatial Module Accuracy (`6/6`)** | **`1.000`** | **`1.000`** | `MLP` vs `Attn` across `early/mid/late` |
-| **Test A3: Spatial Window IoU (Gain Drop vs Raw Diff)** | **`1.000` vs `0.917`** | **`1.000` vs `0.850`** | Raw diff leaks downstream (`early_attn`, `mid_mlp/attn`) |
-| **Test A3: 5 Functional Lesions (Macro-5 / Fine-10)** | `0.600 / 0.400` | `0.400 / 0.400` | See §4 honest failure analysis |
-| **Test A3: 2 Compound Lesions (`NNLS` `recall_2`)** | `0.00, 0.50` | **`0.50, 0.50`** *(M5 hit on `R_bool+C_conf`)* | Exact pair recovery limited by `10%` redundancy |
+Evaluating $M|_{\mathcal{B} \cup C_i(0.25)}$ against $M|_{\mathcal{B}}$ cleanly separates **localized factual/binding circuits** from **densely superposed reasoning circuits**:
+- **`Qwen2.5-0.5B`:** Factual sub-books recover strongly and specifically (`F_capital`: target recovery `+0.542`, off-target `+0.001`, `suff_rel = 0.998`; `F_element`: `+0.822` vs `+0.273`, `suff_rel = 0.501`; `F_general`: `+0.296` vs `-0.022`, `suff_rel = 1.000`; `R_order`: `+0.466` vs `+0.147`, `suff_rel = 0.520`), whereas `R_arith`, `R_bool`, `R_seq`, and `C_conf` suffer negative MLP-only recovery (`mean_suff_rel = -0.013`).
+- **`SmolLM2-1.7B`:** Both factual circuits (`F_capital` `+0.400`, `F_element` `+0.415`), boolean logic (`R_bool` `+0.430`, `suff_rel = 0.220`), and conflict binding (`C_conf` `+0.762` vs `+0.282` off-target, `suff_rel = 0.460`) recover above the bare Backbone, while `R_syll` and `R_order` remain superposed (`mean_target_recovery = +0.274` vs `+0.293` off-target).
 
 ---
 
-## 4. Honest Failure Analysis on `Test A1` DDI & `Test A3` Functional/Compound Diagnosis
-1. **Why `Test A2 A^act` (`0.983–0.992`) and `Test A3` Spatial (`1.000`) succeed cleanly while `Test A1` DDI (`0.21–0.41`) and `Test A3` Functional (`0.40–0.60`) lag the `0.80` target:**
-   - **Dense Superposition Redundancy at `knockout_frac = 0.10`:** Because `90%` of MLP channels remain intact, `8–10%` sparse knockout is below the functional collapse threshold for redundant circuits (`F_capital` on `0.5B` shifted `-0.51` nats on `EVAL`), whereas keeping only `30%` specialist channels (`Exp02/Exp04` `F5a`) cleanly exposed the specialist diagonal.
-   - **Attention Purity Law for `C_conf`:** `C_conf` relies primarily on `self_attn` rather than `mlp.down_proj` (`00_glossary_and_terminology.md`), giving `macro_C_conf Spec = 0.000–0.198` under MLP-only knockouts.
-   - **Fragile Collateral Sensitivity (`R_seq` / `R_arith`):** Even a `random` `10%` MLP knockout degrades `R_seq` (`+5.10` nats on `0.5B`) and `R_arith` (`+2.03` nats), creating a shared collateral signature vector across all MLP knockouts that partially masks weaker diagonal signatures under `EVAL` behavioral-only matching.
+## 4. What Holds Strictly vs. What Was Downgraded (Scientific Summary)
+
+1. **Validated & Hardened in BLB v3:**
+   - **Forward-Only Spatial Gain-Drop Localizer ($\rho_{\text{mod}}^{(\ell)}$):** Achieves **`0.990` IoU on `Qwen2.5-0.5B`** and **`0.928` IoU on `SmolLM2-1.7B`** across 24 diverse lesion severities (`0.1, 0.5, 0.7`), 1-layer faults, and simultaneous `MLP+Attn` (`both`) faults — outperforming naive residual-stream drift (`0.119 / 0.162`) by **`5.7×–8.3×`**, with **`0.000` non-tautological Healthy Null false alarm** (clean & `0.5%` weight noise, zero `EVAL` oracle).
+   - **Causal Knockout KL above Random (`Test A2`):** With `AttrPatch + AttnHead(C_conf)`, targeted 10% knockouts induce **`2.4×`** (`0.5B`, `AUROC = 0.821`) to **`8.5×`** (`1.7B`, `AUROC = 0.988`) more KL divergence than equal-size random masks, lifting fine-grained causal argmax to `0.343` (`0.5B`) and `0.482` (`1.7B`, `4.3×` chance).
+   - **Scale-Dependent Macro-Regime Emergence:** Moving from `0.5B` to `1.7B` doubles Macro-5 `ddi_norm` (`0.287 → 0.649`, `4.7×` diag/off) and quadruples `AttrPatch` Fine-9 `ddi_norm` (`0.082 → 0.373`).
+2. **Honestly Retracted / Downgraded in BLB v3:**
+   - **Fine-9 MLP-Only Modularity** is retracted as a universal claim on dense `0.5B–1.7B` models; `A^act` (`0.95–0.99`) is explicitly reclassified as **prompt-cluster representation geometry** (matched by 3-seed random filters), and non-tautological behavioral-only functional lesion ID remains `0.00` on `0.5B` and `0.40` on `1.7B` due to dense collateral fragility (even though lesion *detection* is `100%`).
+   - Consistent with **`exp08` Micro-Jev** (`reports/exp08_micro_jev_*.json`), dense MLP pruning to `98%–99.9%` sparsity collapses System-2 prose (`11.6×–10^6×`) with near-zero 4×4 task specificity, whereas **Attention-only `bare_0pct` (100% MLPs deleted)** cleanly isolates epistemic routing `jev_db_gate` (`AUROC = 0.872` on `0.5B`, `0.969` on `1.7B`).
