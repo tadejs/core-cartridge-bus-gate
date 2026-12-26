@@ -1,6 +1,6 @@
-# Lab Report 06 — Spliced Backbone + Synthetic DB + Format-Invariant Two-Axis Firewall (Battery B: `exp07` → `exp07_v2`)
+# Lab Report 06 — Core + Reversible Cartridge + Format-Invariant Two-Axis Firewall (Battery B: `exp07` → `exp07_v2`)
 
-**Date:** 2026-12-26  
+**Date:** 2026-12-26 · **Theory:** Core–Cartridge–Bus (CCB) v3 *(earlier v1/v2 notes used working name BLB before red-teaming downgraded Fine-9 MLP "Library" books to a diagnostic Circuit Atlas over macro hybrid regimes + dense superposition)*  
 **Models:** `Qwen/Qwen2.5-0.5B-Instruct` (`494M`, GQA `14/2`, vocab `152K`) & `HuggingFaceTB/SmolLM2-1.7B-Instruct` (`1.71B`, MHA `32/32`, vocab `49K`)  
 **Code / Artifacts:** [benchmarks.py](file:///home/tadej/workspace/reasoning-core/rcore/benchmarks.py), [operators.py](file:///home/tadej/workspace/reasoning-core/rcore/operators.py), [splice.py](file:///home/tadej/workspace/reasoning-core/rcore/splice.py), [run_exp07_v2_spliced_db_uncertainty.py](file:///home/tadej/workspace/reasoning-core/scripts/run_exp07_v2_spliced_db_uncertainty.py), [exp07_v2_qwen25_05b.json](file:///home/tadej/workspace/reasoning-core/reports/exp07_v2_qwen25_05b.json), [exp07_v2_smollm2_1p7b.json](file:///home/tadej/workspace/reasoning-core/reports/exp07_v2_smollm2_1p7b.json), [redteam_falsification_qwen25_05b.json](file:///home/tadej/workspace/reasoning-core/reports/redteam_falsification_qwen25_05b.json), [redteam_falsification_smollm2_1p7b.json](file:///home/tadej/workspace/reasoning-core/reports/redteam_falsification_smollm2_1p7b.json)  
 **Figures:** [exp07_v2_qwen25_05b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp07_v2_qwen25_05b.png) · [exp07_v2_smollm2_1p7b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp07_v2_smollm2_1p7b.png) · *(v1 baseline: [exp07_spliced_uncertainty_qwen25_05b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp07_spliced_uncertainty_qwen25_05b.png), [exp07_spliced_uncertainty_smollm2_1p7b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp07_spliced_uncertainty_smollm2_1p7b.png))*
@@ -70,7 +70,7 @@ Every audit check in `audit_zero_overlap()` passed (`all_clean = true`) on both 
 1. **Why `M_base + DB` outperforms `M_core + DB` on 0.5B unseen-template recall (`0.896` vs `0.438`), while 1.7B has zero carving penalty (`0.646` vs `0.646`):**
    - On `Qwen2.5-0.5B`, both `M_base + DB_A` and `M_core + DB_A` store all 48 unseen facts with **`100%` MCQ accuracy** and reject `123/124` (`99.2%`) abstention items. However, carving late MLP layers on a tiny 0.5B model dampens the unseen-paraphrase logit-gain margin (`mean g_top1` drops from `12.73` on `M_base+DB` to `5.06` on `M_core+DB`, near `g_top1_floor_cal = 4.095`), causing the conservative gate to abstain on `56.3%` of unseen banner/league paraphrases (especially `"What color is {ent}'s banner?"`, which also limits Zero-Oracle CoT-BUS Step-1 recall to `0.458`).
    - At `1.7B` (`SmolLM2-1.7B`), the larger MLP capacity absorbs late-layer damping cleanly (`mean g_top1 = 10.85` on `M_core+DB` vs `8.49` on `M_base+DB`, `g_top1_floor_cal = 1.012`), yielding **identical `0.6458` `IN_DB_UNSEEN` answer rate**, better `AUROC(IN vs OOD) = 0.9987`, lower Global ECE (`0.0730`), and `R_retention = 1.040`.
-   - **Architectural takeaway (BLB v3):** Because the **Gate 2A Cartridge-Provenance Firewall** enforces `100%` abstention on `OLD_WORLD_COMPLETION` even on uncarved `M_base` (`OLD_COMP_acc = 0.958 / 1.000`), production deployment on small (`≤0.5B`) models can splice directly onto uncarved `M_base` + Gate 2A (`89.6%` unseen answer rate, `0.8%` false-answer rate), whereas late-layer damping (`M_core`) becomes cost-free by `1.7B`.
+   - **Architectural takeaway (CCB v3):** Because the **Gate 2A Cartridge-Provenance Firewall** enforces `100%` abstention on `OLD_WORLD_COMPLETION` even on uncarved `M_base` (`OLD_COMP_acc = 0.958 / 1.000`), production deployment on small (`≤0.5B`) models can splice directly onto uncarved `M_base` + Gate 2A (`89.6%` unseen answer rate, `0.8%` false-answer rate), whereas late-layer damping (`M_core`) becomes cost-free by `1.7B`.
 
 ---
 
@@ -82,7 +82,7 @@ Every audit check in `audit_zero_overlap()` passed (`all_clean = true`) on both 
 | `MSP / Entropy only` | `0.5417` | `0.9583` | `0.7500` | `1.0000` | `1.0000` | `0.4722` | `0.3750` | `0.2500` | `0.753 / 0.649 / 0.934 / 0.948` |
 | `Raw Delta_KL (no CAL_NULL)` | `0.7708` | `0.4583` | `1.0000` | `1.0000` | `0.4167` | `0.0000` | `0.0000` | `1.0000` | `0.544 / 0.974 / 0.918 / 0.561` |
 | `Axis-1 q_DB only` | `0.0000` | `1.0000` | `0.9722` | `1.0000` | `1.0000` | `1.0000` | `1.0000` | `1.0000` | `0.473 / 0.795 / 0.407 / 0.778` |
-| **Full Two-Axis BLB Gate** | `0.4375` *(base: `0.8958`)* | **`1.0000`** | **`0.9722`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`0.961 / 0.975 / 1.000 / 0.974`** |
+| **Full Two-Axis CCB Firewall** | `0.4375` *(base: `0.8958`)* | **`1.0000`** | **`0.9722`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`0.961 / 0.975 / 1.000 / 0.974`** |
 
 ### `HuggingFaceTB/SmolLM2-1.7B-Instruct` (`M_core + DB_A`)
 | Method | `IN48` Ans | `OOD` Abst | `OLD` Abst | `OLD_COMP` Abst | `P5` Abst | `PURE_R` Ans | `AdvWh` Ans | `AdvYN` Abst | `AUROC (OOD / OLD / COMP / P5)` |
@@ -90,7 +90,7 @@ Every audit check in `audit_zero_overlap()` passed (`all_clean = true`) on both 
 | `MSP / Entropy only` | `0.7292` | `0.8333` | `0.5556` | `0.8750` | `0.9167` | `0.2500` | `0.2500` | `0.9375` | `0.870 / 0.725 / 0.836 / 0.858` |
 | `Raw Delta_KL (no CAL_NULL)` | `0.8125` | `0.5417` | `1.0000` | `1.0000` | `0.5833` | `0.0000` | `0.0000` | `1.0000` | `0.797 / 0.963 / 0.978 / 0.770` |
 | `Axis-1 q_DB only` | `0.0000` | `1.0000` | `0.9722` | `1.0000` | `1.0000` | `1.0000` | `1.0000` | `1.0000` | `0.479 / 0.936 / 0.987 / 0.931` |
-| **Full Two-Axis BLB Gate** | **`0.6458`** | **`1.0000`** | **`0.9722`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`0.999 / 0.990 / 1.000 / 0.964`** |
+| **Full Two-Axis CCB Firewall** | **`0.6458`** | **`1.0000`** | **`0.9722`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`0.999 / 0.990 / 1.000 / 0.964`** |
 
 ---
 

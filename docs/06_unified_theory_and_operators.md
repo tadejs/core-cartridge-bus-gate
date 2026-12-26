@@ -1,14 +1,15 @@
-# Unified Theory v3 (Carbon-Audited & Hardened): The Backbone–Library–Bus (BLB) Theory of Pretrained Transformers
+# Unified Theory v3 (Carbon-Audited & Hardened): The Core–Cartridge–Bus (CCB) Theory of Pretrained Transformers
 
-**Design:** Neon (`Gemini Neon High`) · **Red-Team Audit & Refinement:** Carbon (`Gemini Carbon High`) · **Validation Batteries:** Executed across `Qwen/Qwen2.5-0.5B-Instruct` (`494M`), `HuggingFaceTB/SmolLM2-1.7B-Instruct` (`1.71B`), and ongoing 3rd-family replication (`Llama-3.2-1B-Instruct`).
+**Design:** Neon (`Gemini Neon High`) · **Red-Team Audit & Refinement:** Carbon (`Gemini Carbon High`) · **Validation Batteries:** Executed across `Qwen/Qwen2.5-0.5B-Instruct` (`494M`), `HuggingFaceTB/SmolLM2-1.7B-Instruct` (`1.71B`), and ongoing 3rd-family replication (`Llama-3.2-1B-Instruct`).  
+*Naming Provenance: Earlier v1/v2 lab notes used the working name Backbone–Library–Bus (BLB) before red-teaming downgraded Fine-9 MLP "Library" books to a diagnostic Circuit Atlas over macro hybrid regimes and dense superposition; existing code/artifact identifiers (`reasoning-core-blb-v3`, `BLB_DB_*`) remain backwards-compatible.*
 
 ---
 
-## 0. What Changed from BLB v2 → BLB v3 (Honest Red-Team Revisions)
+## 0. What Changed from Working Draft v2 (BLB) → Official CCB Theory v3 (Honest Red-Team Revisions)
 
-Carbon's adversarial falsification suite (`reports/redteam_falsification_*.json`) exposed four concrete flaws in the unpatched v2 evaluation and interpretation. BLB Theory v3 explicitly records every falsification, downgrades unsupported claims, and hardens the operators with strict zero-leakage controls:
+Carbon's adversarial falsification suite (`reports/redteam_falsification_*.json`) exposed four concrete flaws in the unpatched v2 evaluation and interpretation. **Core–Cartridge–Bus (CCB) Theory v3** explicitly records every falsification, downgrades unsupported claims, and hardens the operators with strict zero-leakage controls:
 
-| Carbon Finding | Unpatched v2 Failure | BLB v3 Theory & Operator Revision |
+| Carbon Finding | Unpatched v2 Failure | CCB v3 Theory & Operator Revision |
 |---|---|---|
 | **1. `Test A2` Random Matched Filter & Fine-9 DDI** | `A^act` hit `0.958/0.992`, but 3-seed **random** masks hit `0.935–0.950 / 0.978–0.988`; Fine-9 `causal_top1 = 0.185–0.287`. | **Retract Fine-9 MLP-only modularity → Hybrid Macro-Regimes.** `A^act` measures prompt-cluster representation geometry, not causal specialization. Retain causal claims strictly where verified: Attention Purity Law, Macro-regime depth/sufficiency, causal knockout KL vs random (`AUROC = 0.775–0.929`), and forward-only spatial gain-drop localization (`IoU = 0.99+` vs `0.12` residual drift). |
 | **2. `M_core` Still Knows Pretrained Facts** | `M_core` retained `F_acc = 0.861 / 0.944` and `OLD_WORLD_COMPLETION` accuracy `0.750 / 0.958`. | **Reframe `M_core` as a late-readout-damped Backbone + Gate 2A Cartridge-Provenance Firewall.** Abstention on `OLD_WORLD` and low-entropy `OLD_WORLD_COMPLETION` is enforced by `Gate 2A` (`g_top1`, `delta_kl`, `s_key`) rather than claiming total weight-level erasure. Evaluate `M_base + DB` vs `M_core + DB` side by side. |
@@ -22,12 +23,12 @@ Carbon's adversarial falsification suite (`reports/redteam_falsification_*.json`
 
 Let a causal Transformer $M$ have $L$ layers, residual width $d$, MLP width $d_{\text{ff}}$, and updates $h^{(\ell)} = h^{(\ell-1)} + \Delta_{\text{attn}}^{(\ell)} + \Delta_{\text{mlp}}^{(\ell)}$. Dense pretrained LLMs do **not** factor into 9 disjoint MLP-only task circuits. Instead, computation decomposes into an **invariant structural substrate** hosting **hybrid macro-regimes** and **programmable reversible subspaces**:
 
-1. **Backbone $\mathcal{B}$ (Strictly Invariant Substrate):**
-   Embeddings $(W_E, W_{\text{head}})$, all RMSNorms, **100% of Self-Attention blocks** (*Attention Purity Law*), early token-feature MLPs ($\tilde{\ell} < 0.17$), and universal syntax MLP support ($E_L$-dominant floor). Every BLB operator satisfies $\Pi_{\mathcal{B}}(\text{op}(M)) = \Pi_{\mathcal{B}}(M)$. Even with **100% of MLPs zeroed (`bare_0pct`)**, the Attention+Embedding Backbone linearly separates epistemic DB-requirement (`exp08` `jev_db_gate` AUROC $= 0.872$ on `0.5B`, $0.969$ on `1.7B`).
-2. **Hybrid Macro-Regime Library $\mathcal{C}$ (Replacing Fine-9 MLP-Only Modularity):**
+1. **Core ($\mathcal{B}$, Strictly Invariant Reasoning Backbone):**
+   Embeddings $(W_E, W_{\text{head}})$, all RMSNorms, **100% of Self-Attention blocks** (*Attention Purity Law*), early token-feature MLPs ($\tilde{\ell} < 0.17$), and universal syntax MLP support ($E_L$-dominant floor). Every CCB operator satisfies $\Pi_{\mathcal{B}}(\text{op}(M)) = \Pi_{\mathcal{B}}(M)$. Even with **100% of MLPs zeroed (`bare_0pct`)**, the Attention+Embedding Core linearly separates epistemic DB-requirement (`exp08` `jev_db_gate` AUROC $= 0.872$ on `0.5B`, $0.969$ on `1.7B`).
+2. **Diagnostic Circuit Atlas over Hybrid Macro-Regimes ($\mathcal{C}$, Replacing Fine-9 MLP-Only "Library" Books):**
    - **Macro-Regime & Spatial Structure:** Attention vs MLP separation (`Attention Purity Law` + `IoU ≈ 0.99` forward-only spatial localization), depth center-of-mass ordering (`R` earlier than `F/L`), causal knockout KL above random (`AUROC = 0.775–0.929`), and localized relative sufficiency for factual sub-books (`F_capital`, `F_element`, `F_general`) vs distributed dense superposition for reasoning/logic (`R_arith`, `R_bool`, `R_seq`, `C_conf`).
    - **Explicit Boundary (Honest Negative Result):** On dense 0.5B–1.7B transformers, neither 10% sparse MLP knockouts (`exp06_v2`, Fine-9 DDI $= 0.046\text{–}0.082$ on `0.5B`) nor 98%–99.9% extreme MLP pruning (`exp08`, off-task specificity $\approx 0$) yield disjoint fine-grained single-task MLP modules; extreme specialist modularity requires native MoE/PLE routing rather than post-hoc dense MLP masking.
-3. **Associative Parametric DB $\mathcal{D}_{\text{param}}$ (Two Operational Bands + Provenance Firewall):**
+3. **Cartridges & Associative Parametric DB ($\mathcal{K}, \mathcal{D}_{\text{param}}$ — Two Operational Bands + Provenance Firewall):**
    - **Key-Binding / Write Band $\mathcal{L}_{\text{bind}}$ (`L04–08`, $\tilde{\ell} \approx 0.17\text{–}0.35$):** Entity names bind into subject representations *upstream* of conflict/relation routing, allowing low-rank atomic DB cartridges to write cleanly at `ppl× ≈ 0.99–1.03` and `100%` unseen-template atomic MCQ recall.
    - **Readout / Damping Band $\mathcal{L}_{\text{read}}$ (`L14–22`, $\tilde{\ell} \approx 0.58\text{–}0.92$):** Distributed lookups crystallize into high-rank (`erank: 7 → 18.5–23.5`), low-entropy (`H(R) − H(F) → +0.28`) value projections — optimal for late-readout damping ($M_{\text{core}}$) and format-invariant DB-requirement sensing ($q_{\text{DB}}$).
 4. **Dual-Channel Memory Bus $\mathcal{M}_{\text{bus}}$:**
