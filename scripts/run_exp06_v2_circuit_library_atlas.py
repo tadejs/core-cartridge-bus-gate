@@ -34,7 +34,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from rcore.benchmarks import build_all_benchmarks
-from rcore.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, get_transformer_layers, load_model_and_tokenizer
+from rcore.env import (
+    FIGURES_DIR,
+    REPORTS_DIR,
+    get_model_device,
+    get_model_dims,
+    get_transformer_layers,
+    load_model_and_tokenizer,
+)
 from rcore.hooks import scale_sublayers
 from rcore.library import (
     ALL_BOOK_NAMES,
@@ -340,22 +347,32 @@ def plot_exp06_v2(out: Dict[str, Any], lib_main: Any, tag: str, fig_path: Path) 
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description="Experiment 06 v2 (Battery A Revised): Zero-Leakage Circuit Library & Model Atlas."
+    )
     ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
     ap.add_argument("--tag", default="qwen25_05b")
     ap.add_argument("--knockout-frac", type=float, default=0.10)
+    ap.add_argument("--dtype", choices=["float32", "bfloat16", "float16"], default="float32")
+    ap.add_argument("--device", default="auto", help="Compute device: auto, cpu, cuda:0, mps, ...")
+    ap.add_argument("--num-threads", type=int, default=12)
     args = ap.parse_args()
 
     t0 = time.perf_counter()
     bench = build_all_benchmarks()
-    model, tok = load_model_and_tokenizer(args.model, dtype="float32", num_threads=12)
+    model, tok = load_model_and_tokenizer(
+        args.model, dtype=args.dtype, num_threads=args.num_threads, device=args.device,
+    )
     dims = get_model_dims(model)
     L = dims["num_layers"]
     edit_layers = list(range(max(1, int(round(0.17 * L))), L - 1))
 
     # Build Atlas strictly on CAL (captures baseline_h_in and CAL-only thresholds)
     atlas = build_model_atlas(model, tok, bench, split="cal")
-    print(f"=== EXP06 v2 ({args.tag}) | L={L} edit={edit_layers[0]}..{edit_layers[-1]} | CAL stats={atlas.healthy_cal_stats} ===")
+    print(
+        f"=== EXP06 v2 ({args.tag}) | device={get_model_device(model)} dtype={args.dtype} "
+        f"| L={L} edit={edit_layers[0]}..{edit_layers[-1]} | CAL stats={atlas.healthy_cal_stats} ==="
+    )
 
     # Test A1 Variants: Pullback vs AttrPatch (MLP-only) vs AttrPatch+AttnHead(C_conf)
     lib_pb = build_circuit_library(
@@ -417,9 +434,9 @@ def main() -> None:
         with torch.no_grad():
             for li in range(L):
                 w = all_layers[li].mlp.down_proj.weight
-                std = float(w.std().item()) * 0.005
+                std = float(w.float().std().item()) * 0.005
                 noise = torch.randn(w.shape, generator=g_gen, dtype=torch.float32) * std
-                w.add_(noise.to(w.device))
+                w.add_(noise.to(device=w.device, dtype=w.dtype))
         diag_null_noise = diagnose_model_lesion(ForwardOnlyModelWrapper(model), tok, atlas, lib_primary, eval_diag)
     finally:
         restore_mlp_down_weights(model, snap_mlp)
@@ -548,6 +565,8 @@ def main() -> None:
     out = {
         "model_id": args.model,
         "tag": args.tag,
+        "dtype": args.dtype,
+        "device": str(get_model_device(model)),
         "dims": dims,
         "edit_layers": edit_layers,
         "knockout_frac": args.knockout_frac,

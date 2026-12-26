@@ -11,7 +11,7 @@ This guide explains how to join **remote machines**—Linux NVIDIA CUDA, Linux A
 | **Blackboard MCP Gateway (`swarmd`)** | `http://100.125.221.19:8787` | Streamable HTTP MCP (`/mcp` & `/mcp/t/<token>`) + SQLite WAL blackboard |
 | **Live Web Dashboard** | `http://100.125.221.19:8787/swarms/reasoning-core-blb-v3` | Real-time subtask DAG, agent liveness, leases, notes, and landed commits |
 | **Health Endpoint** | `http://100.125.221.19:8787/health` | Unauthenticated liveness probe (`{"status":"ok","service":"swarmd"}`) |
-| **Coordinator Git Repo (SSH)** | `ssh://tadej@100.125.221.19/home/tadej/workspace/reasoning-core` | Source of `swarm/reasoning-core-blb-v3/integration` and target for remote worker branch pushes |
+| **Coordinator Git Repo (SSH, primary)** | `ssh://tadej@ropot-1/home/tadej/workspace/reasoning-core` *(Tailscale IP fallback: `ssh://tadej@100.125.221.19/home/tadej/workspace/reasoning-core`)* | Direct SSH push target on `ropot-1` for remote worker branches & `integration` sync |
 | **Integration Branch** | `swarm/reasoning-core-blb-v3/integration` | Verifier-gated branch managed exclusively by `swarmctl merge-loop` |
 | **Worker Branch Convention** | `swarm/reasoning-core-blb-v3/<agent_id>` | Per-worker branch pushed via SSH prior to calling `subtask_submit` |
 
@@ -22,10 +22,10 @@ This guide explains how to join **remote machines**—Linux NVIDIA CUDA, Linux A
 
 ## 2. One-Command Quickstart (`scripts/join_swarm_worker.sh`)
 
-First clone the repo over Tailscale SSH (or fetch the script from an existing checkout):
+First clone the repo directly from **`ropot-1`** over Tailscale SSH (or use the Tailscale IP fallback `ssh://tadej@100.125.221.19/home/tadej/workspace/reasoning-core`):
 
 ```bash
-git clone ssh://tadej@100.125.221.19/home/tadej/workspace/reasoning-core
+git clone ssh://tadej@ropot-1/home/tadej/workspace/reasoning-core
 cd reasoning-core
 git fetch origin swarm/reasoning-core-blb-v3/integration
 git checkout -b swarm/reasoning-core-blb-v3/bootstrap origin/swarm/reasoning-core-blb-v3/integration
@@ -88,11 +88,11 @@ What `join_swarm_worker.sh` automates:
 ### Three ways to mint a scoped worker token
 
 #### Option A: SSH loopback `agent_register` (default when `swarmd` runs with `--allow-local-anon`)
-Because `swarmd` permits loopback (`127.0.0.1`) admin calls, any host with SSH access to `tadej@100.125.221.19` can mint a scoped worker token in one command (this is what `join_swarm_worker.sh` uses automatically when neither `--token` nor `--admin-token` is passed):
+Because `swarmd` permits loopback (`127.0.0.1`) admin calls, any host with SSH access to `tadej@ropot-1` (or `tadej@100.125.221.19`) can mint a scoped worker token in one command (this is what `join_swarm_worker.sh` uses automatically when neither `--token` nor `--admin-token` is passed):
 
 ```bash
 AGENT_ID="cuda-rtx4090-01"
-ssh tadej@100.125.221.19 \
+ssh tadej@ropot-1 \
   "curl -fsS -X POST http://127.0.0.1:8787/mcp \
     -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
