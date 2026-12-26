@@ -54,109 +54,83 @@
           <span class="meta-chip" id="hero-edition-chip">Zero-Build Explainer · Open Code</span>
         </div>
 
-        <h1>Pretrained LLMs Can Mount Swappable Fact Cartridges—and Know What’s Mounted</h1>
+        <h1>Mount Swappable Fact Cartridges onto a Frozen LLM—and Know What’s Mounted</h1>
         <p class="lead prose">
-          <strong>Core–Cartridge–Bus (CCB)</strong> asks a systems question about Transformers: <em>do reasoning and factual memory live in separable places?</em> Our answer across three independent model families (<code>0.5B–1.7B</code>): <strong>not as neat folders of isolated “fact neurons,”</strong> but as a usable asymmetric split. Self-attention acts as a clean <strong>Core</strong> for routing and deduction, mid-layer MLPs accept reversible low-rank <strong>Cartridges</strong> of new facts, an explicit token <strong>Bus</strong> (<code>CoT-BUS</code>) handles multi-hop composition, and a lightweight <strong>Provenance Firewall</strong> lets the model honestly abstain when a fact isn’t mounted.
+          Prior interpretability research already showed that self-attention routes context while MLPs store associative facts. <strong>Core–Cartridge–Bus (CCB)</strong> turns that observation into a <strong>working systems abstraction</strong>: keep the pretrained <strong>Core</strong> frozen, snap custom atomic facts into mid-layer MLPs as reversible <strong>Cartridges</strong>, route multi-hop deduction over an explicit 2-step token <strong>Bus</strong>, and guard outputs with a runtime <strong>Provenance Firewall</strong> so the model says <em>“I don’t know”</em> when a fact isn’t mounted.
         </p>
 
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#examples">See the Cartridge Code &rarr;</a>
-          <a class="btn btn-secondary" href="#experiments">Hypotheses &amp; Results</a>
-          <a class="btn btn-secondary" href="#interactive">Interactive Labs</a>
+          <a class="btn btn-primary" href="#intuition">1. Read the 4 Key Terms &rarr;</a>
+          <a class="btn btn-secondary" href="#examples">Full Code &amp; Transcripts</a>
+          <a class="btn btn-secondary" href="#experiments">Experimental Validation</a>
           <a class="btn btn-secondary" href="#redteam">What Broke</a>
         </div>
 
-        <div class="stats-grid" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
-          <div class="stat-card">
-            <div class="stat-value">100%</div>
-            <div class="stat-label">Unseen-phrasing atomic recall</div>
-            <div class="stat-detail">48/48 on Qwen 0.5B, Llama 1B &amp; SmolLM2 1.7B (ppl&times; &approx; 1.00)</div>
+        <div class="code-card" style="margin: 1.5rem 0 0; max-width: 780px;">
+          <div class="code-head">
+            <span>python · what CCB lets you do in 5 lines</span>
+            <button class="copy-btn" type="button" data-copy="with transplant_db(model, world_a_cartridge):&#10;    answer = generate(model, tok, &quot;Which league is Varia in?&quot;)  # -&gt; &quot;Boreal&quot;&#10;# Exiting the `with` block restores original weights (&lt;= 4.2e-7 diff)&#10;&#10;res = query_with_uncertainty(spliced, tok, &quot;Who is Varia's mayor?&quot;, cot_bus=&quot;auto&quot;)&#10;# -&gt; &quot;I don't know&quot; (unstored relation blocked by Provenance Firewall)">Copy</button>
           </div>
-          <div class="stat-card">
-            <div class="stat-value">&le; 4.2e&minus;7</div>
-            <div class="stat-label">Weight restoration error</div>
-            <div class="stat-detail">Mount &amp; unmount reversible L04–08 cartridges with 0% Attn edits</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">0.79–0.85</div>
-            <div class="stat-label">Dynamic epistemic flip rate</div>
-            <div class="stat-detail">Bare &rarr; DB<sub>1</sub> &rarr; DB<sub>2</sub> &rarr; Bare across 48 unseen queries</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">0.96–1.00</div>
-            <div class="stat-label">Provenance Firewall AUROC</div>
-            <div class="stat-detail">Global ECE 0.073–0.113 across 6 adversarial query pools</div>
-          </div>
+          <pre><code>with transplant_db(model, world_a_cartridge):
+    answer = generate(model, tok, "Which league is Varia in?")  # -&gt; "Boreal"
+# Exiting restores exact original weights (&lt;= 4.2e-7 diff; 0% attention edits)
+
+res = query_with_uncertainty(spliced, tok, "Who is Varia's mayor?", cot_bus="auto")
+# -&gt; "I don't know"  (unstored relation blocked by Provenance Firewall)</code></pre>
         </div>
       </div>
     </section>
 
     <!-- ================================================================
-         SECTION 1: KEY CONCEPTS (TERMINOLOGY FIRST)
+         SECTION 1: TERMINOLOGY FIRST (4 PRIMARY TERMS + CLEAN DIAGRAM)
          ================================================================ -->
     <section class="section" id="intuition">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">Section 1 · Key Concepts</div>
-          <h2>Six terms you need before reading any result</h2>
+          <div class="step-kicker">Section 1 · Key Terms First</div>
+          <h2>Four concepts behind Core–Cartridge–Bus</h2>
           <p class="lead">
-            If you think of a standard Transformer as a monolithic function <code>y = f(x; &theta;)</code>, CCB simply names the functional boundaries that show up when you intervene on attention vs. mid-layer MLPs vs. late-layer MLPs.
+            Every other idea on this page builds directly on these four terms—defined before introducing any experiments or numbers.
           </p>
         </div>
 
-        <div class="grid-3">
+        <div class="grid-2">
           <article class="card card-backbone">
-            <span class="tag tag-backbone">1 · Backbone</span>
-            <h3>The Pretrained Base Model</h3>
+            <span class="tag tag-backbone">1 · Core</span>
+            <h3>The Frozen Pretrained Execution Substrate</h3>
             <p>
-              The frozen pretrained Transformer itself—embeddings, layer norms, self-attention blocks, and MLP feed-forward blocks. In CCB workflows, the Backbone is treated like an immutable CPU/runtime whose attention weights are never edited.
-            </p>
-          </article>
-
-          <article class="card card-backbone">
-            <span class="tag tag-backbone">2 · Attention Core</span>
-            <h3>The Routing &amp; Control Plane</h3>
-            <p>
-              The self-attention pathway running through the Backbone. Empirically, attention handles token copying, in-context rule following, and context-vs-memory arbitration even when MLP weights are heavily damped or completely zeroed out.
-            </p>
-          </article>
-
-          <article class="card card-library">
-            <span class="tag tag-library">3 · Dense Superposition</span>
-            <h3>Pretrained Late-MLP Memory</h3>
-            <p>
-              In late MLP layers (<code>&ell;/L &approx; 0.6–0.9</code>), pretrained world facts (e.g., <em>capital of Germany &rarr; Berlin</em>) are packed into overlapping, polysemantic directions. Because unrelated facts share the same neurons, you cannot cleanly erase all old knowledge without hurting fluency or reasoning.
+              The parts of the pretrained Transformer we treat as an immutable runtime: <strong>100% of self-attention, layer norms, embeddings, and syntax-floor MLPs</strong>. Cartridges never edit the Core—it keeps copying context, following instructions, and executing multi-hop logic cleanly.
             </p>
           </article>
 
           <article class="card card-db">
-            <span class="tag tag-db">4 · Cartridge</span>
-            <h3>Reversible Mid-Layer Fact Patch</h3>
+            <span class="tag tag-db">2 · Cartridge</span>
+            <h3>A Reversible Mid-Layer Fact Patch</h3>
             <p>
-              A small, low-rank additive weight delta (<code>&Delta;W_down = B A</code>) applied <em>only</em> to mid-layer MLP output projections (<code>&ell;/L &approx; 0.17–0.35</code>, e.g. layers 4–8 of 24) to store a custom set of atomic facts. Subtracting the delta restores the exact original weights (<code>&le; 4.2&times;10<sup>&minus;7</sup></code>).
+              A compact, low-rank additive weight delta (<code>&Delta;W_down = B A</code>) applied only to mid-layer MLP output projections (at relative depth <code>&ell;/L &approx; 0.17–0.35</code>, e.g., layers <code>4–8</code> of a 24-layer model). Subtracting the delta restores the exact original weights (<code>&le; 4.2&times;10<sup>&minus;7</sup></code> max diff).
             </p>
           </article>
 
           <article class="card card-bus">
-            <span class="tag tag-bus">5 · Bus (CoT-BUS)</span>
-            <h3>Explicit Two-Step Handoff</h3>
+            <span class="tag tag-bus">3 · Bus (CoT-BUS)</span>
+            <h3>Explicit Two-Step Token Handoff</h3>
             <p>
-              Single-pass multi-hop reasoning over edited MLP weights often fails (the <em>Knowledge-Editing Reasoning Gap</em>). <strong>CoT-BUS</strong> splits the work across the token bus: Step 1 reads the atomic fact with the Cartridge mounted; Step 2 <em>detaches</em> the Cartridge (<code>scale=0</code>) and lets the untouched Attention Core deduce over the retrieved fact.
+              A two-pass protocol that keeps fact lookup and deduction separated: <strong>Step 1</strong> queries the mounted Cartridge for an atomic fact and writes it out as tokens; <strong>Step 2</strong> <em>detaches</em> the Cartridge (<code>scale=0</code>) and passes that fact to the untouched Core so self-attention solves the rule.
             </p>
           </article>
 
           <article class="card" style="border-top: 3px solid var(--c-warn);">
-            <span class="tag tag-warn">6 · Provenance Firewall</span>
+            <span class="tag tag-warn">4 · Provenance Firewall</span>
             <h3>Auxiliary Runtime Abstention Gate</h3>
             <p>
-              An external sidecar gate <em>built alongside the cartridge</em>—<strong>not</strong> natively baked into pretrained weights. It answers or says <em>“I don’t know”</em> using <code>U(x) = q_DB(x) &middot; (1 &minus; Gate2A(x) &middot; Gate2B(x))</code>: does the prompt need external memory (<code>q_DB</code>), did the <em>mounted cartridge</em> cause the answer (<code>Gate2A</code>), and is the output sharp (<code>Gate2B</code>)?
+              A lightweight sidecar gate <em>implemented alongside the cartridge</em> (<strong>not</strong> baked into pretrained weights). It answers or outputs <em>“I don’t know”</em> by checking: (a) does the prompt need external facts (<code>q_DB</code>)? (b) did the <em>mounted cartridge</em> actually cause the prediction (<code>Gate 2A</code>)? (c) is the output sharp (<code>Gate 2B</code>)?
             </p>
           </article>
         </div>
 
-        <!-- Clean Core-Cartridge-Bus Inline SVG Diagram -->
+        <!-- Clean, Low-Text Core-Cartridge-Bus SVG Diagram -->
         <div class="diagram-frame">
-          <svg class="blb-svg" viewBox="0 0 1040 390" role="img" aria-label="Core-Cartridge-Bus (CCB) Architecture Diagram">
+          <svg class="blb-svg" viewBox="0 0 960 320" role="img" aria-label="Core-Cartridge-Bus two-step execution diagram">
             <defs>
               <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" opacity="0.65" />
@@ -169,86 +143,76 @@
               </marker>
             </defs>
 
-            <rect x="14" y="16" width="1012" height="358" rx="14" fill="var(--surface-subtle)" stroke="var(--border)" />
+            <rect x="14" y="14" width="932" height="292" rx="14" fill="var(--surface-subtle)" stroke="var(--border)" />
 
-            <text x="118" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-soft)" class="svg-mono">EARLY (L00–03)</text>
-            <text x="330" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-db)" class="svg-mono">CARTRIDGE SLOT (L04–08)</text>
-            <text x="550" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-bus)" class="svg-mono">MID ARBITRATION</text>
-            <text x="772" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-library)" class="svg-mono">LATE MLPs (L14–22)</text>
-            <text x="956" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-soft)" class="svg-mono">FIREWALL</text>
+            <!-- CORE Rail -->
+            <rect x="44" y="42" width="700" height="72" rx="12" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="2.2" />
+            <text x="394" y="74" text-anchor="middle" font-size="16" font-weight="700" fill="var(--c-backbone)">CORE  (Frozen Base Model)</text>
+            <text x="394" y="96" text-anchor="middle" font-size="12" fill="var(--ink-muted)">Self-Attention + Norms + Embeddings + Syntax MLPs &mdash; never edited</text>
 
-            <line x1="218" y1="54" x2="218" y2="305" stroke="var(--border)" stroke-dasharray="4 4" />
-            <line x1="442" y1="54" x2="442" y2="305" stroke="var(--border)" stroke-dasharray="4 4" />
-            <line x1="658" y1="54" x2="658" y2="305" stroke="var(--border)" stroke-dasharray="4 4" />
-            <line x1="895" y1="54" x2="895" y2="305" stroke="var(--border)" stroke-dasharray="4 4" />
+            <!-- Early / Mid / Late MLP slots below CORE -->
+            <rect x="44" y="142" width="180" height="68" rx="10" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+            <text x="134" y="172" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">Early MLPs</text>
+            <text x="134" y="191" text-anchor="middle" font-size="11" fill="var(--ink-soft)">Syntax floor (frozen)</text>
 
-            <!-- Attention Core Rail -->
-            <rect x="34" y="64" width="845" height="60" rx="10" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.8" />
-            <text x="52" y="88" font-size="13" font-weight="700" fill="var(--c-backbone)">ATTENTION CORE — 100% Frozen Self-Attention + Norms + Embeddings</text>
-            <text x="52" y="108" font-size="11.5" fill="var(--ink-muted)">Copies context, executes in-context rules, mediates routing. Never mutated when mounting/unmounting cartridges.</text>
+            <rect x="254" y="138" width="246" height="76" rx="10" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="2.4" stroke-dasharray="6 3" />
+            <text x="377" y="168" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--c-db)">CARTRIDGE  (Plug-In)</text>
+            <text x="377" y="188" text-anchor="middle" font-size="11.5" fill="var(--ink-muted)">Mid-layer MLPs &middot; &ell;/L &approx; 0.17–0.35</text>
+            <text x="377" y="204" text-anchor="middle" font-size="10.5" fill="var(--c-pass)" class="svg-mono">mount / unmount via `with`</text>
 
-            <!-- Residual Stream -->
-            <rect x="34" y="144" width="845" height="42" rx="8" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.5" />
-            <text x="52" y="169" font-size="12" font-weight="700" fill="var(--c-bus)">RESIDUAL STREAM  ·  Compact rotated subspaces (e.g. L18 rank-8 isA register, IIAcc = 1.000 on held-out leaves)</text>
+            <rect x="530" y="142" width="214" height="68" rx="10" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+            <text x="637" y="172" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">Late MLPs</text>
+            <text x="637" y="191" text-anchor="middle" font-size="11" fill="var(--ink-soft)">Pretrained facts (overlapping)</text>
 
-            <line x1="118" y1="124" x2="118" y2="142" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
-            <line x1="330" y1="124" x2="330" y2="142" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
-            <line x1="550" y1="124" x2="550" y2="142" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
-            <line x1="772" y1="124" x2="772" y2="142" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
+            <!-- Vertical connectors to CORE -->
+            <line x1="134" y1="142" x2="134" y2="116" stroke="currentColor" opacity="0.55" stroke-width="1.6" marker-end="url(#arrow-ink)" />
+            <line x1="377" y1="138" x2="377" y2="116" stroke="#d97706" stroke-width="2.2" marker-end="url(#arrow-db)" />
+            <line x1="637" y1="142" x2="637" y2="116" stroke="currentColor" opacity="0.55" stroke-width="1.6" marker-end="url(#arrow-ink)" />
 
-            <!-- Bottom MLPs -->
-            <rect x="34" y="210" width="168" height="86" rx="10" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
-            <text x="118" y="236" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">Early Token MLPs</text>
-            <text x="118" y="256" text-anchor="middle" font-size="11" fill="var(--ink-muted)">Subword &amp; syntax floor</text>
-            <text x="118" y="276" text-anchor="middle" font-size="10.5" fill="var(--c-backbone)" class="svg-mono">Always frozen</text>
+            <!-- Provenance Firewall -->
+            <rect x="778" y="42" width="142" height="168" rx="12" fill="var(--surface)" stroke="var(--c-warn)" stroke-width="2" />
+            <text x="849" y="74" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">PROVENANCE</text>
+            <text x="849" y="92" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">FIREWALL</text>
+            <line x1="798" y1="106" x2="900" y2="106" stroke="var(--border)" />
+            <text x="849" y="130" text-anchor="middle" font-size="11" fill="var(--ink-muted)">From Cartridge?</text>
+            <rect x="796" y="146" width="106" height="24" rx="5" fill="var(--c-pass-bg)" stroke="var(--c-pass)" />
+            <text x="849" y="162" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--c-pass)">Answer</text>
+            <rect x="796" y="176" width="106" height="24" rx="5" fill="var(--c-fail-bg)" stroke="var(--c-fail)" />
+            <text x="849" y="192" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--c-fail)">&ldquo;I don&rsquo;t know&rdquo;</text>
 
-            <rect x="234" y="210" width="192" height="86" rx="10" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="2" stroke-dasharray="6 3" />
-            <text x="330" y="234" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-db)">Swappable Cartridge</text>
-            <text x="330" y="254" text-anchor="middle" font-size="11" fill="var(--ink)">W_down + scale * &Delta;W_down</text>
-            <text x="330" y="274" text-anchor="middle" font-size="10.5" fill="var(--c-pass)" class="svg-mono">100% recall · restore &le; 4.2e-7</text>
+            <line x1="744" y1="78" x2="776" y2="78" stroke="#7c3aed" stroke-width="2.2" marker-end="url(#arrow-bus)" />
 
-            <rect x="458" y="210" width="184" height="86" rx="10" fill="var(--surface)" stroke="var(--c-bus)" stroke-width="1.5" />
-            <text x="550" y="236" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">Arbitration Layers</text>
-            <text x="550" y="256" text-anchor="middle" font-size="11" fill="var(--ink-muted)">Context vs. prior memory</text>
-            <text x="550" y="276" text-anchor="middle" font-size="10.5" fill="var(--c-bus)" class="svg-mono">Conflict AUROC = 1.000</text>
+            <!-- Clean 2-Step BUS Loop -->
+            <rect x="44" y="242" width="380" height="44" rx="22" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.8" />
+            <text x="234" y="268" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-db)">BUS Step 1 (Cartridge ON):  &ldquo;Varia&rdquo; &rarr; &ldquo;Boreal&rdquo;</text>
 
-            <rect x="674" y="210" width="204" height="86" rx="10" fill="var(--c-library-bg)" stroke="var(--c-library)" stroke-width="1.8" />
-            <text x="776" y="236" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-library)">Dense Superposition</text>
-            <text x="776" y="256" text-anchor="middle" font-size="11" fill="var(--ink-muted)">Pretrained world facts live here</text>
-            <text x="776" y="276" text-anchor="middle" font-size="10.5" fill="var(--ink-soft)" class="svg-mono">Hard to erase cleanly (86–94% left)</text>
+            <line x1="426" y1="264" x2="496" y2="264" stroke="#7c3aed" stroke-width="2.4" marker-end="url(#arrow-bus)" />
 
-            <line x1="118" y1="210" x2="118" y2="188" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
-            <line x1="330" y1="210" x2="330" y2="188" stroke="#d97706" stroke-width="2" marker-end="url(#arrow-db)" />
-            <line x1="550" y1="210" x2="550" y2="188" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arrow-bus)" />
-            <line x1="776" y1="210" x2="776" y2="188" stroke="currentColor" opacity="0.55" stroke-width="1.5" marker-end="url(#arrow-ink)" />
-
-            <!-- Sidecar Firewall -->
-            <rect x="908" y="64" width="104" height="232" rx="10" fill="var(--surface)" stroke="var(--ink-soft)" stroke-width="1.6" />
-            <text x="960" y="90" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">Provenance</text>
-            <text x="960" y="105" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">Firewall</text>
-            <rect x="918" y="118" width="84" height="42" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" />
-            <text x="960" y="135" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--c-backbone)" class="svg-mono">q_DB</text>
-            <text x="960" y="150" text-anchor="middle" font-size="9.2" fill="var(--ink-muted)">Needs DB?</text>
-            <rect x="918" y="169" width="84" height="48" rx="6" fill="var(--c-db-bg)" stroke="var(--c-db)" />
-            <text x="960" y="186" text-anchor="middle" font-size="9.6" font-weight="700" fill="var(--c-db)" class="svg-mono">G2A &times; G2B</text>
-            <text x="960" y="200" text-anchor="middle" font-size="8.8" fill="var(--ink-muted)">From cartridge?</text>
-            <rect x="918" y="226" width="84" height="58" rx="6" fill="var(--c-pass-bg)" stroke="var(--c-pass)" />
-            <text x="960" y="244" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--c-pass)">Answer</text>
-            <text x="960" y="258" text-anchor="middle" font-size="9" fill="var(--ink-muted)">or</text>
-            <text x="960" y="273" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--c-fail)">Abstain</text>
-
-            <line x1="879" y1="165" x2="906" y2="165" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrow-bus)" />
-
-            <!-- CoT-BUS loop -->
-            <path d="M 960 296 L 960 342 L 118 342 L 118 300" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-dasharray="7 4" marker-end="url(#arrow-bus)" />
-            <rect x="280" y="325" width="500" height="32" rx="16" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.5" />
-            <text x="530" y="345" text-anchor="middle" font-size="11.2" font-weight="700" fill="var(--c-bus)">
-              TOKEN BUS (CoT-BUS): Step 1 read atomic fact &rarr; Step 2 detach cartridge (scale=0) &amp; deduce in Attention Core
-            </text>
+            <rect x="498" y="242" width="422" height="44" rx="22" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.8" />
+            <text x="709" y="268" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-bus)">BUS Step 2 (Cartridge OFF):  Core deduces &ldquo;Boreal &rarr; silver&rdquo;</text>
           </svg>
           <p class="diagram-caption">
-            <strong>Core–Cartridge–Bus Architecture:</strong> Self-attention remains untouched. Custom facts mount reversibly into mid-layer MLP projections (<code>L04–08</code>); pretrained facts live in overlapping late-MLP superposition (<code>L14–22</code>). Rather than attempting destructive weight erasure, the sidecar Provenance Firewall checks whether the <em>mounted cartridge</em> caused the top prediction and routes multi-hop deduction back through the clean Attention Core via <code>CoT-BUS</code>.
+            <strong>How the 4 pieces interact:</strong> Mount a <strong>Cartridge</strong> into mid-layer MLPs inside the frozen <strong>Core</strong>. The <strong>Provenance Firewall</strong> filters out unstored and stale pretrained answers. For multi-hop questions, the <strong>Bus (<code>CoT-BUS</code>)</strong> reads the atomic fact in Step 1, then detaches the Cartridge so the Core executes the rule cleanly in Step 2.
           </p>
+        </div>
+
+        <!-- Two CS Design Questions Directly Under the Diagram -->
+        <div class="grid-2" style="margin-top: 1.5rem;">
+          <article class="card">
+            <span class="tag tag-db">Design Q1 · Layer Selection</span>
+            <h3>How do we pick layers <code>L04–L08</code>? Is that arbitrary?</h3>
+            <p>
+              No—it comes from profiling relative depth (<code>&ell;/L &approx; 0.17–0.35</code>, e.g. <code>L04–08</code> on 24-layer Qwen/SmolLM2 and <code>L02–06</code> on 16-layer Llama-3.2-1B). Early layers (<code>&ell;/L &lt; 0.15</code>) hold the syntax floor (editing explodes perplexity). Late layers (<code>&ell;/L &gt; 0.60</code>) hold dense pretrained fact readout (editing adds <code>1.28–1.83&times;</code> perplexity damage). Mid layers hit the sweet spot: <strong><code>100%</code> recall at <code>ppl&times; &approx; 1.00</code></strong>. Running <code>python -m rcore atlas</code> profiles this band for a new model automatically.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="tag tag-backbone">Design Q2 · Minimal Core?</span>
+            <h3>Is the Core the whole base model, or can it be stripped down?</h3>
+            <p>
+              It depends on the task. For <strong>0-decode classification and routing</strong> (yes/no gates without generating prose), you <em>can</em> delete <strong>98%–100% of MLPs</strong>—and fact-vs-logic routing actually <em>improves</em> (<code>0.21 &rarr; 0.87</code> AUROC on Qwen 0.5B). For <strong>fluent text generation</strong> in dense <code>0.5B–1.7B</code> models, late MLPs pack syntax and world facts into overlapping neurons (<em>dense superposition</em>), so deleting &gt;80% breaks prose. That is why for generation, CCB keeps the base model intact and frozen as the <strong>Core</strong> rather than trying to carve out a tiny standalone sub-network.
+            </p>
+          </article>
         </div>
       </div>
     </section>
@@ -417,6 +381,29 @@ Answer:</div>
           <p class="lead">
             Every core experiment was evaluated on distinct pretrained architectures with strict entity, 3-char prefix, and <strong>3-way template disjointness</strong> (<code>Train &cap; Gate-Cal &cap; Eval = &empty;</code>): <strong>Qwen2.5-0.5B-Instruct</strong> (24L, GQA), <strong>Llama-3.2-1B-Instruct</strong> (16L, GQA), and <strong>SmolLM2-1.7B-Instruct</strong> (24L, MHA).
           </p>
+        </div>
+
+        <div class="stats-grid" style="grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 1.75rem;">
+          <div class="stat-card">
+            <div class="stat-value">100%</div>
+            <div class="stat-label">Unseen-phrasing atomic recall</div>
+            <div class="stat-detail">48/48 on Qwen 0.5B, Llama 1B &amp; SmolLM2 1.7B (ppl&times; &approx; 1.00)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">&le; 4.2e&minus;7</div>
+            <div class="stat-label">Weight restoration error</div>
+            <div class="stat-detail">Exact detach after mounting L04–08 cartridges (0% Attn edits)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">0.79–0.85</div>
+            <div class="stat-label">Dynamic epistemic flip rate</div>
+            <div class="stat-detail">Bare &rarr; DB<sub>1</sub> &rarr; DB<sub>2</sub> &rarr; Bare across 48 unseen queries</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">0.96–1.00</div>
+            <div class="stat-label">Provenance Firewall AUROC</div>
+            <div class="stat-detail">Global ECE 0.073–0.113 across 6 adversarial query pools</div>
+          </div>
         </div>
 
         <div class="table-wrap">
