@@ -29,6 +29,9 @@ dev = [
     "pytest>=8.0.0",
 ]
 
+[project.scripts]
+rcore = "rcore.cli:main"
+
 [tool.setuptools.packages.find]
 include = ["rcore*"]
 
