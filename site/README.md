@@ -1,9 +1,9 @@
-# BLB Theory Static Web Explainer (`site/`)
+# Core–Cartridge–Bus (CCB) Theory Static Web Explainer (`site/`)
 
-A **zero-build, immediately publishable** static web presentation of **Backbone–Library–Bus (BLB) Theory** for AI engineering and mechanistic interpretability readers.
+A **zero-build, immediately publishable** static web presentation of **Core–Cartridge–Bus (CCB) Theory** for AI engineering and mechanistic interpretability readers. *(Earlier v1/v2 lab notes referred to this framework as Backbone–Library–Bus / BLB before Carbon red-teaming downgraded Fine-9 MLP Library books to a diagnostic Circuit Atlas over macro hybrid regimes and dense superposition.)*
 
-> **Current Status:** `Preliminary — v2 GPU validation in progress`  
-> Grounded strictly in verified repository experiments (`exp01`–`exp05`, Battery A `exp06`, Battery B `exp07`), Carbon's 4 unpatched red-team falsification probes (`reports/redteam_falsification_*.json`), the `rcore` CLI, and the `examples/` suite. Pending `exp06_v2`, `exp07_v2`, `exp08`, and 3rd-family scaling slots are explicitly tagged via `site/data/metrics.json`.
+> **Current Status:** `Verified CCB v3 · Qwen2.5-0.5B & SmolLM2-1.7B`  
+> Grounded strictly in verified repository experiments (`exp01`–`exp05`, Battery A `exp06` & `exp06_v2`, Battery B `exp07` & `exp07_v2`, `exp08` Micro-Jev), Carbon's 4 unpatched red-team falsification probes (`reports/redteam_falsification_*.json`), the `rcore` CLI, and the `examples/` suite. 3rd-family GPU replication (`t7-third-family-scale`) is tracked in `site/data/metrics.json`.
 
 ---
 
@@ -17,7 +17,7 @@ site/
 ├── data/
 │   └── metrics.json       # Single source of truth for all verified numbers & pending v2 slots
 ├── assets/
-│   └── figures/           # 15 verified PNG figures copied from reports/figures/ (exp01–exp07)
+│   └── figures/           # 27 verified PNG figures (5 editorial CCB + exp01–exp08 + v2)
 └── README.md              # This file
 ```
 
