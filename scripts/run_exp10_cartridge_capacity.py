@@ -360,11 +360,8 @@ def _forward_truncated_down_inputs(
 
     def _cap(li: int):
         def _h(_m: nn.Module, inp: Tuple[torch.Tensor, ...], _o: torch.Tensor) -> None:
-            # Capture last valid token per batch row
-            x = inp[0]
-            lens = attention_mask.sum(dim=1) - 1
-            b_idx = torch.arange(x.shape[0], device=x.device)
-            acts[li] = x[b_idx, lens, :].detach().float()
+            # Capture last valid token per batch row (left-padded by _tokenize_padded -> index -1)
+            acts[li] = inp[0][:, -1, :].detach().float()
         return _h
 
     for li in target_layers:
@@ -391,8 +388,16 @@ def _forward_truncated_down_inputs(
 
 
 def _tokenize_padded(tok: Any, texts: Sequence[str], dev: torch.device) -> Tuple[torch.Tensor, torch.Tensor]:
-    enc = tok(list(texts), padding=True, truncation=True, max_length=128, return_tensors="pt", add_special_tokens=False)
-    return enc["input_ids"].to(dev), enc["attention_mask"].to(dev)
+    """Always left-pad so index -1 is strictly the final real prompt token for every tokenizer."""
+    pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    seqs = [tok.encode(t, add_special_tokens=False)[:128] for t in texts]
+    max_len = max(1, max(len(s) for s in seqs))
+    ids = torch.full((len(seqs), max_len), pad_id, dtype=torch.long)
+    am = torch.zeros((len(seqs), max_len), dtype=torch.long)
+    for bi, s in enumerate(seqs):
+        ids[bi, max_len - len(s) :] = torch.tensor(s, dtype=torch.long)
+        am[bi, max_len - len(s) :] = 1
+    return ids.to(dev), am.to(dev)
 
 
 @torch.no_grad()
@@ -418,17 +423,18 @@ def _batched_eval_next_token(
     for i0 in range(0, len(prompts), batch_size):
         chunk = prompts[i0 : i0 + batch_size]
         ids, am = _tokenize_padded(tok, chunk, dev)
-        lens = am.sum(dim=1) - 1
-        b_idx = torch.arange(ids.shape[0], device=dev)
 
         batch_acts: Dict[int, torch.Tensor] = {}
         handles = []
         for li in target_layers:
             def _h(_m: nn.Module, inp: Tuple[torch.Tensor, ...], _o: torch.Tensor, _li=li) -> None:
-                batch_acts[_li] = inp[0][b_idx, lens, :].detach().float().cpu()
+                batch_acts[_li] = inp[0][:, -1, :].detach().float().cpu()
             handles.append(layers[li].mlp.down_proj.register_forward_hook(_h))
         try:
-            logits = model(input_ids=ids, attention_mask=am, use_cache=False).logits[b_idx, lens, :].float()
+            try:
+                logits = model(input_ids=ids, attention_mask=am, use_cache=False, logits_to_keep=1).logits[:, -1, :].float()
+            except TypeError:
+                logits = model(input_ids=ids, attention_mask=am, use_cache=False).logits[:, -1, :].float()
         finally:
             for h in handles:
                 h.remove()
@@ -485,9 +491,10 @@ def _batched_eval_probs_subset(
     for i0 in range(0, len(prompts), batch_size):
         chunk = prompts[i0 : i0 + batch_size]
         ids, am = _tokenize_padded(tok, chunk, dev)
-        lens = am.sum(dim=1) - 1
-        b_idx = torch.arange(ids.shape[0], device=dev)
-        lg = model(input_ids=ids, attention_mask=am, use_cache=False).logits[b_idx, lens, :].float()
+        try:
+            lg = model(input_ids=ids, attention_mask=am, use_cache=False, logits_to_keep=1).logits[:, -1, :].float()
+        except TypeError:
+            lg = model(input_ids=ids, attention_mask=am, use_cache=False).logits[:, -1, :].float()
         lg = torch.nan_to_num(lg, nan=0.0, posinf=1e4, neginf=-1e4)
         if spec_t is not None and spec_t.numel() > 0:
             lg.index_fill_(-1, spec_t[spec_t < lg.shape[-1]], -1e9)
@@ -712,7 +719,7 @@ def _train_cartridge(
                 k_ids, k_am, k_base_p = kl_cache[int(rng.integers(0, len(kl_cache)))]
                 k_lg = model(input_ids=k_ids, attention_mask=k_am, use_cache=False).logits[:, -16:, :].float()
                 k_lp = F.log_softmax(k_lg, dim=-1)
-                kl = F.kl_div(k_lp, k_base_p.to(dev), reduction="batchmean")
+                kl = F.kl_div(k_lp, k_base_p.to(dev), reduction="batchmean") / float(k_lp.shape[1])
                 loss = loss + kl_weight * kl
 
             # Negative-relation activation suppression (k_null = 8 per step!)
@@ -888,7 +895,7 @@ def _evaluate_run(
     cal_old_prompts = [it.prompt for it in bench["F_cal"][:32]]
     cal_neg_known = [wrap_qa(f"Who was {e}'s founder?") for e in in_ents_sub[:32]]
 
-    snap = {li: patch.mods[li].weight.detach().clone() for li in patch.layers}
+    snap = {li: patch.mods[li].weight.detach().cpu().clone() for li in patch.layers}
     with patch.mounted():
         # Open-vocab recall & error taxonomy on eval
         ev_top1, _, ev_me, ev_acts = _batched_eval_next_token(model, tok, eval_prompts, special_ids=special_ids, target_layers=patch.layers)
@@ -916,7 +923,7 @@ def _evaluate_run(
         _, _, _, ood_acts = _batched_eval_next_token(model, tok, ood_prompts, special_ids=special_ids, target_layers=patch.layers)
 
     # Verify exact restoration
-    restore_diff = max(float((patch.mods[li].weight - snap[li]).abs().max().item()) for li in patch.layers)
+    restore_diff = max(float((patch.mods[li].weight.detach().cpu() - snap[li]).abs().max().item()) for li in patch.layers)
 
     # Recall & error taxonomy
     ev_ids = ev_top1.numpy()
