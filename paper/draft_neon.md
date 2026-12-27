@@ -67,7 +67,7 @@ CCBG sits at the intersection of parametric memory augmentation, mechanistic int
 
 **MLP memory and 2026 adapter capacity laws.** Geva et al. (2021) modeled feed-forward layers as key-value memories, and Meng et al. (2022a,b) localized factual recall to mid-layer MLPs. Three 2026 studies directly inform CCBG: Tan, Du, and Feng (2026) measure adapter capacity at `2.0–3.4 bits/param` and show MLPs store more information per parameter than attention, corroborating MLP-only cartridges; Xu et al. (2026) establish power laws with sharp token-level phase transitions for verbatim recall (observed at `r* = 2` in `exp10_v2`); and Back et al. (2026) evaluate LoRA as modular parametric memory outside RAG windows (benchmarked in `exp11`).
 
-**Attention routing, mechanistic abstention, and recall order.** Olsson et al. (2022), Yu et al. (2023), and Ortu et al. (2024) established that attention heads copy context and arbitrate conflicts with parametric priors, grounding our Attention Purity constraint. Recently, Nguyen et al. (2026) mapped sparse Commit-Abstain Circuits (CAC), Itai, Hirako, and Yamagiwa (2026) isolated middle-layer abstention directions, and *ConfuseBench* (2026) separated missing context, parametric gaps, and ambiguity; `exp13` tests whether single-pass CAC probes can replace CCBG's two-pass egress. Meanwhile, Agarwal (2026) proved relation signals become generation-controlling 10–16 layers before entity answers, directly enabling our `g_rel` ingress filter (`exp14`).
+**Attention routing, mechanistic abstention, and recall order.** Olsson et al. (2022), Yu et al. (2023), and Ortu et al. (2024) established that attention heads copy context and arbitrate conflicts with parametric priors, grounding our Attention Purity constraint. Recently, Nguyen et al. (2026) mapped sparse Commit-Abstain Circuits (CAC), Itai, Hirako, and Yamagiwa (2026) isolated middle-layer abstention directions, and Liu et al. (2026) (*ConfuseBench*) separated missing context, parametric gaps, and ambiguity; `exp13` tests whether single-pass CAC probes can replace CCBG's two-pass egress. Meanwhile, Agarwal (2026) proved relation signals become generation-controlling 10–16 layers before entity answers, directly enabling our `g_rel` ingress filter (`exp14`).
 
 **Multi-hop editing and zero-SGD reasoning cores.** Zhong et al. (2023) and Cohen et al. (2024) exposed single-pass multi-hop editing failures. Zhang et al. (2024, IFMET) and Yang et al. (2026, ACE) edit deeper MLP Query–Value (Q–V) pathways to bridge implicit hops, which `exp12` benchmarks against CCBG's explicit two-pass Bus. Finally, Sengupta (2026, `ParkingSoman/Cale_Experimentation`) extracted a `2.96B` pure-BF16 reasoning core (`Qwen4-35B-A3B-3B-Reasoning-Core-BF16`) from `Qwen/Qwen4-35B-A3B` with zero SGD and zero trivia leaks, providing our seventh checkpoint (`exp09`).
 
@@ -217,27 +217,27 @@ Three six-model ablations tested whether CCBG could drop the Bus, drop the bare 
 ## References
 
 - Agarwal, D. (2026). Relation Before Entity: Deferred Commitment in Language Model Factual Recall. *ICML 2026 Mechanistic Interpretability Workshop*, arXiv:2609.17537.
-- Back, S., et al. (2026). Understanding LoRA as Knowledge Memory: An Empirical Analysis. *ICML 2026*, arXiv:2603.01097.
+- Back, S., Lee, D., Kang, N., Lee, T., Hong, S. K., Gwon, Y., & Ahn, S. (2026). Understanding LoRA as Knowledge Memory: An Empirical Analysis. *ICML 2026*, arXiv:2603.01097.
 - Cohen, R., Biran, E., Yoran, O., Globerson, A., & Geva, M. (2024). Evaluating the Ripple Effects of Knowledge Editing in Language Models. *Transactions of the Association for Computational Linguistics (TACL)*, 12, 283–298.
-- ConfuseBench Contributors (2026). ConfuseBench: Distinguishing Missing Context, Parametric Knowledge Gaps, and Query Ambiguity in LLM Abstention. *Preprint*.
+- Liu, J., Peng, J., Wu, X., Li, X., Ge, T., Zheng, B., & Liu, Y. (2026). Do not Abstain! Identify and Solve the Uncertainty. *ACL*.
 - Geiger, A., Wu, Z., Potts, C., Icard, T., & Goodman, N. (2023). Finding Alignments Between Interpretable Causal Variables and Distributed Neural Representations (DAS). *Causal Learning and Reasoning (CLeaR)*.
 - Geva, M., Schuster, R., Berant, J., & Levy, O. (2021). Transformer Feed-Forward Layers Are Key-Value Memories. *EMNLP 2021*.
 - Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., & Chen, W. (2022). LoRA: Low-Rank Adaptation of Large Language Models. *ICLR 2022*.
-- Itai, T., Hirako, S., & Yamagiwa, H. (2026). Abstention Direction in Large Language Models: Mechanistic Interpretability of Abstention Across Query Ambiguity, Knowledge Limits, and Safety Alignment. *arXiv:2611.20441*.
+- Itai, K., Hirako, J., & Yamagiwa, H. (2026). Abstention Direction in Large Language Models: Mechanistic Interpretability of Abstention Across Query Ambiguity, Knowledge Limits, and Safety Alignment. *arXiv:2611.20441*.
 - Makelov, A., Lange, G., & Nanda, N. (2024). Is This the Subspace You Are Looking For? An Interpretability Illusion for Subspace Activation Patching. *ICLR 2024*.
 - Meng, K., Bau, D., Andonian, A., & Belinkov, Y. (2022a). Locating and Editing Factual Associations in GPT (ROME). *NeurIPS 2022*.
 - Meng, K., Sharma, A. S., Andonian, A., Belinkov, Y., & Bau, D. (2022b). Mass-Editing Memory in a Transformer (MEMIT). *ICLR 2023* (arXiv:2210.07229).
-- Nguyen, T., et al. (2026). The Commit-Abstain Circuit: Why Language Models Hallucinate Instead of Abstaining. *NeurIPS 2026*, arXiv:2609.32964.
+- Nguyen, V., Xu, Z., Chan, J., He, E., Xia, F., Luo, R., Cambria, E., & Zhang, X. (2026). The Commit-Abstain Circuit: Why Language Models Hallucinate Instead of Abstaining. *NeurIPS 2026*, arXiv:2609.32964.
 - Olsson, C., Elhage, N., Nanda, N., Joseph, N., DasSarma, N., Henighan, T., et al. (2022). In-Context Learning and Induction Heads. *Transformer Circuits Thread*.
 - Ortu, F., Jin, Z., Doimo, D., Sachan, M., Cazzaniga, A., & Laio, A. (2024). Competition of Mechanisms: Tracing How Language Models Handle Facts and Counterfactuals. *ACL 2024*.
 - Sengupta, S. (`ParkingSoman`) (2026). *Cale Experimentation & Qwen4-35B-A3B-3B-Reasoning-Core-BF16* (extracted from `Qwen/Qwen4-35B-A3B`, Apache-2.0). GitHub: `ParkingSoman/Cale_Experimentation`; HuggingFace: `parkingsoman/Qwen4-35B-A3B-3B-Reasoning-Core-BF16`.
-- Tan, Z., Du, Y., & Feng, J. (2026). How Many Bits Can an Adapter Write? Measuring the Capacity and Memorization of Parameter-Efficient Fine-Tuning. *arXiv:2607.21351*.
+- Tan, K., Du, H., & Feng, Y. (2026). How Much Can a LoRA Adapter Memorize? Measuring Adapter Capacity in Bits. *arXiv:2607.21351*.
 - Wu, Z., Geiger, A., Icard, T., Potts, C., & Goodman, N. (2023). Interpretability at Scale: Identifying Causal Mechanisms in Alpaca (Boundless DAS). *NeurIPS 2023*.
 - Wu, Z., Arora, A., Wang, Z., Geiger, A., Jurafsky, D., Manning, C. D., & Potts, C. (2024). ReFT: Representation Finetuning for Language Models. *NeurIPS 2024*.
-- Xu, H., et al. (ZJUNLP) (2026). How LoRA Remembers? A Parametric Memory Law for LLM Finetuning. *arXiv:2605.30260*.
-- Yang, Z., et al. (2026). ACE: Attribution-Controlled Knowledge Editing for Multi-hop Factual Recall. *ICLR 2026*, arXiv:2510.07896.
+- Xu, Z., Hong, H., Yu, L., Cui, B., Huang, L., Xue, H., & Zhang, N. (2026). How LoRA Remembers? A Parametric Memory Law for LLM Finetuning. *arXiv:2605.30260*.
+- Yang, J., Fan, Y., Lai, S., Wu, S., Tang, J., Kang, C., Guo, Z., & Yue, Y. (2026). ACE: Attribution-Controlled Knowledge Editing for Multi-hop Factual Recall. *ICLR 2026*, arXiv:2510.07896.
 - Yu, Q., Merullo, J., & Pavlick, E. (2023). Characterizing Mechanisms for Factual Recall in Language Models. *EMNLP 2023*.
-- Zhang, Z., et al. (2024). IFMET: Investigating and Enhancing Multi-Hop Knowledge Editing via Information Flow. *arXiv:2410.06331*.
+- Zhang, Z., Li, Y., Kan, Z., Cheng, K., Hu, L., & Wang, D. (2024). Locate-then-edit for Multi-hop Factual Recall under Knowledge Editing. *arXiv:2410.06331*.
 - Zhong, Z., Wu, Z., Manning, C. D., Potts, C., & Chen, D. (2023). MQuAKE: Assessing Knowledge Editing in Language Models via Multi-Hop Questions. *EMNLP 2023*.
 
 ---
