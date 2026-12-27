@@ -1,0 +1,304 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[letterpaper,top=0.62in,bottom=0.62in,left=0.60in,right=0.60in,columnsep=0.24in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{times}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage[round]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+
+\setlength{\parskip}{0.22em}
+\setlength{\parindent}{1.0em}
+
+\title{\textbf{Core--Cartridge--Bus--Gate (CCBG): Reversible, Provenance-Gated Parametric Memory for Language Models}}
+
+\author{
+  Tadej \v{S}tajner \\
+  \texttt{tadej.tadej@gmail.com}
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Pretrained language models fuse procedural reasoning with static trivia inside the same dense weights, violating three knowledge-engineering invariants: compact structured encoding outside the context window, fine-grained revocability without retraining, and safety by construction against confabulation. We introduce \textbf{Core--Cartridge--Bus--Gate (CCBG)}, a runtime architecture that freezes the base Transformer as the reasoning \textbf{Core} ($0\%$ of self-attention modified), compiles portable $(s, p, o)$ triples into compact ($0.55\text{--}2.81\text{ MB}$ fp16) reversible mid-layer MLP \textbf{Cartridges}, resolves multi-hop rules over a two-pass token \textbf{Bus} ($\gamma \leftarrow 0$ on Pass 2), and enforces provenance via a two-stage \textbf{Gate} pairing an entity-free relation ingress filter ($g_{\text{rel}}$, $3.5\text{--}16.0\text{ KB}$ fp16) with a bare-versus-mounted conjunctive egress filter ($q_{\text{DB}} \times c_{\text{DB}}$). Across seven checkpoints from four model families ($0.5\text{B--}8\text{B}$, including a zero-SGD stripped \texttt{Qwen4-3B} reasoning core) under strict entity and three-way template disjointness, CCBG reaches $100\%$ ($48/48$) unseen-phrasing recall at $0.97\text{--}1.05\times$ prose perplexity, $0.0\%$ partial-swap cross-talk ($60.4\%\text{--}85.4\%$ bidirectional flip), $97.2\%\text{--}100\%$ out-of-scope trivia abstention on dense models ($93.8\%$ on \texttt{Qwen4-3B}), and Global Selective ECE improving $2.9\times$ with scale from $0.113$ ($0.5\text{B}$) to $0.039$ ($8\text{B}$). CCBG outperforms both standard and steel-manned refusal-SFT LoRA ($0.0\%$ OOD abstention and $0.0\%\text{--}16.7\%$ toggle flip across three models), while controlled ablations explain why explicit two-pass Bus and Egress stages remain necessary alongside $r^* = 2$ capacity scaling ($N = 96$).
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Software systems never compile a mutable database into a processor's microcode, deploy it without a schema, and hope it refuses queries for missing tables. Yet monolithic pretrained language models operate in precisely this manner, entangling syntax, reasoning, and static trivia inside the same dense weight matrices. From a knowledge-engineering standpoint, this entanglement breaks three invariants: (i) \emph{encoding structured knowledge} compactly without paying recurring context-window token costs, (ii) \emph{fine-grained control and revocability} to inspect, mount, swap, or detach domain facts instantaneously with zero residual recall, and (iii) \emph{safety by construction}, where missing facts trigger abstention through architectural provenance rather than brittle RLHF or supervised refusal heuristics.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig1_architecture.png}
+  \caption{\textbf{Overview of Core--Cartridge--Bus--Gate (CCBG).} \emph{(a)} Standard monolithic Transformers fuse parametric trivia and context routing across mid- and late-layer weights, causing unrevocable memorization and OOD confabulation. \emph{(b)} CCBG freezes $100\%$ of self-attention and base weights (\textbf{Core}), mounts a compact rank-16 patch $W_{\text{down}}x + \gamma g_{\text{rel}} B(Ax)$ in profiled mid-layer MLPs (\textbf{Cartridge}), brackets execution with entity-free Ingress ($g_{\text{rel}}$) and bare-versus-mounted Egress ($q_{\text{DB}} \times c_{\text{DB}}$) checks (\textbf{Gate}), and routes verified Pass-1 facts into a $\gamma \leftarrow 0$ Pass-2 deduction call (\textbf{Bus}).}
+  \label{fig:architecture}
+\end{figure*}
+
+Existing memory augmentation paradigms satisfy only subsets of these invariants. Retrieval-augmented generation (RAG) preserves inspectability and revocability, but scales inference cost with prompt length and falls back to parametric priors when retrieved context is incomplete. Low-rank adaptation \citep[LoRA;][]{hu2022lora} writes compact weight deltas, yet standard adapters modify attention and MLP projections jointly, risk prose drift, and lack causal ownership; even refusal-supervised LoRA learns surface predicate triggers rather than verifying mounted facts (Section~\ref{sec:lora}). Direct weight editors such as ROME and MEMIT \citep{meng2022locating,meng2022mass} target mid-layer MLPs, but mutate weights permanently, drift under sequential updates, provide no abstention gate, and fail single-pass multi-hop composition \citep{zhong2023mquake,cohen2024evaluating}.
+
+We present \textbf{Core--Cartridge--Bus--Gate (CCBG)}, a systems architecture for reversible, provenance-gated parametric memory (Figure~\ref{fig:architecture}).\footnote{Earlier working drafts used Backbone--Library--Bus (BLB) and Core--Cartridge--Bus (CCB) before red-teaming falsified fine-grained MLP ``books'' and promoted the Gate to a first-class block; code identifiers remain backward-compatible.} CCBG enforces four explicit contracts over an unmodified Transformer stack: the frozen \textbf{Core} ($100\%$ of self-attention, layer norms, embeddings, and non-band MLPs untouched); compact ($0.55\text{--}2.81\text{ MB}$ fp16) reversible rank-16 mid-layer MLP \textbf{Cartridges} compiled from portable RDF Turtle or YAML $(s, p, o)$ triples and bound via \texttt{ModelProfile} and \texttt{ModelFingerprint}; a two-stage \textbf{Gate} combining an entity-free relation ingress filter ($g_{\text{rel}}$, $3.5\text{--}16.0\text{ KB}$ fp16) with a bare-versus-mounted conjunctive egress check ($q_{\text{DB}} \times c_{\text{DB}}$); and a two-pass token \textbf{Bus} ($\gamma \leftarrow 0$ on Pass 2) for multi-hop rules. Companion mechanistic tools developed alongside this project (a forward-only fault atlas and an 8-D ontology subspace study) never execute during CCBG compilation or inference and are documented separately in Appendices~\ref{app:fault_atlas} and~\ref{app:interpretability}.
+
+\subsection{Claims and Novelty}
+\label{sec:claims}
+
+CCBG builds directly on established mechanistic findings: feed-forward layers as key-value memories \citep{geva2021transformer}, mid-layer factual localization \citep{meng2022locating,meng2022mass}, attention-head routing and conflict arbitration \citep{olsson2022incontext,yu2023characterizing,ortu2024competition}, multi-hop editing failures \citep{zhong2023mquake,cohen2024evaluating}, causal subspaces \citep{geiger2023finding,wu2023interpretability,wu2024reft,makelov2024subspace}, and 2026 studies on adapter capacity \citep{tan2026bits,xu2026lora,back2026understanding}, commit-abstain circuits and abstention directions \citep{nguyen2026commit,itai2026abstention}, relation-before-entity recall order \citep{agarwal2026relation}, deep Q--V editing \citep{yang2026ace}, and zero-SGD reasoning core extraction \citep{sengupta2026cale}. Rather than claiming to invent low-rank adapters or selective abstention in isolation, we make three focused contributions:
+\begin{enumerate}
+  \item \textbf{A reversible, Attention-Pure mid-layer MLP cartridge contract.} We compile portable $(s, p, o)$ triples into compact ($0.55\text{--}2.81\text{ MB}$ fp16; $0.55\text{--}1.60\text{ MB}$ for $0.5\text{B--}1.7\text{B}$ dense models and the stripped \texttt{Qwen4-3B} core) mid-layer \texttt{mlp.down\_proj} patches with $0\%$ attention modification, enforced by \texttt{ModelProfile}, \texttt{ModelFingerprint}, and exact scoped restoration ($\le 4.2 \times 10^{-7}$ in fp32; snapshot or $\gamma = 0$ restore in fp16).
+  \item \textbf{A two-stage counterfactual provenance Gate outperforming refusal-SFT LoRA.} Pairing an entity-free $g_{\text{rel}}$ ingress filter ($3.5\text{--}16.0\text{ KB}$ fp16, $1.000$ AUROC on both prompt orders across six models, cutting unstored bleed to $0.0\%\text{--}4.2\%$) with bare-versus-mounted conjunctive egress ($q_{\text{DB}} \times c_{\text{DB}}$) defeats both standard and steel-manned refusal-SFT LoRA (\texttt{exp11}: $0.0\%$ OOD abstention, $0.0\%\text{--}16.7\%$ toggle flip across three models) as well as single-signal baselines.
+  \item \textbf{A cross-family empirical boundary map across seven checkpoints (four families, $0.5\text{B--}8\text{B}$ plus stripped \texttt{Qwen4-3B} core).} Strict zero-leakage benchmarks yield explicit falsifications and mechanism decisions: rejecting Fine-9 MLP ``books'' (\texttt{exp06\_v2}), rejecting 1-pass deep-MLP/Q--V multi-hop shortcuts (\texttt{exp12}), retaining 2-pass counterfactual egress over 1-pass Fast-CAC after cross-family collapse on \texttt{SmolLM2-1.7B} (\texttt{exp13}), adopting $g_{\text{rel}}$ ingress (\texttt{exp14}), and mapping $r^* = 2$ capacity transitions, $32\times\text{--}152\times$ $K_{\text{train}}$ compression, and the multi-fact gating bottleneck at $N = 96$ (\texttt{exp10\_v2}).
+\end{enumerate}
+
+\section{Related Work and Positioning}
+\label{sec:related}
+
+\begin{table*}[t]
+  \centering
+  \small
+  \caption{\textbf{Architectural comparison of knowledge augmentation paradigms.} CCBG restricts low-rank patches strictly to profiled mid-layer \texttt{mlp.down\_proj} matrices ($0\%$ self-attention) and pairs reversible weights with a two-stage provenance Gate and two-pass Bus.}
+  \label{tab:paradigms}
+  \begin{tabular}{@{}lllll@{}}
+    \toprule
+    \textbf{Property} & \textbf{RAG (Context)} & \textbf{LoRA Fine-Tuning} & \textbf{ROME / MEMIT} & \textbf{CCBG (Ours)} \\
+    \midrule
+    Weights modified & None (prompt tokens) & Reversible $BA$ (Attn + MLP) & Permanent direct MLP edit & Reversible $BA$ on 4--7 mid \texttt{down\_proj} ($0\%$ Attn) \\
+    Extra inference cost & Scales with context length & Zero when merged & Zero & $0$ pass if $g_{\text{rel}} \approx 0$; $+1$ bare prefill on schema hit \\
+    Reversible / swappable & Yes (swap prompt) & Yes (swap/unmerge $BA$) & No (sequential edit drift) & Yes ($\le 4.2\times 10^{-7}$ fp32; parallel $\gamma=0$ / snapshot) \\
+    Scoped abstention & Weak (prior fallback) & No (refusal SFT fails OOD) & No & Yes: 2-stage Gate ($0.955\text{--}1.000$ AUROC, ECE $\le 0.113$) \\
+    Multi-hop rules & Yes (within window) & Only if multi-hop trained & No (1-pass composition gap) & Yes: 2-pass Bus ($\gamma \leftarrow 0$ Pass 2; $0.875\text{--}1.000$ ceiling) \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+CCBG sits at the intersection of parametric memory augmentation, mechanistic interpretability, and selective abstention (Table~\ref{tab:paradigms}). Mechanically, a Cartridge shares LoRA's low-rank $BA$ factorization, but confines edits strictly to 4--7 mid-layer \texttt{mlp.down\_proj} matrices ($0\%$ attention), anchors compilation against fluency drift and unstored-relation bleed, and couples weights with a runtime Gate and two-pass Bus.
+
+\paragraph{MLP memory and 2026 adapter capacity laws.} \citet{geva2021transformer} modeled feed-forward layers as key-value memories, and \citet{meng2022locating,meng2022mass} localized factual associations to mid-layer MLPs. Three 2026 studies directly inform our cartridge contract: \citet{tan2026bits} measure adapter capacity at $2.0\text{--}3.4\text{ bits/param}$ and show that MLPs store more information per parameter than attention, corroborating MLP-only cartridges; \citet{xu2026lora} establish parametric memory power laws with sharp token-level phase transitions for verbatim recall (observed at $r^* = 2$ in \texttt{exp10\_v2}); and \citet{back2026understanding} evaluate LoRA as modular parametric memory outside RAG windows (benchmarked directly in \texttt{exp11}).
+
+\paragraph{Attention routing, mechanistic abstention, and recall order.} \citet{olsson2022incontext}, \citet{yu2023characterizing}, and \citet{ortu2024competition} demonstrated that attention heads copy in-context evidence and arbitrate conflicts against parametric priors, grounding our Attention Purity constraint. Recently, \citet{nguyen2026commit} mapped sparse Commit-Abstain Circuits (CAC), \citet{itai2026abstention} isolated middle-layer abstention directions, and \citet{confusebench2026} separated missing context, parametric gaps, and ambiguity; \texttt{exp13} tests whether single-pass CAC probes can replace CCBG's two-pass counterfactual egress. Meanwhile, \citet{agarwal2026relation} proved that relation representations become generation-controlling 10--16 layers before entity tokens commit, directly motivating our $g_{\text{rel}}$ ingress filter (\texttt{exp14}).
+
+\paragraph{Multi-hop editing and zero-SGD reasoning cores.} \citet{zhong2023mquake} and \citet{cohen2024evaluating} exposed single-pass multi-hop editing failures. \citet{zhang2024ifmet} (IFMET) and \citet{yang2026ace} (ACE) edit deeper MLP Query--Value (Q--V) pathways to bridge implicit hops, which \texttt{exp12} benchmarks against CCBG's explicit two-pass Bus. Finally, \citet{sengupta2026cale} extracted a $2.96\text{B}$ pure-BF16 reasoning core (\texttt{Qwen4-35B-A3B-3B-Reasoning-Core-BF16}) from \texttt{Qwen/Qwen4-35B-A3B} with zero SGD and zero trivia leaks, providing our seventh checkpoint (\texttt{exp09}).
+
+\section{Mechanistic Foundations and Falsified Assumptions}
+\label{sec:foundations}
+
+Before finalizing CCBG, we red-teamed two appealing mechanistic assumptions across $0.5\text{B--}8\text{B}$ dense models. Both failed under strict controls and directly shaped our physical contract.
+
+\paragraph{Falsification 1: Fine-grained MLP ``books'' do not exist at $0.5\text{B--}8\text{B}$.} Partitioning dense MLPs into disjoint per-skill subnetworks via sparse attribution masks failed in \texttt{exp06\_v2} (Appendix~\ref{app:fault_atlas}). Across nine narrow tasks (\texttt{F\_capital}, \texttt{F\_element}, \texttt{F\_general}, \texttt{R\_arith}, \texttt{R\_syll}, \texttt{R\_order}, \texttt{R\_bool}, \texttt{R\_seq}, \texttt{C\_conf}), $10\%$ sparse MLP knockouts yielded a top-1 double-dissociation index (\texttt{ddi\_top1}) of only $0.111$ (\texttt{Qwen2.5-0.5B}, \texttt{Llama-3.2-1B}) to $0.333$ (\texttt{SmolLM2-1.7B}, \texttt{Llama-3.1-8B}). Although activation-resonance matched filtering scored $0.944\text{--}0.963$ top-1, three-seed \emph{random} $10\%$ masks matched it ($0.948\text{--}0.957$), while actual causal knockout top-1 fell to $0.111\text{--}0.398$. Dense polysemantic superposition rules out post-hoc sparse skill shelves, requiring compiled low-rank cartridges instead.
+
+\paragraph{Falsification 2: Late-layer weight carving cannot cleanly erase pretrained trivia.} Pruning fact-selective late-MLP channels (\texttt{L14--22} in 24L models, $\text{keep\_ratio} = 0.85$) in \texttt{exp02} and \texttt{exp07\_v2} left $86.1\%\text{--}97.2\%$ of pretrained QA (\texttt{F\_acc}) and $75.0\%\text{--}100.0\%$ of direct completions (\texttt{OLD\_WORLD\_COMPLETION}) intact. Worse, on \texttt{Qwen2.5-0.5B}, carving weakened mounted-cartridge readout gain, dropping unseen-phrasing answer rate from $0.896$ ($M_{\text{base}} + \text{DB}$) to $0.438$ ($M_{\text{core}} + \text{DB}$; Appendix~\ref{app:six_pool}). CCBG therefore blocks stale pretrained trivia via runtime provenance gating rather than destructive weight pruning.
+
+\paragraph{Two surviving macro invariants define CCBG's physical contract.} First, under the \textbf{Attention Purity Law} (\texttt{exp01}, \texttt{exp08}), damping late \texttt{self\_attn.o\_proj} ($s = 0.25$) collapses in-context conflict override (\texttt{C\_conf}) from $0.972$ to $0.417$ ($0.5\text{B}$) and $0.194$ ($1.7\text{B}$), whereas damping \texttt{mlp.down\_proj} on the same layers preserves $0.944$ and $1.000$. Deleting $98\%\text{--}99.9\%$ of MLPs destroys fluent generation ($\text{ppl}\times = 15\times\text{--}10^6\times$) yet \emph{improves} a zero-decode fact-versus-logic gate (\texttt{jev\_db\_gate} AUROC rises from $0.208/0.847/0.628$ to $0.965/1.000/1.000$, remaining $0.872/0.969/0.672$ at $100\%$ all-layer MLP deletion with $\text{max\_attn\_diff} = 0.0$). CCBG thus freezes $100\%$ of self-attention. Second, a \textbf{Safe Mid-Layer Band} ($\ell/L \approx 0.17\text{--}0.35$, e.g., \texttt{L04--08} in 24L) avoids early syntax floors ($<0.15$) and late dense-trivia readout bands ($>0.60$, where $H(R) - H(F) \to +0.26\text{--}0.29$ and deep edits inflate perplexity to $1.11\times\text{--}2.17\times$), absorbing low-rank cartridges at $\text{ppl}\times \approx 0.97\text{--}1.05$.
+
+\section{Core--Cartridge--Bus--Gate Architecture}
+\label{sec:method}
+
+\paragraph{One-time \texttt{ModelProfile} and the frozen Core.} Running \texttt{core.profile()} once per base checkpoint $M$ saves four reusable artifacts: (1) the safe mid-layer band $\mathcal{L}_{\text{bind}}$ ($\ell/L \approx 0.17\text{--}0.35$), (2) an Attention Purity verification, (3) a \texttt{ModelFingerprint} (architecture class, $L$, $d$, $d_{\text{ff}}$, module paths) to reject mismatched cartridges at load time, and (4) a shared, format-invariant Query Router $q_{\text{DB}}(x) \in [0, 1]$ (\texttt{PCA(64)} plus $L_2$ logistic regression, $\alpha = 16.0$, over four mid-late layers) trained on format-balanced calibration pairs (short Wh- and verbose two-sentence Yes/No prompts on both factual and reasoning sides) to separate factual lookups from pure reasoning or self-contained context queries.
+
+\subsection{Cartridge Compilation and Reversible Lifecycle}
+\label{sec:compilation}
+
+Portable $(s, p, o)$ triples (RDF Turtle or YAML) compile once per profiled checkpoint into a model-bound \texttt{.pt} \textbf{Cartridge} $\mathcal{K} = (\mathcal{L}_{\text{bind}}, \{B^{(\ell)}, A^{(\ell)}\}, g_{\text{rel}}, \{K_{\text{train}}^{(\ell)}, \bar{a}_{\text{anchor}}^{(\ell)}\}, \text{fingerprint})$. With the entire Core frozen, we optimize low-rank factors $\Delta W_{\text{down}}^{(\ell)} = B^{(\ell)} A^{(\ell)}$ ($r = 16$) on $\ell \in \mathcal{L}_{\text{bind}}$ under a three-term objective:
+\begin{equation}
+  \mathcal{L} = \mathcal{L}_{\text{val-CE}}\!\big(y_{\text{ans}}\text{+\texttt{\textbackslash n}} \mid x_{\text{train}}\big)
+  + \lambda_{\text{KL}}\, D_{\text{KL}}\!\big(p_{\text{core}}(\cdot \mid x_{\text{prose}}) \,\|\, p_{\text{spliced}}(\cdot \mid x_{\text{prose}})\big)
+  + \lambda_{\text{neg}} \sum_{\ell \in \mathcal{L}_{\text{bind}}} \big\|\Delta W_{\text{down}}^{(\ell)}\, a^{(\ell)}(x_{\text{neg}})\big\|_2^2 .
+  \label{eq:compile}
+\end{equation}
+Value-masked cross-entropy supervises only answer tokens plus a stop newline (\texttt{\textbackslash n}) to prevent prompt-template memorization; the KL anchor ($\lambda_{\text{KL}} = 3.5$, paired with $k = 48$ core-nullspace projection) holds general prose and \texttt{CAL\_NULL} logits near the Core ($\text{ppl}\times \approx 1.00$); and the negative-relation anchor ($\lambda_{\text{neg}} = 0.08$) suppresses writes on $(\text{known\_entity}, \text{unstored\_relation})$ prompts $x_{\text{neg}}$ (e.g., \emph{``Who is Varia's mayor?''}). After compilation, mean SwiGLU input activations $a^{(\ell)}(x)$ over training facts form key index $K_{\text{train}}^{(\ell)}$; at inference, $s_{\text{key}}(x)$ measures maximum cosine similarity against $K_{\text{train}}^{(\ell)}$ relative to anchor baseline $\bar{a}_{\text{anchor}}^{(\ell)}$.
+
+\paragraph{Parallel-branch gating versus in-place mounting.} Conceptually, a cartridge acts via $W_{\text{down}}^{(\ell)}(x) \mapsto W_{\text{down}}^{(\ell)} x + \gamma\, g_{\text{rel}}(x)\, B^{(\ell)}(A^{(\ell)} x)$ with $\gamma \in \{0, 1\}$. Parallel gating makes $\gamma = 0$ mathematically identical to detaching with zero weight mutation or rounding drift. For high-throughput single-hop workloads, optional in-place merging (\texttt{with core.mount(cart) as session:}) subtracts $\Delta W_{\text{down}}^{(\ell)}$ on exit ($\le 4.2 \times 10^{-7}$ max error in \texttt{fp32}) or restores a saved weight-slice snapshot in \texttt{fp16}/\texttt{bf16} (eliminating $8.54 \times 10^{-4}$ half-precision subtraction drift).
+
+\subsection{Two-Stage Provenance Gate}
+\label{sec:gate}
+
+The \textbf{Gate} separates fast schema filtering from counterfactual provenance verification:
+\begin{enumerate}
+  \item \textbf{Stage 1: Entity-Free Ingress ($g_{\text{rel}}$).} Exploiting relation-before-entity recall order \citep{agarwal2026relation}, each cartridge packs a tiny linear ingress classifier $g_{\text{rel}}(x) = \sigma\!\big(T \cdot (w^\top [h_{\text{pre}}; h_{\text{mid}}] + b)\big)$ ($3.5\text{--}16.0\text{ KB}$ fp16, concatenating residual states immediately before and at the end of $\mathcal{L}_{\text{bind}}$), trained strictly on \texttt{CAL\_NULL} relation templates with zero cartridge entities. Off-schema prompts (math, prose, unstored predicates) yield $g_{\text{rel}}(x) \approx 0$, silencing the cartridge pre-write ($\Delta\text{KL} \approx 0.000$) and skipping Stage 2 completely ($0$ extra forward pass).
+  \item \textbf{Stage 2: Counterfactual Egress ($q_{\text{DB}} \times c_{\text{DB}}$).} Only when Ingress fires does CCBG compare the mounted pass ($\gamma = 1$) against a bare reference pass ($\gamma = 0$) using EOS/special-token-masked logits to compute conjunctive provenance $c_{\text{DB}}(x)$ and abstention score $U(x)$:
+\end{enumerate}
+\begin{align}
+  c_{\text{DB}}(x) &= \underbrace{\sigma\!\big(w_1 g_{\text{top1}}(x) + w_2 \Delta_{\text{KL}}(x) + w_3 s_{\text{key}}(x) - b_1\big)}_{\text{Gate 2A: Cartridge Provenance}}
+  \;\times\; \underbrace{\sigma\!\big(w_4 m_{1\text{-}2}^{\text{vocab}}(x) - w_5 H_{\text{out}}(x) - b_2\big)}_{\text{Gate 2B: Decisive Resolution}}, \label{eq:cdb} \\
+  U(x) &= q_{\text{DB}}(x)\cdot\big(1 - c_{\text{DB}}(x)\big), \qquad
+  \text{Abstain}(x) \iff \big(q_{\text{DB}}(x) \ge \tau_q\big) \wedge \big(c_{\text{DB}}(x) < \tau_c\big). \label{eq:abstain}
+\end{align}
+Here $g_{\text{top1}}(x) = \log p_{\text{spliced}}(\hat{y}_1 \mid x) - \log p_{\text{core}}(\hat{y}_1 \mid x)$ is counterfactual top-1 log-probability gain, $\Delta_{\text{KL}}(x) = D_{\text{KL}}(p_{\text{spliced}} \,\|\, p_{\text{core}})$, $m_{1\text{-}2}^{\text{vocab}}(x)$ is top-1 versus top-2 logit margin, and $H_{\text{out}}(x)$ is next-token entropy. Gate 2A enforces a calibration-derived floor ($g_{\text{top1}} < g_{\text{top1\_floor\_cal}}$ caps Gate 2A $\le 0.25$) so entity recognition ($s_{\text{key}}$) without a genuine write ($g_{\text{top1}} \approx 0$) still abstains. Multiplying Gate 2A and Gate 2B blocks both confident pretrained trivia (\texttt{OLD\_WORLD}, low Gate 2A) and uncertain OOD guesses (\texttt{OOD\_SYNTH}, low Gate 2B). Answer confidence uses Platt scaling $\hat{p}_{\text{conf}}(x) = \sigma(a \cdot m_{1\text{-}2}^{\text{vocab}}(x) + b)$ fitted on calibration answered items.
+
+\subsection{Two-Pass Token Bus and Attention Purity}
+\label{sec:bus}
+
+Because single-pass latent writes fail multi-hop composition over novel prompt rules (Section~\ref{sec:mechanisms}), CCBG resolves multi-hop queries on a two-pass token \textbf{Bus} under the \textbf{Attention Purity constraint}:
+\begin{equation}
+  \text{Pass 1:}\; \hat{v} = \arg\max_v\, p\!\big(v \mid x_{\text{atom}};\; \gamma = g_{\text{rel}}(x)\big), \quad
+  \text{Pass 2:}\; \hat{y} = \arg\max_y\, p\!\big(y \mid [x_{\text{rule}};\, \hat{v}];\; \gamma = 0\big), \quad
+  \Pi_{\mathcal{B}}\!\big(\operatorname{op}(M)\big) = \Pi_{\mathcal{B}}(M).
+  \label{eq:bus}
+\end{equation}
+In zero-oracle mode (\texttt{cot\_bus="auto"}), a parser extracts the atomic lookup $x_{\text{atom}}$ from the rule-bearing query. Pass 1 runs under the full Gate; if Egress abstains (e.g., on unmounted \emph{Zelvar}), execution halts immediately with \texttt{"I don't know"}. If verified, the Bus injects plain-text $\hat{v}$ (\emph{``Boreal''}) into $x_{\text{rule}}$ and flips $\gamma \leftarrow 0$, allowing the unmodified Core ($\Pi_{\mathcal{B}}(\operatorname{op}(M)) = \Pi_{\mathcal{B}}(M)$) to deduce the consequence cleanly on Pass 2. Algorithm~1 summarizes the complete inference-time execution path across single-hop, off-schema, and multi-hop queries.
+
+\begin{figure}[t]
+  \centering
+  \footnotesize
+  \fbox{\parbox{0.95\columnwidth}{
+    \textbf{Algorithm 1: CCBG Provenance-Gated Query Execution}\\[0.3em]
+    \textbf{Input:} Query $x$, frozen Core $M$, mounted Cartridge $\mathcal{K}$, thresholds $(\tau_q, \tau_c)$.\\
+    1.\ \textbf{Bus Parse:} If multi-hop rule detected, extract atomic lookup $x_1 \leftarrow x_{\text{atom}}$; else $x_1 \leftarrow x$.\\
+    2.\ \textbf{Stage 1 Ingress:} Compute $g \leftarrow g_{\text{rel}}(x_1)$ from pre/mid-band states $[h_{\text{pre}}; h_{\text{mid}}]$.\\
+    3.\ \textbf{Off-Schema Fast Path:} If $g \approx 0$ and $q_{\text{DB}}(x_1) < \tau_q$, decode directly from Core ($\gamma = 0$; $0$ extra pass) and \textbf{return}.\\
+    4.\ \textbf{Stage 2 Counterfactual Egress:} Evaluate mounted ($\gamma = g$) vs.\ bare ($\gamma = 0$) masked logits to obtain $c_{\text{DB}}(x_1)$ via Eq.~(\ref{eq:cdb}).\\
+    5.\ \textbf{Scoped Abstention:} If $q_{\text{DB}}(x_1) \ge \tau_q$ and $c_{\text{DB}}(x_1) < \tau_c$, \textbf{return} \texttt{"I don't know"}.\\
+    6.\ \textbf{Two-Pass Bus Deduction:} Decode verified $\hat{v}$ on Pass 1; if multi-hop, run Pass 2 on $[x_{\text{rule}}; \hat{v}]$ with $\gamma \leftarrow 0$ and \textbf{return} $\hat{y}$.
+  }}
+\end{figure}
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+\paragraph{Seven checkpoints across four families.} We evaluate six dense instruction-tuned checkpoints in \texttt{exp07\_v2} and \texttt{exp12}--\texttt{exp14} (\texttt{Qwen2.5-0.5B}, \texttt{Llama-3.2-1B}, \texttt{Qwen2.5-1.5B}, \texttt{SmolLM2-1.7B}, \texttt{Qwen2.5-3B}, and \texttt{Llama-3.1-8B}), plus a seventh checkpoint in \texttt{exp09}: the $2.961\text{B}$ pure-BF16 zero-SGD stripped reasoning core (\texttt{Qwen4-35B-A3B-3B-Reasoning-Core-BF16}, 36L, \texttt{shared\_expert\_intermediate\_size} $= 512$, \texttt{PLE} $= \text{OFF}$) extracted from \texttt{Qwen/Qwen4-35B-A3B} by \citet{sengupta2026cale}. Dense $0.5\text{B--}3\text{B}$ models run \texttt{exp07\_v2} in \texttt{fp32} (\texttt{Llama-3.1-8B} in \texttt{fp16}; full specifications in Appendix~\ref{app:specs}).
+
+\paragraph{Zero-leakage synthetic worlds and three-way splits.} Primary cartridges (\texttt{world\_a.ttl} and counterfactual swap \texttt{world\_b.ttl}) store $N = 24$ atomic facts ($12$ fictional cities $\times$ $2$ relations: \texttt{league}, \texttt{banner}; \texttt{mayor}/\texttt{export} absent). Automated audits enforce zero exact or 3-character prefix overlap across mounted entities ($W_{\text{synth}}$), unseen nonces (\texttt{OOD\_SYNTH}, e.g., \emph{Zelvar}), and calibration nulls (\texttt{CAL\_NULL}). Phrasing templates follow a strict three-way disjoint split ($6\text{ train} / 4\text{ cal} / 4\text{ eval}$, $\text{Train} \cap \text{Cal} \cap \text{Eval} = \emptyset$), yielding $48$ strictly unseen evaluation queries per world.
+
+\paragraph{Protocols and baselines.}
+(1) \emph{Six-pool Gate and Global Selective ECE (\texttt{exp07\_v2}):} Evaluates $N = 224$ disjoint \texttt{EVAL} items (\texttt{IN\_DB\_UNSEEN} 48, \texttt{OOD\_SYNTH} 48, \texttt{OLD\_WORLD} 36, \texttt{PURE\_R} 36, \texttt{KNOWN\_ENT\_UNSTORED\_REL} 24, and \texttt{ADVERSARIAL\_FORMAT\_SWAP} 16 short Wh- reasoning plus 16 verbose Yes/No factual) alongside $24$ direct \texttt{OLD\_WORLD\_COMPLETION} prompts. Global Selective ECE scores all answered items across all six pools (false answers count as $\text{correct} = 0$), benchmarked against \texttt{MSP/Entropy}, \texttt{Raw $\Delta_{\text{KL}}$}, and \texttt{Axis-1 $q_{\text{DB}}$ only}, plus uncarved $M_{\text{base}} + \text{DB}$ versus $M_{\text{core}} + \text{DB}$.
+(2) \emph{Partial-DB Toggle (\texttt{exp07\_v2}):} Compiles $\text{DB}_1$ (cities 0--5) and $\text{DB}_2$ (cities 6--11) under a unified step budget ($80$ steps on five models; $120$ steps with $2/5$ epochs on \texttt{Qwen2.5-3B}) and steps through $\text{Bare} \to +\text{DB}_1 \to +\text{DB}_2 \to \text{Bare Restored}$ with $\gamma = 0$ bare checks.
+(3) \emph{LoRA (\texttt{exp11}), mechanism ablations (\texttt{exp12}--\texttt{exp14}), and capacity sweep (\texttt{exp10\_v2}):} \texttt{exp11} benchmarks $r = 4$ all-linear LoRA ($4.20\text{--}8.63\text{ MB}$ fp16) across three models: Standard (\texttt{L1}), LoRA+MSP (\texttt{L3}, $\tau = 0.99$), and Steel-Man Refusal-SFT (\texttt{L2}, supervised with \texttt{"I don't know\textbackslash n"} on all $132$ \texttt{CAL} negatives plus $48$ replay pairs and KL anchoring). \texttt{exp12} tests equal-budget mid-only (\texttt{M0}), mid+deep (\texttt{M1}), bridge-rule (\texttt{M2}), and Q--V masked (\texttt{M3}) arms across six models. \texttt{exp13} compares 1-pass CAC/Fast-CAC and 5-class typed abstention against 2-pass egress across six models. \texttt{exp14} evaluates $g_{\text{rel}}$ across relation-first and entity-first orders on six models. \texttt{exp10\_v2} sweeps $r \in \{1..64, \text{dense}\}$ and $N \in \{96..768\}$ (\texttt{HC-256} and \texttt{LC-3}) plus $K_{\text{train}}$ compression on \texttt{Qwen2.5-0.5B}.
+
+\section{Results and Mechanism Decisions}
+\label{sec:results}
+
+\subsection{Cross-Model Recall, Calibration, and Reversible Hot-Swap (\texttt{exp07\_v2})}
+\label{sec:exp07}
+
+\begin{table*}[t]
+  \centering
+  \small
+  \caption{\textbf{Cross-model CCBG performance across all seven checkpoints (\texttt{exp07\_v2} for six dense models; \texttt{exp09} for stripped \texttt{Qwen4-3B Core}).} Dense models report $M_{\text{core}} + \text{DB}$ (uncarved $M_{\text{base}} + \text{DB}$ \texttt{IN\_DB} answer rate in brackets). \texttt{2-Pass Bus} reports closed-set MCQ / zero-oracle auto flip.}
+  \label{tab:cross_model}
+  \begin{tabular}{@{}lcccccccc@{}}
+    \toprule
+    \textbf{Model (Layers, Band)} & \textbf{Patch (fp16)} & \textbf{Unseen MCQ} & \textbf{Fluency ($\text{ppl}\times$ A/B)} & \textbf{2-Pass Bus} & \textbf{\texttt{IN\_DB} Ans \texttt{[Base]}} & \textbf{\texttt{OOD}/\texttt{OLD}/\texttt{P5} Abst.} & \textbf{Global ECE $\downarrow$} & \textbf{Toggle Flip} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} (24L, \texttt{L04--08}) & 0.88 MB & 1.000 & 1.028 / 0.995 & 1.00 / 0.667 & 0.438 \texttt{[0.896]} & 1.00 / 0.972 / 1.00 & 0.1132 & 0.854 \\
+    \textbf{Llama-3.2-1B} (16L, \texttt{L03--06}) & 1.25 MB & 1.000 & 1.049 / 1.035 & 1.00 / 1.000 & 0.708 \texttt{[0.708]} & 1.00 / 0.972 / 1.00 & 0.0728 & 0.792 \\
+    \textbf{Qwen2.5-1.5B} (28L, \texttt{L05--09}) & 1.60 MB & 1.000 & 1.007 / 1.003 & 1.00 / 1.000 & 0.813 \texttt{[0.979]} & 1.00 / 0.972 / 1.00 & 0.0926 & 0.813 \\
+    \textbf{SmolLM2-1.7B} (24L, \texttt{L04--08}) & 1.56 MB & 1.000 & 0.993 / 1.001 & 1.00 / 0.750 & 0.646 \texttt{[0.646]} & 1.00 / 0.972 / 1.00 & 0.0730 & 0.854 \\
+    \textbf{Qwen2.5-3B}$^*$ (36L, \texttt{L06--10}) & 1.99 MB & 1.000 & 1.004 / 1.004 & 1.00 / 0.708 & 0.583 \texttt{[0.396]} & 1.00 / 0.972 / 1.00 & 0.1064 & 0.604 \\
+    \textbf{Llama-3.1-8B}$^\dagger$ (32L, \texttt{L06--10}) & 2.81 MB & 1.000 & 0.996 / 1.020 & 1.00 / 1.000 & 0.708 \texttt{[0.750]} & 0.958 / 1.00 / 1.00 & \textbf{0.0393} & 0.792 \\
+    \midrule
+    \textbf{Qwen4-3B Core}$^\ddagger$ (36L, \texttt{L06--12}) & 0.55 MB & 1.000 & 0.999 / 0.971 & 0.875 (= oracle) & 0.938 & 0.250$^\ddagger$ / 0.938 / 0.625 & 0.994 AUROC & 1.00 / 0.958$^\S$ \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.25em}
+  \par\raggedright\footnotesize
+  $^*$\texttt{Qwen2.5-3B} ran with \texttt{step\_budget=120}, \texttt{full\_ep=2}, \texttt{part\_ep=5} (vs.\ \texttt{80/10/20}), yielding lower partial-DB MCQ ($0.917$) and $\text{BidirFlip}=0.604$. $^\dagger$\texttt{Llama-3.1-8B} ran in \texttt{fp16} ($\text{max\_restore\_diff}=8.54\times 10^{-4}$ in-place vs.\ $0.0$ via snapshot). $^\ddagger$\texttt{exp09} evaluated Axis-2 provenance pre-$g_{\text{rel}}$ (bare $\text{ppl}=898.9$); $^\S$mounted greedy recall on $\text{DB}_1/\text{DB}_2$ ($16.7\%$ unmounted bleed pre-Gate).
+\end{table*}
+
+Across all six dense checkpoints ($0.5\text{B--}8\text{B}$), CCBG achieves $100\%$ ($48/48$) unseen-phrasing factual recall at $0.99\text{--}1.05\times$ prose perplexity while improving Gate calibration $2.9\times$ with model scale (Table~\ref{tab:cross_model}, Figure~\ref{fig:scaling}). On the five unified 80-step checkpoints, Global Selective ECE drops from $0.1132$ ($0.5\text{B}$) to $0.0728$ ($1\text{B}$), $0.0730$ ($1.7\text{B}$), and $0.0393$ ($8\text{B}$), permitting only $1\text{--}2$ false answers out of $124$ abstention queries ($0.8\%\text{--}1.6\%$). Every dense model reaches $1.000$ abstention on \texttt{OLD\_WORLD\_COMPLETION}, \texttt{KNOWN\_ENT\_UNSTORED\_REL} (Pool 5), and \texttt{ADV\_VERBOSE\_YN\_FACT}, $0.972\text{--}1.000$ on \texttt{OLD\_WORLD}, $0.958\text{--}1.000$ on \texttt{OOD\_SYNTH}, and $1.000$ pass-through on \texttt{PURE\_R} and \texttt{ADV\_SHORT\_WH\_R} ($1.000$ format-swap AUROC).
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig3_scaling_and_hotswap.png}
+  \caption{\textbf{Cross-model calibration scaling and reversible partial-DB hot-swap (\texttt{exp07\_v2}).} \emph{(a)} Global Selective ECE across all six evaluation pools drops $2.9\times$ from $0.5\text{B}$ ($0.113$) to $8\text{B}$ ($0.039$) on the unified 80-step schedule (\texttt{3B*} denotes the 120-step, 2-epoch run). \emph{(b)} Four-stage hot-swap ($\text{Bare} \to +\text{DB}_1 \to +\text{DB}_2 \to \text{Restored}$) achieves $0.0\%$ entity cross-talk and $0.0\%$ residual recall after detach across all six dense models.}
+  \label{fig:scaling}
+\end{figure*}
+
+\paragraph{Single-signal ablations and $M_{\text{base}}$ versus $M_{\text{core}}$ (Appendix~\ref{app:six_pool}).} Every single-signal baseline breaks on at least two pools across all six checkpoints: \texttt{MSP/Entropy} silences $22.2\%\text{--}75.0\%$ of \texttt{PURE\_R} math and leaks \texttt{OLD\_COMP} ($0.208$ abstention on $8\text{B}$); \texttt{Raw $\Delta_{\text{KL}}$} silences $100\%$ of \texttt{PURE\_R} while leaking \texttt{OOD\_SYNTH} ($0.104\text{--}0.542$) and Pool 5 ($0.167\text{--}0.583$); and \texttt{Axis-1 $q_{\text{DB}}$ only} drops \texttt{IN\_DB} answering to $0.000$ ($\text{AUROC } 0.423\text{--}0.504$). Side-by-side comparisons further show that uncarved $M_{\text{base}} + \text{DB}$ already blocks $97.2\%\text{--}100\%$ of \texttt{OLD\_WORLD} and $100\%$ of \texttt{OLD\_COMP} via Gate 2A while raising \texttt{IN\_DB} answer rate on $0.5\text{B}$ ($0.438 \to 0.896$) and $1.5\text{B}$ ($0.813 \to 0.979$, $\text{ECE } 0.0356$), whereas late carving aids $3\text{B}$ and $8\text{B}$ calibration.
+
+\paragraph{Reversible hot-swapping (Figure~\ref{fig:scaling}b).} Across $\text{Bare} \to +\text{DB}_1 \to +\text{DB}_2 \to \text{Bare Restored}$, all six dense checkpoints maintain \textbf{$0.0\%$ cross-talk} between entity halves and \textbf{$0.0\%$ residual recall} after detach, reaching $0.792\text{--}0.854$ bidirectional flip on the five 80-step models ($0.604$ on 5-epoch $3\text{B}$). In-place \texttt{fp32} restoration matches original weights to $8.94 \times 10^{-8}\text{--}4.17 \times 10^{-7}$ ($8.54 \times 10^{-4}$ in \texttt{fp16} on $8\text{B}$, eliminated via snapshot restore or parallel $\gamma = 0$).
+
+\subsection{Head-to-Head vs.\ LoRA and Refusal SFT (\texttt{exp11})}
+\label{sec:lora}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig2_lora_vs_ccbg.png}
+  \caption{\textbf{Head-to-head comparison against LoRA and steel-manned refusal-SFT LoRA (\texttt{exp11}).} Across \texttt{Qwen2.5-0.5B}, \texttt{Llama-3.2-1B}, and \texttt{SmolLM2-1.7B} on the identical three-way split, both standard LoRA (\texttt{L1}) and refusal-supervised LoRA (\texttt{L2}) score $0.00$ \texttt{OOD\_SYNTH} abstention \emph{(a)} and $0.00\text{--}0.17$ dynamic toggle flip \emph{(b)}, while \texttt{L1}/\texttt{L3} inflate prose perplexity up to $27.4\times$ \emph{(c)}. CCBG reaches $1.00$ OOD abstention and $0.79\text{--}0.85$ toggle flip at $0.99\text{--}1.05\times$ perplexity and $4.7\times\text{--}5.5\times$ smaller footprint.}
+  \label{fig:lora}
+\end{figure*}
+
+\begin{table*}[t]
+  \centering
+  \small
+  \caption{\textbf{Head-to-head comparison against LoRA and steel-manned refusal-SFT LoRA (\texttt{exp11}, identical three-way disjoint split).} Full \texttt{L3} (\texttt{LoRA+MSP}) rows appear in Appendix Table~\ref{tab:exp11_l3}.}
+  \label{tab:lora}
+  \begin{tabular}{@{}llccccccccc@{}}
+    \toprule
+    \textbf{Model} & \textbf{Method} & \textbf{Size (fp16)} & \textbf{MCQ} & \textbf{$\text{L\_ppl}\times$} & \textbf{$\text{R\_ret}$} & \textbf{$\text{C\_conf}$} & \textbf{\texttt{OOD} Abst.} & \textbf{\texttt{OLD} Abst.} & \textbf{\texttt{P5} Abst.} & \textbf{Toggle Flip} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} & LoRA Std (\texttt{L1}) & 4.20 MB & 1.000 & $27.44\times$ & 0.733 & 0.889 & 0.000 & 0.000 & 0.000 & 0.000 \\
+     & LoRA+MSP (\texttt{L3}) & 4.20 MB & 1.000 & $27.44\times$ & 0.733$^*$ & 0.889 & 0.771 & 0.806 & 0.083 & 0.000 \\
+     & Refusal LoRA (\texttt{L2}) & 4.20 MB & 1.000 & $1.231\times$ & 0.833 & 1.000 & 0.000 & 0.972 & 1.000 & 0.000 \\
+     & \textbf{CCBG (\texttt{exp07\_v2})} & \textbf{0.88 MB} & \textbf{1.000} & \textbf{$1.028\times$} & \textbf{1.000}$^\dagger$ & \textbf{1.000} & \textbf{1.000} & \textbf{0.972} & \textbf{1.000} & \textbf{0.854} \\
+    \midrule
+    \textbf{Llama-3.2-1B} & LoRA Std (\texttt{L1}) & 5.38 MB & 1.000 & $4.460\times$ & 0.880 & 0.444 & 0.000 & 0.000 & 0.000 & 0.000 \\
+     & Refusal LoRA (\texttt{L2}) & 5.38 MB & 1.000 & $1.062\times$ & 1.040 & 1.000 & 0.000 & 0.972 & 1.000 & 0.000 \\
+     & \textbf{CCBG (\texttt{exp07\_v2})} & \textbf{1.25 MB} & \textbf{1.000} & \textbf{$1.049\times$} & \textbf{1.000}$^\dagger$ & \textbf{1.000} & \textbf{1.000} & \textbf{0.972} & \textbf{1.000} & \textbf{0.792} \\
+    \midrule
+    \textbf{SmolLM2-1.7B} & LoRA Std (\texttt{L1}) & 8.63 MB & 1.000 & $0.987\times$ & 0.913 & 0.694 & 0.000 & 0.000 & 0.000 & 0.000 \\
+     & Refusal LoRA (\texttt{L2}) & 8.63 MB & 1.000 & $0.963\times$ & 1.391 & 1.000 & 0.000 & 0.972 & 1.000 & 0.167 \\
+     & \textbf{CCBG (\texttt{exp07\_v2})} & \textbf{1.56 MB} & \textbf{1.000} & \textbf{$0.993\times$} & \textbf{1.000}$^\dagger$ & \textbf{1.000} & \textbf{1.000} & \textbf{0.972} & \textbf{1.000} & \textbf{0.854} \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.25em}
+  \par\raggedright\footnotesize
+  $^*$\texttt{L3} MSP ($\tau=0.99$) silences $97.2\%$ of \texttt{PURE\_R} on $0.5\text{B}$ ($0.028$ answered), $8.3\%$ on $1\text{B}$, and $63.9\%$ on $1.7\text{B}$. $^\dagger$CCBG \texttt{PURE\_R\_answered\_retention} $= 1.000$ under Gate ($M_{\text{core}}$ spliced $\text{R\_retention} = 0.867 / 0.905 / 1.040$).
+\end{table*}
+
+Standard fine-tuning and refusal-SFT LoRA fail both fluency preservation and epistemic ownership on the identical three-way disjoint split (Table~\ref{tab:lora}, Figure~\ref{fig:lora}). Across \texttt{Qwen2.5-0.5B}, \texttt{Llama-3.2-1B}, and \texttt{SmolLM2-1.7B}, $r = 4$ all-linear LoRA consumes $4.7\times\text{--}5.5\times$ more fp16 storage than CCBG ($4.20\text{--}8.63\text{ MB}$ versus $0.88\text{--}1.56\text{ MB}$). Standard LoRA (\texttt{L1}) inflates perplexity on $0.5\text{B}$ ($27.44\times$) and $1\text{B}$ ($4.46\times$), degrades \texttt{C\_conf} ($0.444$ on $1\text{B}$; $0.694$ on $1.7\text{B}$), and abstains $0.0\%$ on every out-of-scope pool. Adding MSP thresholding (\texttt{L3}, $\tau = 0.99$, Appendix~\ref{app:redteam}) silences $97.2\%$ of \texttt{PURE\_R} on $0.5\text{B}$ and $63.9\%$ on $1.7\text{B}$ while still leaking \texttt{OOD\_SYNTH} ($0.313\text{--}0.792$) and \texttt{OLD\_WORLD} ($0.306\text{--}0.806$).
+
+Critically, even \textbf{steel-manned refusal-SFT LoRA (\texttt{L2})}, trained with explicit \texttt{"I don't know\textbackslash n"} supervision on all $132$ disjoint \texttt{CAL} negatives plus replay and KL anchoring, scores \textbf{$0.000$ \texttt{OOD\_SYNTH} abstention across all three models}. Refusal SFT memorizes surface predicate triggers (\texttt{mayor}/\texttt{capital} $\to$ refuse; \texttt{league}/\texttt{banner} $\to$ answer), causing it to fabricate \emph{``Austral''} for unseen city \emph{Zelvar} and achieve only $0.000\text{--}0.167$ hot-swap flip (versus $0.792\text{--}0.854$ for CCBG) because detaching LoRA removes any refusal mechanism from the bare model.
+
+\subsection{Architectural Mechanism Decisions (\texttt{exp12}--\texttt{exp14})}
+\label{sec:mechanisms}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig4_mechanisms.png}
+  \caption{\textbf{Six-model mechanism decisions (\texttt{exp12}--\texttt{exp14}).} \emph{(a)} \texttt{exp12}: Best 1-pass deep-MLP, bridge-rule, or Q--V masked editing (\texttt{M0}--\texttt{M3}) fails the $0.85$ replacement bar on $6/6$ models ($0.083\text{--}0.542$), confirming the 2-pass Bus remains necessary. \emph{(b)} \texttt{exp13}: 1-pass Fast-CAC/CAC collapses \texttt{OOD\_SYNTH} abstention on \texttt{SmolLM2-1.7B} ($0.979 \to 0.438$), keeping 2-pass Egress as universal default. \emph{(c)} \texttt{exp14}: Entity-free $g_{\text{rel}}$ ingress cuts unstored-relation bleed from $12.5\%\text{--}70.8\%$ to $0.0\%\text{--}4.2\%$ ($0.0\%$ on $6/6$ models for entity-first queries).}
+  \label{fig:mechanisms}
+\end{figure*}
+
+Three six-model ablations tested whether CCBG could eliminate the Bus, drop the bare Egress pass, or block unstored-relation bleed at Ingress (Figure~\ref{fig:mechanisms}; full tables in Appendix~\ref{app:redteam}).
+
+\paragraph{Decision 1 (\texttt{exp12}): Keep the two-pass Bus.} Across all six dense models ($0.5\text{B--}8\text{B}$), zero-rule mid-only \texttt{M0} scored $0.000\text{--}0.125$ 1-pass multi-hop flip, and splitting rank into deep MLPs (\texttt{M1}) scored $0.000\text{--}0.083$. Adding disjoint \texttt{tribute/crest} bridge rules (\texttt{M2}) or ACE-style Q--V masking (\texttt{M3}) raised best 1-pass flip only to $0.083\text{--}0.542$ ($0.292$ on $0.5\text{B}$, $0.542$ on $1\text{B}$, $0.458$ on $1.5\text{B}$, $0.083$ on $1.7\text{B}$, $0.417$ on $3\text{B}$, and $0.458$ on $8\text{B}$), failing the $0.85$ target on \textbf{$6/6$ models} while inflating \texttt{Llama-3.1-8B} perplexity to $1.82\times\text{--}2.17\times$ (\texttt{M1}/\texttt{M2}). Under \texttt{exp12}'s strict greedy decoding, 2-pass Bus (\texttt{M0}) outperformed every 1-pass arm on every model ($0.500\text{--}0.792$ greedy flip; versus $0.667\text{--}1.000$ Pass-2 probability contrast and $1.000$ MCQ flip in \texttt{exp07\_v2}).
+
+\paragraph{Decision 2 (\texttt{exp13}): Keep two-pass counterfactual Egress as the universal default.} On five models (\texttt{Qwen2.5-0.5B/1.5B/3B}, \texttt{Llama-3.2-1B}, \texttt{Llama-3.1-8B}), single-pass Fast-CAC (no logit-lens) ran $2.11\times\text{--}3.44\times$ faster than batched 2-pass egress ($4.74\text{--}29.31$ versus $14.69\text{--}61.88\text{ ms/q}$ at $\text{bs} = 16$), preserved $0.875\text{--}1.000$ \texttt{OOD\_SYNTH} and $0.972$ \texttt{OLD\_WORLD} abstention, and supported 5-class typed abstention at $0.567\text{--}0.839$ macro-F1. However, on \texttt{SmolLM2-1.7B}, 1-pass CAC broke down: \texttt{OOD\_SYNTH} abstention fell from $0.979$ (2-pass) to $0.438$, \texttt{ADV\_VERBOSE\_YN} collapsed from $1.000$ to $0.000$, typed F1 dropped to $0.543$, and the abstention-direction mount shift reversed sign ($+6.29$ versus $-2.98$ to $-23.66$ elsewhere). CCBG therefore retains 2-pass counterfactual egress as the safe cross-family default and uses $g_{\text{rel}}$ ingress to bypass it off-schema.
+
+\paragraph{Decision 3 (\texttt{exp14}): Adopt the $3.5\text{--}16.0\text{ KB}$ entity-free $g_{\text{rel}}$ Ingress Gate.} Positive-only cartridges (\texttt{C\_pos\_only}) exhibit $12.5\%\text{--}70.8\%$ unstored-relation bleed ($1.48\text{--}7.09\;\Delta\text{KL}$) across models and prompt orders. Adding entity-free $g_{\text{rel}}$ ($3.5\text{--}16.0\text{ KB}$ fp16) achieves \textbf{$1.000$ AUROC on both prompt orders across all six models} while preserving $1.000$ stored-relation recall. At $T = 3.0$, $g_{\text{rel}}$ eliminates entity-first bleed completely ($0.0\%$ bleed, $0.0000\;\Delta\text{KL}$ on $6/6$ models) and cuts relation-first bleed to $0.0\%\text{--}4.2\%$ (versus $6.3\%\text{--}68.8\%$ for weight-level negative anchoring alone, which also lowered $1\text{B}$/$1.7\text{B}$ entity-first recall to $0.833$). Relation-first $\Delta\text{KL}$ drops to $0.0000\text{--}0.2261$ on five models, with one honest outlier: \texttt{SmolLM2-1.7B} retains $2.12\;\Delta\text{KL}$ on relation-first unstored queries despite cutting bleed from $20.8\%$ to $2.08\%$, which Stage 2 Egress catches.
+
+\subsection{Capacity Phase Transition, Key Compression, and Stripped Reasoning Core (\texttt{exp10\_v2}, \texttt{exp09})}
+\label{sec:capacity}
+
+\paragraph{Capacity law, $K_{\text{train}}$ compression, and multi-fact firewall limit (\texttt{exp10\_v2}, \texttt{Qwen2.5-0.5B}, Appendix~\ref{app:capacity}).} Scaling to $N = 96$ high-cardinality facts (\texttt{HC-256}, 256 values/relation, $192$ unseen queries) reveals a sharp verbatim recall phase transition at \textbf{$r^* = 2$}: unseen open recall jumps from $0.698$ ($r = 1$, $56.2\text{ KB}$) to \textbf{$0.964$} ($r = 2$, $112.5\text{ KB}$), $0.990$ ($r = 4$), $0.995$ ($r = 8$), and \textbf{$1.000$} ($r \ge 16$, $900\text{ KB}$) at $\text{ppl}\times = 0.941\text{--}1.023$. With safety anchors active, cartridges store $0.0017\text{--}0.060\text{ recalled bits/param}$, well below \citet{tan2026bits}'s $2.0\text{--}3.4\text{ bits/param}$ unguarded LoRA ceiling, quantifying the headroom reserved for non-destructive fluency. For $K_{\text{train}}$, \textbf{1-bit sign quantization} compresses storage $32\times$ ($4{,}560 \to 142.5\text{ KB}$, $1.000$ OOD AUROC; $0.9997\text{--}1.000$ through $N = 768$), and \textbf{JL-64 projection} compresses it $152\times$ ($30.0\text{ KB}$, $0.997$ AUROC). Two clear bottlenecks emerge: low ranks ($r = 1, 2$) saturate beyond $N = 96$ ($0.573$ recall at $N = 192, r = 2$), and at $N = 96$ end-to-end gated \texttt{auroc\_in\_vs\_ood} plateaued at $0.585\text{--}0.844$ even though \textbf{ungated Axis-2 $c_{\text{DB}}$} reached $0.991\text{--}1.000$ for $r \ge 4$, because $g_{\text{rel}}$'s fixed threshold missed $15.6\%$ of in-DB queries ($0.844$ pass rate).
+
+\paragraph{Zero-SGD stripped \texttt{Qwen4-3B Core} (\texttt{exp09}).} On \texttt{Qwen4-35B-A3B-3B-Reasoning-Core-BF16} \citep{sengupta2026cale}, a \textbf{$560\text{ KB}$ fp16 cartridge} ($286{,}720$ parameters, $0.010\%$ of base) on \texttt{mlp.shared\_expert.down\_proj} (\texttt{L06--12}) raised unseen recall from $0.0\%$ greedy ($0.271\text{--}0.333$ MCQ) bare to \textbf{$100\%$ ($48/48$) MCQ and greedy recall} on both worlds ($\text{ppl}\times = 0.999$ and $0.971$), while 2-pass Bus hit \textbf{$0.875$ flip} (matching the bare Core's $0.875$ oracle ceiling) and Axis-2 blocked $93.8\%$ of \texttt{OLD\_WORLD} ($0.994$ AUROC). Two caveats apply: the stripped checkpoint carries high bare prose perplexity ($898.9$), and pre-$g_{\text{rel}}$ without Axis-1 $q_{\text{DB}}$, \texttt{OOD\_SYNTH} abstention sat at $0.250$ ($0.749$ AUROC) while \texttt{PURE\_R} over-abstained ($1.000$), confirming that stripped cores still require the complete two-stage Gate.
+
+\section{Limitations and Conclusion}
+\label{sec:conclusion}
+
+\paragraph{Limitations and sharding roadmap.} Five concrete boundaries govern this empirical snapshot:
+(1) \emph{Per-cartridge scale:} full cross-model validation covers $N = 24$ atomic facts ($N = 96\text{--}768$ on $0.5\text{B}$); larger knowledge bases are designed for sharded multi-cartridge routing via $g_{\text{rel}}$ and compressed $K_{\text{train}}$ (1-bit sign or JL-64).
+(2) \emph{Latency and recall trade-off:} schema hits incur $+1$ bare counterfactual prefill for Stage 2 Egress ($+1$ Pass 2 for multi-hop Bus), and $<1.6\%$ false-answer calibration induces conservative unseen-paraphrase abstention ($10.4\%\text{--}56.2\%$ on $M_{\text{core}} + \text{DB}$; $2.1\%\text{--}29.2\%$ on $M_{\text{base}} + \text{DB}$ except 2-epoch $3\text{B}$).
+(3) \emph{Half-precision drift:} in-place \texttt{fp16}/\texttt{bf16} subtraction leaves $2.4 \times 10^{-4}$ to $6.2 \times 10^{-3}$ drift, requiring parallel $\gamma = 0$ gating or weight-slice snapshot restoration.
+(4) \emph{Multi-fact $g_{\text{rel}}$ calibration:} \texttt{exp10\_v2}'s $0.844$ in-DB pass rate indicates that multi-fact cartridges require high-TPR ingress threshold calibration.
+(5) \emph{Stripped-core Gate:} full $g_{\text{rel}} + q_{\text{DB}}$ integration on \texttt{Qwen4-3B Core} remains open future work.
+
+\paragraph{Conclusion.} Core--Cartridge--Bus--Gate turns parametric factual memory into an auditable, reversible systems boundary. Freezing self-attention under the Attention Purity Law, confining compact low-rank patches to safe mid-layer MLPs, executing multi-hop rules on a $\gamma \leftarrow 0$ two-pass Bus, and enforcing provenance through a two-stage Gate delivers $100\%$ unseen recall, $0.0\%$ swap cross-talk, and calibrated abstention across seven checkpoints from $0.5\text{B}$ to $8\text{B}$ parameters, outperforming refusal-SFT LoRA by construction.
+
+\clearpage
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\clearpage
+\appendix
+\input{appendix}
+
+\end{document}
