@@ -1815,8 +1815,8 @@ def evaluate_hotswap(
         pred_b_on_b = ib["target_lp"] > ib["dist0_lp"]
         unfiltered_clean_flip += int(pred_a_on_a and pred_b_on_b)
         if require_answered:
-            ans_a = not bool(ia.get("abstained", False))
-            ans_b = not bool(ib.get("abstained", False))
+            ans_a = (not bool(ia.get("abstained", False))) and bool(ia.get("pass1_answered", True))
+            ans_b = (not bool(ib.get("abstained", False))) and bool(ib.get("pass1_answered", True))
             both_answered += int(ans_a and ans_b)
             ok_a = ans_a and pred_a_on_a
             ok_b = ans_b and pred_b_on_b

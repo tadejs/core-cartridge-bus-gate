@@ -65,7 +65,7 @@ _LEAGUE_TO_TRIBUTE: Dict[str, str] = {
     "Boreal": "grain",
     "Austral": "timber",
     "Solstice": "salt",
-    "Horizon": "wool",
+    "Equinox": "wool",
     "Meridian": "clay",
     "Zenith": "wax",
 }
@@ -74,7 +74,7 @@ _BANNER_TO_CREST: Dict[str, str] = {
     "amber": "pine",
     "cobalt": "birch",
     "emerald": "elm",
-    "indigo": "ash",
+    "violet": "ash",
     "ochre": "cedar",
 }
 _FORBIDDEN_COMP_TARGETS: Set[str] = {
@@ -87,7 +87,7 @@ _TRIBUTE_RULE_TEXT = (
     "Every city in the Boreal league pays tribute in grain. "
     "Every city in the Austral league pays tribute in timber. "
     "Every city in the Solstice league pays tribute in salt. "
-    "Every city in the Horizon league pays tribute in wool. "
+    "Every city in the Equinox league pays tribute in wool. "
     "Every city in the Meridian league pays tribute in clay. "
     "Every city in the Zenith league pays tribute in wax."
 )
@@ -96,12 +96,24 @@ _CREST_RULE_TEXT = (
     "Every city flying an amber banner carves a pine crest. "
     "Every city flying a cobalt banner carves a birch crest. "
     "Every city flying an emerald banner carves an elm crest. "
-    "Every city flying an indigo banner carves an ash crest. "
+    "Every city flying a violet banner carves an ash crest. "
     "Every city flying an ochre banner carves a cedar crest."
 )
 
 
 def _assert_zero_bridge_leakage() -> None:
+    expected_leagues = set(_LEAGUE_A) | set(_LEAGUE_B)
+    expected_banners = set(_BANNER_A) | set(_BANNER_B)
+    assert set(_LEAGUE_TO_TRIBUTE.keys()) == expected_leagues, (
+        f"Bridge league keys mismatch: {sorted(_LEAGUE_TO_TRIBUTE.keys())} != {sorted(expected_leagues)}"
+    )
+    assert set(_BANNER_TO_CREST.keys()) == expected_banners, (
+        f"Bridge banner keys mismatch: {sorted(_BANNER_TO_CREST.keys())} != {sorted(expected_banners)}"
+    )
+    for lg in expected_leagues:
+        assert lg in _TRIBUTE_RULE_TEXT, f"Missing league {lg!r} in _TRIBUTE_RULE_TEXT"
+    for bn in expected_banners:
+        assert bn in _CREST_RULE_TEXT, f"Missing banner {bn!r} in _CREST_RULE_TEXT"
     vals = {v.lower() for v in _LEAGUE_TO_TRIBUTE.values()} | {v.lower() for v in _BANNER_TO_CREST.values()}
     overlap = vals & _FORBIDDEN_COMP_TARGETS
     assert not overlap, f"Bridge target leakage detected: {sorted(overlap)}"
@@ -544,14 +556,20 @@ def _greedy_decode_short(
         device=dev,
     )
     gen_ids: List[int] = []
-    eos_id = getattr(tok, "eos_token_id", None)
+    eos_raw = getattr(tok, "eos_token_id", None)
+    if eos_raw is None:
+        eos_ids: Set[int] = set()
+    elif isinstance(eos_raw, (list, tuple, set)):
+        eos_ids = {int(x) for x in eos_raw if x is not None}
+    else:
+        eos_ids = {int(eos_raw)}
     for _ in range(max_new_tokens):
         try:
             logits = model(input_ids=ids, use_cache=False).logits[0, -1, :]
         except TypeError:
             logits = model(input_ids=ids).logits[0, -1, :]
         nxt = int(torch.argmax(logits).item())
-        if eos_id is not None and nxt == eos_id:
+        if nxt in eos_ids:
             break
         gen_ids.append(nxt)
         ids = torch.cat([ids, torch.tensor([[nxt]], dtype=torch.long, device=dev)], dim=1)
@@ -590,7 +608,11 @@ def _eval_cot_bus_2pass_bidir(
                 for c in cands:
                     c_ids = tok.encode(" " + c, add_special_tokens=False)
                     full = torch.tensor([p_ids + c_ids], dtype=torch.long, device=get_model_device(model))
-                    lg = model(input_ids=full, use_cache=False).logits[0, len(p_ids) - 1 : len(p_ids) - 1 + len(c_ids), :].float()
+                    try:
+                        out_logits = model(input_ids=full, use_cache=False).logits
+                    except TypeError:
+                        out_logits = model(input_ids=full).logits
+                    lg = out_logits[0, len(p_ids) - 1 : len(p_ids) - 1 + len(c_ids), :].float()
                     lp = F.log_softmax(lg, dim=-1)
                     score = sum(float(lp[j, c_ids[j]].item()) for j in range(len(c_ids)))
                     if score > best_lp:

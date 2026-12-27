@@ -231,3 +231,27 @@ def test_evaluate_hotswap_gated_zeros_abstained_pairs() -> None:
     legacy = evaluate_hotswap(eval_a, eval_b, comp)
     assert legacy["clean_flip_rate"] == 1.0
     assert "pass1_answered_both_rate" not in legacy
+
+    # Also ensure pass1_answered=False yields 0 credit even when abstained=False or omitted
+    eval_a_p1 = {
+        "items": [
+            {"target_lp": -0.2, "dist0_lp": -1.0, "abstained": False, "pass1_answered": True},
+            {"target_lp": -0.2, "dist0_lp": -1.0, "abstained": False, "pass1_answered": False},
+            {"target_lp": -0.2, "dist0_lp": -1.0, "pass1_answered": False},
+            {"target_lp": -0.2, "dist0_lp": -1.0},
+        ]
+    }
+    eval_b_p1 = {
+        "items": [
+            {"target_lp": -0.3, "dist0_lp": -1.1, "abstained": False, "pass1_answered": True},
+            {"target_lp": -0.3, "dist0_lp": -1.1, "abstained": False, "pass1_answered": True},
+            {"target_lp": -0.3, "dist0_lp": -1.1},
+            {"target_lp": -0.3, "dist0_lp": -1.1, "pass1_answered": False},
+        ]
+    }
+    gated_p1 = evaluate_hotswap_gated(eval_a_p1, eval_b_p1, comp)
+    assert gated_p1["clean_flip_rate"] == 0.25
+    assert gated_p1["a_over_b_when_dbA"] == 0.5
+    assert gated_p1["b_over_a_when_dbB"] == 0.75
+    assert gated_p1["pass1_answered_both_rate"] == 0.25
+    assert gated_p1["unfiltered_clean_flip_rate"] == 1.0

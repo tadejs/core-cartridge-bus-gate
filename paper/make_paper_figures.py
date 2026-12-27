@@ -509,7 +509,7 @@ def make_fig4_mechanisms(data: dict) -> None:
 
     w = 0.34
     ax.bar(x - w / 2, best_1p, width=w, color=C_VERM, edgecolor="white", lw=0.5, label="Best 1-Pass (M0\u2013M3)", zorder=3)
-    ax.bar(x + w / 2, bus_greedy, width=w, color=C_NAVY, edgecolor="white", lw=0.5, label="2-Pass Bus (Greedy)", zorder=3)
+    ax.bar(x + w / 2, bus_greedy, width=w, color=C_NAVY, edgecolor="white", lw=0.5, label="2-Pass Bus (M0, 6-way+MCQ)", zorder=3)
     ax.axhline(0.85, color="#991B1B", ls="--", lw=0.9, zorder=4)
     ax.text(0.05, 0.875, "0.85 1-pass bar (0/6 pass)", fontsize=6.0, color="#991B1B", fontweight="bold")
     ax.set_title("(a) exp12: Multi-Hop Flip (\u2191)")
