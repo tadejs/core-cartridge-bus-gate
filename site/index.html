@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Core–Cartridge–Bus–Gate: Pluggable Memory for Frozen Language Models</title>
+  <title>Core–Cartridge–Bus–Gate: Pluggable Memory for Language Models</title>
   <meta name="description" content="Core–Cartridge–Bus–Gate (CCBG) keeps a pretrained language model frozen, attaches reversible fact cartridges to mid-layer MLP weights, handles multi-hop deduction on a two-pass token bus, and abstains cleanly when a fact is not mounted." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -48,18 +48,19 @@
         <span class="brand-wordmark">CCBG</span>
       </a>
       <nav class="nav-links" aria-label="Primary sections">
+        <a href="#motivation">Motivation</a>
         <a href="#intuition">Concepts</a>
-        <a href="#build-cartridge">Build</a>
+        <a href="#build-cartridge">Make</a>
         <a href="#examples">Usage</a>
         <a href="#why">Compare</a>
         <a href="#experiments">Experiments</a>
         <a href="labs.html">Interactive Labs</a>
-        <a href="#redteam">What Broke</a>
         <a href="#related-work">Related Work</a>
         <a href="#math">Math</a>
         <a href="#try-it">Try It</a>
       </nav>
       <div class="topbar-actions">
+        <a class="theme-btn" href="https://github.com/tadejs/core-cartridge-bus-gate" target="_blank" rel="noopener" style="text-decoration:none;">GitHub</a>
         <button class="theme-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">Dark</button>
       </div>
     </div>
@@ -72,28 +73,68 @@
          ================================================================ -->
     <section class="hero">
       <div class="container">
-        <h1>Core–Cartridge–Bus–Gate: Pluggable Memory for Frozen Language Models</h1>
+        <h1>Core–Cartridge–Bus–Gate: Pluggable Memory for Language Models</h1>
         <p class="lead prose">
           Keep a pretrained language model frozen as the reasoning <strong>Core</strong>, add reversible fact <strong>Cartridges</strong> into mid-layer MLP weights, and handle multi-hop questions across a two-pass token <strong>Bus</strong>. A runtime <strong>Gate</strong> checks whether each answer came from the mounted cartridge so the model says <em>&ldquo;I don&rsquo;t know&rdquo;</em> when a fact is missing.
         </p>
 
         <div class="hero-actions">
           <a class="btn btn-primary" href="#intuition">Four Building Blocks &rarr;</a>
-          <a class="btn btn-secondary" href="#build-cartridge">Profile &amp; Build</a>
+          <a class="btn btn-secondary" href="#build-cartridge">Making Cartridges</a>
           <a class="btn btn-secondary" href="#examples">Usage</a>
           <a class="btn btn-secondary" href="labs.html">Interactive Labs</a>
+          <a class="btn btn-secondary" href="https://github.com/tadejs/core-cartridge-bus-gate" target="_blank" rel="noopener">GitHub &nearr;</a>
         </div>
 
         <div class="code-card" style="margin: 1.5rem 0 0; max-width: 780px;">
           <pre><code class="lang-python">import ccbg
 
 core = ccbg.Core.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
+
+# world_a.pt stores 24 facts about 12 fictional cities (not in the base model),
+# e.g. Varia -&gt; league: "Boreal", banner: "amber" — and nothing about mayors.
 world_a = ccbg.Cartridge.load("world_a.pt")
 
 with core.mount(world_a) as session:
     hit = session.ask("Which league is Varia in?")   # -&gt; "Boreal" (source="cartridge")
     unk = session.ask("Who is Varia's mayor?")       # -&gt; "I don't know" (abstained=True)
 # Exiting `with` restores original weights</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         MOTIVATION
+         ================================================================ -->
+    <section class="section section-alt" id="motivation">
+      <div class="container">
+        <div class="section-header">
+          <div class="step-kicker">Motivation</div>
+          <h2>Why Separate Memory from Reasoning?</h2>
+          <p class="lead">
+            Pretrained LLMs entangle reasoning with static trivia in the same weights&mdash;making knowledge expensive to update, hard to audit, and prone to hallucination.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <h3 style="margin-top:0;">Encode Structured Knowledge</h3>
+            <p style="margin:0;color:var(--ink-muted);">
+              Compile versioned <code>(subject, predicate, object)</code> triples straight into compact <code>~1 MB</code> weight patches instead of spending context-window tokens on prompt stuffing.
+            </p>
+          </article>
+          <article class="card">
+            <h3 style="margin-top:0;">Fine-Grained Control Over What&rsquo;s Inside</h3>
+            <p style="margin:0;color:var(--ink-muted);">
+              Know exactly which facts are mounted at any moment; add, swap, or unload domain knowledge instantaneously (<code>0%</code> residual recall on detach) without retraining.
+            </p>
+          </article>
+          <article class="card">
+            <h3 style="margin-top:0;">Safety by Construction</h3>
+            <p style="margin:0;color:var(--ink-muted);">
+              Enforce provenance architecturally rather than hoping RLHF hides guesses: off-schema queries never activate cartridge weights (<code>&Delta;KL = 0</code>), and unmounted or out-of-scope facts abstain deterministically.
+            </p>
+          </article>
         </div>
       </div>
     </section>
@@ -122,7 +163,7 @@ with core.mount(world_a) as session:
               <h3>Core</h3>
             </div>
             <p style="margin:0;">
-              The entire frozen pretrained Transformer&mdash;every attention head, norm, embedding, and base MLP&mdash;kept untouched so fluency and rule following stay intact.
+              The frozen base Transformer&mdash;keeps all attention heads, norms, embeddings, and base MLPs untouched to handle language fluency, syntax, and general reasoning.
             </p>
             <div class="concept-mini-svg">
               <svg viewBox="0 0 320 78" role="img" aria-label="Core covers the entire frozen Early, Mid, and Late Transformer stack feeding output tokens">
@@ -156,7 +197,7 @@ with core.mount(world_a) as session:
               <h3>Cartridge</h3>
             </div>
             <p style="margin:0;">
-              A reversible low-rank patch (<code>&Delta;W = B&middot;A</code>) attached to mid-layer MLP <code>W_down</code> matrices to store facts without adding layers.
+              A reversible low-rank patch (<code>&Delta;W = B&middot;A</code>) attached to mid-layer MLP <code>W_down</code> matrices&mdash;stores and swaps structured facts (<code>~1 MB</code>) without adding layers or retraining.
             </p>
             <div class="concept-mini-svg">
               <svg viewBox="0 0 320 78" role="img" aria-label="Cartridge patches the Mid MLP inside the Early, Mid, Late Transformer stack">
@@ -191,7 +232,7 @@ with core.mount(world_a) as session:
               <h3>Bus</h3>
             </div>
             <p style="margin:0;">
-              An outer two-pass text loop around the model for multi-hop questions: Pass 1 reads the fact (<code>&gamma;=1</code>), feeds it back as plain text, and Pass 2 runs the frozen Core (<code>&gamma;=0</code>).
+              <strong>Enables multi-hop reasoning over cartridge facts.</strong> An explicit two-pass text handoff: Pass 1 retrieves the stored fact (<code>&gamma;=1</code>) as plain text, then Pass 2 turns the cartridge off (<code>&gamma;=0</code>) so the frozen Core applies prompt rules cleanly with zero interference.
             </p>
             <div class="concept-mini-svg">
               <svg viewBox="0 0 320 78" role="img" aria-label="Bus wraps the Early, Mid, Late model in a two-pass outer loop">
@@ -232,7 +273,7 @@ with core.mount(world_a) as session:
               <h3>Gate</h3>
             </div>
             <p style="margin:0;">
-              A two-stage sidecar wrapped around the model: <strong>Ingress (<code>g_rel</code>)</strong> turns <code>B&middot;A</code> off before Mid on off-schema prompts, and <strong>Egress (<code>q_DB &times; c_DB</code>)</strong> filters output tokens after Late.
+              <strong>Prevents hallucination and off-topic bleed.</strong> A two-stage runtime filter: <strong>Ingress (<code>g_rel</code>)</strong> silences the cartridge on unrelated prompts like math or coding (<code>&Delta;KL = 0</code>), and <strong>Egress (<code>q_DB &times; c_DB</code>)</strong> verifies that factual answers came from the mounted cartridge&mdash;abstaining (<em>&ldquo;I don&rsquo;t know&rdquo;</em>) when a fact is missing.
             </p>
             <div class="concept-mini-svg">
               <svg viewBox="0 0 320 78" role="img" aria-label="Gate wraps Early, Mid, Late with Ingress g_rel before Mid and Egress after Late">
@@ -282,10 +323,10 @@ with core.mount(world_a) as session:
 
             <!-- Normal Transformer -->
             <rect class="pcb-board-bg" x="14" y="14" width="932" height="118" rx="8" />
-            <circle class="pcb-hole" cx="27" cy="27" r="4" /><circle class="pcb-hole" cx="933" cy="27" r="4" />
-            <circle class="pcb-hole" cx="27" cy="119" r="4" /><circle class="pcb-hole" cx="933" cy="119" r="4" />
-            <text class="pcb-silk" x="42" y="34">NORMAL TRANSFORMER</text>
-            <text x="194" y="34" font-size="9.2" fill="var(--ink-soft)">Fixed stack of L layers &mdash; every token passes straight through</text>
+            <circle class="pcb-hole" cx="22" cy="22" r="3.2" /><circle class="pcb-hole" cx="938" cy="22" r="3.2" />
+            <circle class="pcb-hole" cx="22" cy="124" r="3.2" /><circle class="pcb-hole" cx="938" cy="124" r="3.2" />
+            <text class="pcb-silk" x="48" y="36">NORMAL TRANSFORMER</text>
+            <text x="202" y="36" font-size="9.2" fill="var(--ink-soft)">Fixed stack of L layers &mdash; every token passes straight through</text>
 
             <rect class="pcb-chip" x="34" y="62" width="66" height="44" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
             <text x="67" y="88" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--ink)" class="svg-mono">IN</text>
@@ -324,10 +365,10 @@ with core.mount(world_a) as session:
 
             <!-- With CCBG -->
             <rect class="pcb-board-bg" x="14" y="146" width="932" height="204" rx="8" />
-            <circle class="pcb-hole" cx="27" cy="159" r="4" /><circle class="pcb-hole" cx="933" cy="159" r="4" />
-            <circle class="pcb-hole" cx="27" cy="337" r="4" /><circle class="pcb-hole" cx="933" cy="337" r="4" />
-            <text class="pcb-silk" x="42" y="167">WITH CCBG</text>
-            <text x="128" y="167" font-size="9.2" fill="var(--ink-soft)">Identical layer stack &mdash; adds Mid Cartridge patch, Gate checks (Ingress + Egress), and Bus loop after Egress</text>
+            <circle class="pcb-hole" cx="22" cy="154" r="3.2" /><circle class="pcb-hole" cx="938" cy="154" r="3.2" />
+            <circle class="pcb-hole" cx="22" cy="342" r="3.2" /><circle class="pcb-hole" cx="938" cy="342" r="3.2" />
+            <text class="pcb-silk" x="48" y="168">WITH CCBG</text>
+            <text x="136" y="168" font-size="9.2" fill="var(--ink-soft)">Identical layer stack &mdash; adds Mid Cartridge patch, Gate checks (Ingress + Egress), and Bus loop after Egress</text>
 
             <rect class="pcb-chip" x="34" y="212" width="66" height="44" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
             <text x="67" y="238" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--ink)" class="svg-mono">IN</text>
@@ -395,9 +436,9 @@ with core.mount(world_a) as session:
           </p>
         </div>
 
-        <!-- SUBSECTION 1: Inside a Cartridge -->
+        <!-- SUBSECTION 1: Cartridge -->
         <div class="sub-section-head" id="concept-cartridge">
-          <h3>Inside a Cartridge</h3>
+          <h3>Cartridge</h3>
           <p>A cartridge modifies only <code>mlp.down_proj</code> inside profiled mid-layers, keeping self-attention and all other base weights frozen.</p>
         </div>
 
@@ -414,10 +455,10 @@ with core.mount(world_a) as session:
             </defs>
 
             <rect class="pcb-board-bg" x="14" y="12" width="932" height="254" rx="8" />
-            <circle class="pcb-hole" cx="27" cy="25" r="4" /><circle class="pcb-hole" cx="933" cy="25" r="4" />
-            <circle class="pcb-hole" cx="27" cy="253" r="4" /><circle class="pcb-hole" cx="933" cy="253" r="4" />
-            <text x="34" y="36" font-size="12" font-weight="700" fill="var(--ink)">Adding a Cartridge</text>
-            <text x="164" y="36" font-size="9.8" fill="var(--ink-soft)">One mid-layer Transformer block (e.g., L06) &mdash; classic residual + SwiGLU MLP view</text>
+            <circle class="pcb-hole" cx="22" cy="20" r="3.2" /><circle class="pcb-hole" cx="938" cy="20" r="3.2" />
+            <circle class="pcb-hole" cx="22" cy="258" r="3.2" /><circle class="pcb-hole" cx="938" cy="258" r="3.2" />
+            <text x="48" y="38" font-size="12" font-weight="700" fill="var(--ink)">Adding a Cartridge</text>
+            <text x="182" y="38" font-size="9.8" fill="var(--ink-soft)">One mid-layer Transformer block (e.g., L06) &mdash; classic residual + SwiGLU MLP view</text>
 
             <!-- Residual stream backbone line (y=138) -->
             <!-- Input h_in -->
@@ -540,9 +581,9 @@ with core.mount(world_a) as session:
           </article>
         </div>
 
-        <!-- SUBSECTION 2: Inside the Gate -->
+        <!-- SUBSECTION 2: Gate -->
         <div class="sub-section-head" id="concept-gate">
-          <h3>Inside the Gate</h3>
+          <h3>Gate</h3>
           <p>
             The Gate lives outside the Transformer weights and routes each prompt by need: general chat, math, and coding see <code>g_rel &approx; 0</code> and run unchanged through the frozen Core (<code>&Delta;KL = 0.000</code>), while factual queries matching the cartridge schema undergo provenance checks and unmounted facts abstain cleanly.
           </p>
@@ -576,25 +617,25 @@ with core.mount(world_a) as session:
               </defs>
 
               <rect class="pcb-board-bg" x="12" y="10" width="936" height="244" rx="8" />
-              <circle class="pcb-hole" cx="24" cy="22" r="3.8" /><circle class="pcb-hole" cx="936" cy="22" r="3.8" />
-              <circle class="pcb-hole" cx="24" cy="242" r="3.8" /><circle class="pcb-hole" cx="936" cy="242" r="3.8" />
+              <circle class="pcb-hole" cx="20" cy="18" r="3.2" /><circle class="pcb-hole" cx="940" cy="18" r="3.2" />
+              <circle class="pcb-hole" cx="20" cy="246" r="3.2" /><circle class="pcb-hole" cx="940" cy="246" r="3.2" />
 
               <!-- LEFT ZONE: Sidecar Artifacts -->
-              <rect x="26" y="24" width="268" height="216" rx="11" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.3" />
-              <text x="40" y="45" font-size="9.2" font-weight="700" fill="var(--ink-soft)" class="svg-mono">SIDECAR ARTIFACTS (ON DISK)</text>
+              <rect x="34" y="28" width="260" height="208" rx="11" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.3" />
+              <text x="46" y="48" font-size="9.2" font-weight="700" fill="var(--ink-soft)" class="svg-mono">SIDECAR ARTIFACTS (ON DISK)</text>
 
               <!-- ModelProfile box -->
-              <rect x="38" y="56" width="244" height="50" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.4" />
-              <text x="50" y="75" font-size="9.2" font-weight="700" fill="var(--c-backbone)" class="svg-mono">ModelProfile (shared / model)</text>
-              <text x="50" y="93" font-size="8.4" fill="var(--ink-muted)"><tspan font-weight="700" class="svg-mono">q_DB</tspan> Query Router &middot; 0.9–1.8 MB</text>
+              <rect x="44" y="58" width="240" height="48" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.4" />
+              <text x="54" y="76" font-size="9.2" font-weight="700" fill="var(--c-backbone)" class="svg-mono">ModelProfile (shared / model)</text>
+              <text x="54" y="94" font-size="8.4" fill="var(--ink-muted)"><tspan font-weight="700" class="svg-mono">q_DB</tspan> Query Router &middot; 0.9–1.8 MB</text>
 
               <!-- Cartridge .pt box -->
-              <rect x="38" y="116" width="244" height="110" rx="8" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.5" />
-              <text x="50" y="135" font-size="9.2" font-weight="700" fill="var(--c-db)" class="svg-mono">Cartridge .pt (per dataset)</text>
-              <text x="50" y="154" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">B, A</tspan> patch (r=16) &middot; 0.56–1.6 MB</text>
-              <text x="50" y="171" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">g_rel</tspan> Ingress filter &middot; 3.5–8 KB</text>
-              <text x="50" y="188" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">c_DB</tspan> Egress check &middot; 11 floats (&lt;1 KB)</text>
-              <text x="50" y="205" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">K_train</tspan> key index &middot; 0.5–1.5 MB</text>
+              <rect x="44" y="116" width="240" height="108" rx="8" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.5" />
+              <text x="54" y="135" font-size="9.2" font-weight="700" fill="var(--c-db)" class="svg-mono">Cartridge .pt (per dataset)</text>
+              <text x="54" y="154" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">B, A</tspan> patch (r=16) &middot; 0.56–1.6 MB</text>
+              <text x="54" y="171" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">g_rel</tspan> Ingress filter &middot; 3.5–8 KB</text>
+              <text x="54" y="188" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">c_DB</tspan> Egress check &middot; 11 floats (&lt;1 KB)</text>
+              <text x="54" y="205" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">K_train</tspan> key index &middot; 0.5–1.5 MB</text>
 
               <!-- RIGHT ZONE: Exact placement around Core + Cartridge -->
               <text x="316" y="42" font-size="9.2" font-weight="700" fill="var(--ink-soft)" class="svg-mono">WHERE THE GATE SITS AROUND THE MODEL (INGRESS &rarr; CORE &rarr; EGRESS &rarr; BUS)</text>
@@ -668,10 +709,10 @@ with core.mount(world_a) as session:
           </div>
         </div>
 
-        <!-- SUBSECTION 3: Putting It Together (Bus + Gate Runtime Walkthrough) -->
+        <!-- SUBSECTION 3: Bus -->
         <div class="sub-section-head" id="concept-runtime">
-          <h3>Putting It Together: Bus + Gate at Runtime</h3>
-          <p>Step through how Ingress, Pass 1, Egress, the Bus handoff (<code>&gamma; &larr; 0</code>), and Pass 2 coordinate on three query types.</p>
+          <h3>Bus</h3>
+          <p>Because mid-layer patches do not reliably compose with prompt rules in a single pass, the Bus splits multi-hop queries across two passes&mdash;coordinating with Ingress and Egress below.</p>
         </div>
 
         <!-- Diagram 1B: Interactive Animated Query-Answering Sequence (Bus + Gate + Parallel Branch) -->
@@ -722,8 +763,8 @@ with core.mount(world_a) as session:
               </defs>
 
               <rect class="pcb-board-bg" x="12" y="10" width="936" height="265" rx="8" />
-              <circle class="pcb-hole" cx="25" cy="23" r="4" /><circle class="pcb-hole" cx="935" cy="23" r="4" />
-              <circle class="pcb-hole" cx="25" cy="262" r="4" /><circle class="pcb-hole" cx="935" cy="262" r="4" />
+              <circle class="pcb-hole" cx="20" cy="18" r="3.2" /><circle class="pcb-hole" cx="940" cy="18" r="3.2" />
+              <circle class="pcb-hole" cx="20" cy="267" r="3.2" /><circle class="pcb-hole" cx="940" cy="267" r="3.2" />
 
               <path class="qseq-edge" data-qedge="q_to_ing" d="M 112 86 L 148 86" fill="none" stroke="var(--c-backbone)" stroke-width="1.9" marker-end="url(#arrow-qs-ink)" />
               <path class="qseq-edge" data-qedge="ing_to_cc" d="M 306 86 L 348 86" fill="none" stroke="var(--c-db)" stroke-width="2" marker-end="url(#arrow-qs-amber)" />
@@ -824,16 +865,15 @@ with core.mount(world_a) as session:
     <section class="section section-alt" id="build-cartridge">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">Workflow</div>
-          <h2>Profiling the Core and Building a Cartridge</h2>
+          <h2>Making Cartridges</h2>
           <p class="lead">
-            First profile each base checkpoint once to locate its safe mid-layer slot and router. Then declare <code>(subject, predicate, object)</code> facts in RDF Turtle or YAML and compile them into a model-bound <code>.pt</code> cartridge.
+            First profile each base checkpoint once to locate its safe mid-layer slot and router. Then declare <code>(subject, predicate, object)</code> facts in RDF Turtle or YAML and train them into a model-bound <code>.pt</code> cartridge.
           </p>
         </div>
 
-        <!-- Subsection 1: Profiling the Core -->
+        <!-- Subsection 1: Profiling the Core Model -->
         <div class="sub-section-head" id="profiling-the-core">
-          <h3>Profiling the Core</h3>
+          <h3>Profiling the Core Model</h3>
           <p>
             Run once per base checkpoint. Early layers (<code>&ell;/L &lt; 0.15</code>) carry syntax and break fluency when edited, while late layers (<code>&ell;/L &gt; 0.60</code>) hold dense pretrained facts (<code>1.28&times;–1.83&times;</code> perplexity tax). Profiling measures the safe mid-layer band and saves four reusable artifacts:
           </p>
@@ -849,9 +889,9 @@ with core.mount(world_a) as session:
             </defs>
 
             <rect class="pcb-board-bg" x="14" y="12" width="932" height="174" rx="8" />
-            <circle class="pcb-hole" cx="27" cy="25" r="4" /><circle class="pcb-hole" cx="933" cy="25" r="4" />
-            <circle class="pcb-hole" cx="27" cy="173" r="4" /><circle class="pcb-hole" cx="933" cy="173" r="4" />
-            <text x="34" y="36" font-size="11.5" font-weight="700" fill="var(--ink)">Layer Depth Scan (example: 24-layer Transformer, &ell;/L from 0.0 to 1.0)</text>
+            <circle class="pcb-hole" cx="22" cy="20" r="3.2" /><circle class="pcb-hole" cx="938" cy="20" r="3.2" />
+            <circle class="pcb-hole" cx="22" cy="178" r="3.2" /><circle class="pcb-hole" cx="938" cy="178" r="3.2" />
+            <text x="48" y="38" font-size="11.5" font-weight="700" fill="var(--ink)">Layer Depth Scan (example: 24-layer Transformer, &ell;/L from 0.0 to 1.0)</text>
 
             <!-- Depth bar axis -->
             <line x1="40" y1="126" x2="616" y2="126" stroke="var(--border-strong)" stroke-width="1.5" />
@@ -936,9 +976,9 @@ profile = core.profile(mode="standard", save_dir="profiles/qwen25_05b")
 # python -m ccbg atlas --model Qwen/Qwen2.5-0.5B-Instruct --out-dir profiles/qwen25_05b</code></pre>
         </div>
 
-        <!-- Subsection 2: Building a Cartridge -->
+        <!-- Subsection 2: Training Cartridges -->
         <div class="sub-section-head" id="building-a-cartridge">
-          <h3>Building a Cartridge</h3>
+          <h3>Training Cartridges</h3>
           <p>
             Per dataset (~15s on one GPU). Declare portable <code>(subject, predicate, object)</code> triples once in RDF Turtle or YAML. Compiling binds those triples to one profiled model, generates disjoint QA phrasings and negative-relation templates, fits <code>(B, A)</code> plus the <code>g_rel</code> ingress gate, and writes a compact <code>.pt</code> artifact.
           </p>
@@ -999,9 +1039,9 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
             </defs>
 
             <rect class="pcb-board-bg" x="14" y="12" width="932" height="191" rx="8" />
-            <circle class="pcb-hole" cx="27" cy="25" r="4" /><circle class="pcb-hole" cx="933" cy="25" r="4" />
-            <circle class="pcb-hole" cx="27" cy="190" r="4" /><circle class="pcb-hole" cx="933" cy="190" r="4" />
-            <text x="34" y="36" font-size="11.5" font-weight="700" fill="var(--ink)">Inputs &rarr; Compiled Cartridge File</text>
+            <circle class="pcb-hole" cx="22" cy="20" r="3.2" /><circle class="pcb-hole" cx="938" cy="20" r="3.2" />
+            <circle class="pcb-hole" cx="22" cy="195" r="3.2" /><circle class="pcb-hole" cx="938" cy="195" r="3.2" />
+            <text x="48" y="38" font-size="11.5" font-weight="700" fill="var(--ink)">Inputs &rarr; Compiled Cartridge File</text>
 
             <!-- Input 1: Portable RDF -->
             <rect x="34" y="54" width="215" height="62" rx="9" fill="var(--surface)" stroke="var(--c-library)" stroke-width="1.6" />
@@ -1632,9 +1672,9 @@ Answer:</div>
         <!-- Link Banner to Dedicated Interactive Labs Page -->
         <div class="labs-cta-banner">
           <div>
-            <h3>Explore the Interactive Labs &amp; Bonus Findings</h3>
+            <h3>Explore Interactive Labs, Red Teaming &amp; Bonus Findings</h3>
             <p>
-              Step through <code>Bare &rarr; DB₁ &rarr; DB₂ &rarr; Restored</code> city by city (<strong>Lab 1</strong>), tune Gate thresholds (<strong>Lab 2</strong>), inspect the standalone forward-only fault localizer (<strong>Lab 3</strong>), and read the bonus 8-D taxonomy subspace finding (<strong>DAS</strong>).
+              Step through <code>Bare &rarr; DB₁ &rarr; DB₂ &rarr; Restored</code> city by city (<strong>Lab 1</strong>), tune Gate thresholds (<strong>Lab 2</strong>), inspect the fault localizer (<strong>Lab 3</strong>), read the 8-D taxonomy subspace finding (<strong>Lab 4</strong>), and inspect every falsified claim and adversarial stress test in <a href="labs.html#redteam"><strong>Red Teaming</strong></a>.
             </p>
           </div>
           <a class="btn btn-primary" href="labs.html">Open Interactive Labs &rarr;</a>
@@ -1680,54 +1720,9 @@ Answer:</div>
     </section>
 
     <!-- ================================================================
-         WHAT BROKE (FALSIFIED BOUNDARIES & STRESS TESTS)
-         ================================================================ -->
-    <section class="section" id="redteam">
-      <div class="container">
-        <div class="section-header">
-          <div class="step-kicker">What Broke</div>
-          <h2>Three Claims We Falsified&mdash;and Four Bugs We Fixed</h2>
-          <p class="lead">
-            Every claim was tested against zero-overlap and adversarial controls. These are the boundaries that did not hold up, along with how the hardened pipeline handles them.
-          </p>
-        </div>
-
-        <div class="grid-3" style="margin-bottom: 1.5rem;">
-          <article class="card" style="border-top: 3px solid var(--c-fail);">
-            <span class="tag tag-fail">Falsified · No Modular Fact Shelves</span>
-            <h3>Fine-Grained MLP &ldquo;Books&rdquo; Don&rsquo;t Exist at 0.5B–1.7B</h3>
-            <p>
-              Sparse 10% MLP knockouts fail to isolate single skills (double-dissociation index <code>ddi_top1 = 0.11–0.33</code>), and activation-based attribution (<code>0.954</code>) matches a random 10% neuron mask (<code>0.954–0.957</code>). Only macro splits (Attention vs. mid-MLP vs. late-MLP) hold up.
-            </p>
-          </article>
-          <article class="card" style="border-top: 3px solid var(--c-fail);">
-            <span class="tag tag-fail">Falsified · Incomplete Erasure</span>
-            <h3>Old Facts Cannot Be Cleanly Erased from Dense Weights</h3>
-            <p>
-              Late-layer channel carving (<code>keep_ratio = 0.85</code>) leaves <strong>86%–94%</strong> of pretrained facts intact&mdash;and weakens unseen-paraphrase cartridge gain on Qwen 0.5B (<code>0.896 &rarr; 0.438</code>). Scoped forgetting relies on the Gate, not weight removal.
-            </p>
-          </article>
-          <article class="card" style="border-top: 3px solid var(--c-warn);">
-            <span class="tag tag-warn">Fixed · Entity-Keyed Bleed</span>
-            <h3>Positive-Only Cartridges Fire on Unstored Relations</h3>
-            <p>
-              In left-to-right attention, <em>&ldquo;Varia&rdquo;</em> is read before <em>&ldquo;mayor&rdquo;</em> vs. <em>&ldquo;league&rdquo;</em>. Without negative anchors, cartridges dump stored attributes whenever a known entity appears. Adding <code>(known_entity, unstored_relation)</code> negative anchors restores <strong><code>1.000</code> abstention</strong>.
-            </p>
-          </article>
-        </div>
-
-        <h3 style="margin-bottom: 0.75rem;">Four Adversarial Stress Tests (Unpatched Failures &rarr; Hardened Fixes)</h3>
-        <div class="grid-2" id="redteam-probes-grid"></div>
-
-        <h3 style="margin: 2rem 0 0.75rem;">Validation Status</h3>
-        <div class="grid-2" id="pending-v2-grid"></div>
-      </div>
-    </section>
-
-    <!-- ================================================================
          RELATED WORK
          ================================================================ -->
-    <section class="section section-alt" id="related-work">
+    <section class="section" id="related-work">
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Related Work</div>
@@ -1792,7 +1787,7 @@ Answer:</div>
     <!-- ================================================================
          FORMAL MATHEMATICS (3 FOCUSED CCBG PANELS)
          ================================================================ -->
-    <section class="section" id="math">
+    <section class="section section-alt" id="math">
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Formal Mathematics</div>
@@ -1859,7 +1854,7 @@ Answer:</div>
     <!-- ================================================================
          TRY IT YOURSELF
          ================================================================ -->
-    <section class="section section-alt" id="try-it">
+    <section class="section" id="try-it">
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Try It Yourself</div>
@@ -1927,6 +1922,7 @@ python -m ccbg swap --model Qwen/Qwen2.5-0.5B-Instruct \
         <span id="footer-status-text">5 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B · Qwen4-3B Core</span>
       </div>
       <div>
+        <a href="https://github.com/tadejs/core-cartridge-bus-gate" target="_blank" rel="noopener">GitHub</a> &middot;
         <a href="labs.html">Interactive Labs</a> &middot;
         <a href="data/metrics.json">data/metrics.json</a> &middot;
         <a href="README.md">site/README.md</a> &middot;

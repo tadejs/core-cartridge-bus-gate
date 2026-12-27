@@ -172,18 +172,19 @@ def test_zero_broken_local_links_and_progressive_structure() -> None:
 
     # Check main explainer sections, link to labs.html, inline SVGs, and KaTeX panels
     for required_id in (
+        "motivation",
         "intuition",
         "build-cartridge",
         "examples",
         "why",
         "experiments",
         "figures",
-        "redteam",
         "related-work",
         "math",
         "try-it",
     ):
         assert required_id in index_insp.ids, f"Missing required section id=#{required_id} in index.html"
+    assert "redteam" in labs_insp.ids, "Missing required #redteam section in labs.html"
 
     assert any(h.startswith("labs.html") for h in index_insp.hrefs), "index.html must link to labs.html"
     assert index_insp.svg_count >= 4, (

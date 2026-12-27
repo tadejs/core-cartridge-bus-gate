@@ -53,9 +53,11 @@
         <a href="#lab-firewall">Lab 2: Gate</a>
         <a href="#lab-diagnostics">Lab 3: Fault Localizer</a>
         <a href="#extra-findings">Lab 4: 8-D Subspace</a>
+        <a href="#redteam">Red Teaming</a>
         <a href="#ablations">Ablations &amp; Negatives</a>
       </nav>
       <div class="topbar-actions">
+        <a class="theme-btn" href="https://github.com/tadejs/core-cartridge-bus-gate" target="_blank" rel="noopener" style="text-decoration:none;">GitHub</a>
         <button class="theme-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">Dark</button>
       </div>
     </div>
@@ -412,9 +414,54 @@
     </section>
 
     <!-- ================================================================
+         RED TEAMING (FALSIFIED BOUNDARIES & STRESS TESTS)
+         ================================================================ -->
+    <section class="section section-alt" id="redteam">
+      <div class="container">
+        <div class="section-header">
+          <div class="step-kicker">Red Teaming</div>
+          <h2>Three Claims We Falsified&mdash;and Four Bugs We Fixed</h2>
+          <p class="lead">
+            Every claim was tested against zero-overlap and adversarial controls. These are the boundaries that did not hold up, along with how the hardened pipeline handles them.
+          </p>
+        </div>
+
+        <div class="grid-3" style="margin-bottom: 1.5rem;">
+          <article class="card" style="border-top: 3px solid var(--c-fail);">
+            <span class="tag tag-fail">Falsified · No Modular Fact Shelves</span>
+            <h3>Fine-Grained MLP &ldquo;Books&rdquo; Don&rsquo;t Exist at 0.5B–1.7B</h3>
+            <p>
+              Sparse 10% MLP knockouts fail to isolate single skills (double-dissociation index <code>ddi_top1 = 0.11–0.33</code>), and activation-based attribution (<code>0.954</code>) matches a random 10% neuron mask (<code>0.954–0.957</code>). Only macro splits (Attention vs. mid-MLP vs. late-MLP) hold up.
+            </p>
+          </article>
+          <article class="card" style="border-top: 3px solid var(--c-fail);">
+            <span class="tag tag-fail">Falsified · Incomplete Erasure</span>
+            <h3>Old Facts Cannot Be Cleanly Erased from Dense Weights</h3>
+            <p>
+              Late-layer channel carving (<code>keep_ratio = 0.85</code>) leaves <strong>86%–94%</strong> of pretrained facts intact&mdash;and weakens unseen-paraphrase cartridge gain on Qwen 0.5B (<code>0.896 &rarr; 0.438</code>). Scoped forgetting relies on the Gate, not weight removal.
+            </p>
+          </article>
+          <article class="card" style="border-top: 3px solid var(--c-warn);">
+            <span class="tag tag-warn">Fixed · Entity-Keyed Bleed</span>
+            <h3>Positive-Only Cartridges Fire on Unstored Relations</h3>
+            <p>
+              In left-to-right attention, <em>&ldquo;Varia&rdquo;</em> is read before <em>&ldquo;mayor&rdquo;</em> vs. <em>&ldquo;league&rdquo;</em>. Without negative anchors, cartridges dump stored attributes whenever a known entity appears. Adding <code>(known_entity, unstored_relation)</code> negative anchors restores <strong><code>1.000</code> abstention</strong>.
+            </p>
+          </article>
+        </div>
+
+        <h3 style="margin-bottom: 0.75rem;">Four Adversarial Stress Tests (Unpatched Failures &rarr; Hardened Fixes)</h3>
+        <div class="grid-2" id="redteam-probes-grid"></div>
+
+        <h3 style="margin: 2rem 0 0.75rem;">Validation Status</h3>
+        <div class="grid-2" id="pending-v2-grid"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================
          THEORY ABLATIONS & NEGATIVE RESULTS LEDGER
          ================================================================ -->
-    <section class="section section-alt" id="ablations">
+    <section class="section" id="ablations">
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Full Scientific Ledger</div>
@@ -545,6 +592,7 @@
         <span id="footer-status-text">5 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B · Qwen4-3B Core</span>
       </div>
       <div>
+        <a href="https://github.com/tadejs/core-cartridge-bus-gate" target="_blank" rel="noopener">GitHub</a> &middot;
         <a href="index.html">&larr; Main Explainer</a> &middot;
         <a href="README.md">site/README.md</a> &middot;
         <a href="#top">Back to top &uarr;</a>
