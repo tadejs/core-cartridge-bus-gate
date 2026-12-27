@@ -311,6 +311,23 @@
             *On <code>Llama-3.1-8B</code>, spatial Gain-Drop stayed far below <code>&tau;_gain = 0.12</code> (<code>0.0%</code> spatial FA), while the combined <code>OR (max_behav_drop &gt; p75 &tau;_behav)</code> alarm tripped due to <code>EVAL</code> QA margin shift (<code>0.652 &gt; 0.378</code>).
           </p>
         </div>
+
+        <div class="math-accordion" style="margin-top: 1.15rem;">
+          <details class="math-panel">
+            <summary><span>Pullback, Local-L2, and Loudness Channel Scoring Laws (Diagnostic)</span></summary>
+            <div class="math-body">
+              <p>For a SwiGLU MLP layer \(\ell \in \{0,\dots,L-1\}\) with channel activation \(a_c^{(\ell)}(x,t) = \operatorname{silu}(w_{\text{gate},c}^{(\ell)\top} u_t^{(\ell)})(w_{\text{up},c}^{(\ell)\top} u_t^{(\ell)})\), output column \(d_c^{(\ell)} = W_{\text{down},:,c}^{(\ell)} \in \mathbb{R}^d\), and token selector \(\tau(x)\):</p>
+              <div class="eq-block">
+                $$E_{\mathcal{D}, G}^{(\ell)}(c) \triangleq \sqrt{\mathbb{E}_{x \sim \mathcal{D},\, t \sim \tau(x)}\!\left[a_c^{(\ell)}(x,t)^2\right]} \cdot \|d_c^{(\ell)}\|_{G^{(\ell)}}, \qquad \|d_c\|_{G} = \sqrt{d_c^\top G d_c}$$
+              </div>
+              <ul>
+                <li><strong>Loudness:</strong> \(\|d_c\|_G \equiv 1\) (pure intermediate activation RMS).</li>
+                <li><strong>Local-L2:</strong> \(G^{(\ell)} = I_d\) (weights firing by residual write norm \(\|d_c\|_2\)).</li>
+                <li><strong>Pullback:</strong> Trace-normalized downstream consumer metric \(G^{(\ell)} = \frac{d}{\operatorname{tr}(\tilde{G}^{(\ell)})}\tilde{G}^{(\ell)}\) from layer \(\ell+1\) consumer projections or final \(W_{\text{head}}\).</li>
+              </ul>
+            </div>
+          </details>
+        </div>
       </div>
     </section>
 
@@ -377,6 +394,19 @@
               </tr>
             </tbody>
           </table>
+        </div>
+
+        <div class="math-accordion" style="margin-top: 1.15rem;">
+          <details class="math-panel">
+            <summary><span>Distributed Alignment Search (DAS) &amp; Causal Interchange</span></summary>
+            <div class="math-body">
+              <p>DAS learns an orthonormal basis \(Q \in \mathbb{R}^{d \times k}\) (\(Q^\top Q = I_k\)) at layer \(\ell\) (parameterized via matrix exponential of a skew-symmetric matrix) and performs counterfactual subspace interchange:</p>
+              <div class="eq-block">
+                $$h_{\text{intervene}} = h_{\text{base}} + Q Q^\top \big(h_{\text{src}} - h_{\text{base}}\big)$$
+              </div>
+              <p>At <code>L18</code> with \(k = 8\) dimensions (<code>0.89%</code> of 896-D in Qwen 0.5B; <code>0.39%</code> of 2048-D in SmolLM2 1.7B), swapping only those 8 rotated coordinates between held-out taxonomy leaves yields <code>IIAcc = 1.000</code> vs. <code>0.000</code> for random rotations and <code>0.000</code> at <code>L0</code>.</p>
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -485,6 +515,23 @@
               </tr>
             </tbody>
           </table>
+        </div>
+
+        <div class="math-accordion" style="margin-top: 1.15rem;">
+          <details class="math-panel">
+            <summary><span>Contrastive Channel Carving, Orthogonal Subspace Erasure &amp; Ridge Refit (Ablations)</span></summary>
+            <div class="math-body">
+              <p>Zero-SGD structured masking \(W_{\text{down}}^{(\ell)} \leftarrow W_{\text{down}}^{(\ell)}\operatorname{diag}(m^{(\ell)})\) ranks channels via L1-normalized scores \(S_{\text{combo}}^{(\ell)} = \max(0, \sum_k w_k \hat{E}_k^{(\ell)})\). A subset \(S\) is scored by its removal signature \(\delta_t(S) = u_t(M) - u_t(M \setminus S)\); two units act as redundant backups (Hydra effect) when \(I_t(u, v) = \delta_t(\{u, v\}) - \delta_t(u) - \delta_t(v) \gg 0\).</p>
+              <div class="eq-block">
+                $$W_{\text{down}}^{(\ell)} \leftarrow \left(I - \tau_{\text{erase}}\, U_{\text{DB}}^{(\ell)} {U_{\text{DB}}^{(\ell)}}^\top\right) W_{\text{down}}^{(\ell)}$$
+              </div>
+              <p>Low-rank subspace erasure preserves fluency (<code>ppl&times; = 1.04–1.15</code>), whereas projecting <em>onto</em> a low-rank reasoning probe subspace explodes perplexity (<code>32.6–115.6&times;</code>)&mdash;showing probes find a regime&rsquo;s <em>address</em>, not its full high-dimensional <em>contents</em>.</p>
+              <div class="eq-block">
+                $$W_{\text{kept}} \leftarrow W_{\text{full}} A^\top A_k \left(A_k^\top A_k + \lambda_{\text{ridge}} I\right)^{-1}$$
+              </div>
+              <p>Closed-form ridge refit is rank-deficient whenever \(N_{\text{tok}} \lesssim k = \rho d_{\text{ff}}\); enable only when \(N_{\text{tok}} \ge 5\,d_{\text{ff}}\) with \(\lambda_{\text{ridge}} \ge 5.0\times 10^{-2}\operatorname{tr}(A_k^\top A_k)/k\).</p>
+            </div>
+          </details>
         </div>
       </div>
     </section>

@@ -1790,7 +1790,7 @@ Answer:</div>
     </section>
 
     <!-- ================================================================
-         FORMAL MATHEMATICS (6 KATEX PANELS)
+         FORMAL MATHEMATICS (3 FOCUSED CCBG PANELS)
          ================================================================ -->
     <section class="section" id="math">
       <div class="container">
@@ -1798,7 +1798,7 @@ Answer:</div>
           <div class="step-kicker">Formal Mathematics</div>
           <h2>Operator Equations and Calibration Definitions</h2>
           <p class="lead">
-            Expand any panel to inspect the linear algebra, scoring laws, and bounds behind the operators.
+            The three core specifications that define Core–Cartridge–Bus–Gate: cartridge compilation, the two-stage Gate, and the two-pass Bus handoff.
           </p>
         </div>
 
@@ -1820,7 +1820,7 @@ Answer:</div>
           </details>
 
           <details class="math-panel">
-            <summary><span>2. Relation-Gated Provenance Check (Ingress + Egress) &amp; Platt Calibration</span></summary>
+            <summary><span>2. Two-Stage Gate (Ingress g_rel + Egress c_DB) &amp; Platt Calibration</span></summary>
             <div class="math-body">
               <p>A cartridge \(\mathcal{K} = (\mathcal{L}_{\text{bind}}, \{\Delta W_{\text{down}}^{(\ell)}\}, g_{\text{rel}}, \{K_{\text{train}}^{(\ell)}, \bar{a}_{\text{anchor}}^{(\ell)}\})\) mounts reversibly via \(W_{\text{down}}^{(\ell)} \mapsto W_{\text{down}}^{(\ell)} + \gamma\, g_{\text{rel}}(x)\,\Delta W_{\text{down}}^{(\ell)}\), where the <strong>ingress gate</strong> \(g_{\text{rel}}(x) = \sigma(T\cdot(w^\top [h_{\text{pre}}; h_{\text{mid}}] + b)) \in (0,1)\) (<code>3.5–8 KB</code> fp16, trained on <code>CAL_NULL</code> relation templates) suppresses off-schema prompts pre-write (\(\Delta_{\text{KL}} = 0\)) and skips the second counterfactual pass whenever \(g_{\text{rel}}(x) \approx 0\). When ingress fires, <strong>egress</strong> checks:</p>
               <div class="eq-block">
@@ -1834,53 +1834,25 @@ Answer:</div>
           </details>
 
           <details class="math-panel">
-            <summary><span>3. Attention Purity Law &amp; Orthogonal Subspace Erasure</span></summary>
+            <summary><span>3. Two-Pass Bus Handoff &amp; Attention Purity Constraint</span></summary>
             <div class="math-body">
-              <p>Every CCBG structural operator leaves 100% of self-attention weights untouched: \(\Pi_{\mathcal{B}}(\operatorname{op}(M)) = \Pi_{\mathcal{B}}(M)\). Damping attention <code>o_proj</code> at <code>s = 0.25</code> collapses contextual conflict resolution (<code>C_conf: 0.417</code> on 0.5B; <code>0.194</code> on 1.7B), while damping MLP <code>down_proj</code> holds <code>0.944–1.000</code>.</p>
+              <p>For multi-hop questions combining a cartridge fact with a rule supplied in the prompt, CCBG splits execution into two explicit passes rather than relying on latent mid-layer composition:</p>
               <div class="eq-block">
-                $$W_{\text{down}}^{(\ell)} \leftarrow \left(I - \tau_{\text{erase}}\, U_{\text{DB}}^{(\ell)} {U_{\text{DB}}^{(\ell)}}^\top\right) W_{\text{down}}^{(\ell)}$$
+                $$\text{Pass 1 (retrieve):}\quad \hat{v} = \arg\max_v\; p\!\big(v \mid x_{\text{atom}};\; \gamma = g_{\text{rel}}(x)\big) \qquad \text{Pass 2 (reason):}\quad \hat{y} = \arg\max_y\; p\!\big(y \mid [x_{\text{rule}};\,\hat{v}];\; \gamma = 0\big)$$
               </div>
-              <p>Low-rank subspace erasure preserves fluency (<code>ppl&times; = 1.04–1.15</code>), whereas projecting <em>onto</em> a low-rank reasoning probe subspace explodes perplexity (<code>32.6–115.6&times;</code>)&mdash;showing probes find a regime&rsquo;s <em>address</em>, not its full high-dimensional <em>contents</em>.</p>
-            </div>
-          </details>
-
-          <details class="math-panel">
-            <summary><span>4. Distributed Alignment Search (DAS) &amp; Causal Interchange</span></summary>
-            <div class="math-body">
-              <p>DAS learns an orthonormal basis \(Q \in \mathbb{R}^{d \times k}\) (\(Q^\top Q = I_k\)) at layer \(\ell\) (parameterized via matrix exponential of a skew-symmetric matrix) and performs counterfactual subspace interchange:</p>
+              <p>Pass 2 runs only when Gate Egress accepts Pass 1 (\(\neg\text{Abstain}(x_{\text{atom}})\)) and sets the parallel cartridge gate \(\gamma \leftarrow 0\), keeping Pass 2 on the clean frozen Core with zero weight mutation or cartridge bleed (<code>0.875–1.000</code> flip, matching the bare Core&rsquo;s own oracle ceiling).</p>
+              <p>Every CCBG structural operator obeys the <strong>Attention Purity constraint</strong>, leaving 100% of self-attention weights untouched:</p>
               <div class="eq-block">
-                $$h_{\text{intervene}} = h_{\text{base}} + Q Q^\top \big(h_{\text{src}} - h_{\text{base}}\big)$$
+                $$\Pi_{\mathcal{B}}\!\big(\operatorname{op}(M)\big) = \Pi_{\mathcal{B}}(M)$$
               </div>
-              <p>At <code>L18</code> with \(k = 8\) dimensions (<code>0.89%</code> of 896-D in Qwen 0.5B; <code>0.39%</code> of 2048-D in SmolLM2 1.7B), swapping only those 8 rotated coordinates between held-out taxonomy leaves yields <code>IIAcc = 1.000</code> vs. <code>0.000</code> for random rotations and <code>0.000</code> at <code>L0</code>.</p>
-            </div>
-          </details>
-
-          <details class="math-panel">
-            <summary><span>5. Pullback, Local-L2, and Loudness Channel Scoring Laws (Diagnostic)</span></summary>
-            <div class="math-body">
-              <p>For a SwiGLU MLP layer \(\ell \in \{0,\dots,L-1\}\) with channel activation \(a_c^{(\ell)}(x,t) = \operatorname{silu}(w_{\text{gate},c}^{(\ell)\top} u_t^{(\ell)})(w_{\text{up},c}^{(\ell)\top} u_t^{(\ell)})\), output column \(d_c^{(\ell)} = W_{\text{down},:,c}^{(\ell)} \in \mathbb{R}^d\), and token selector \(\tau(x)\):</p>
-              <div class="eq-block">
-                $$E_{\mathcal{D}, G}^{(\ell)}(c) \triangleq \sqrt{\mathbb{E}_{x \sim \mathcal{D},\, t \sim \tau(x)}\!\left[a_c^{(\ell)}(x,t)^2\right]} \cdot \|d_c^{(\ell)}\|_{G^{(\ell)}}, \qquad \|d_c\|_{G} = \sqrt{d_c^\top G d_c}$$
-              </div>
-              <ul>
-                <li><strong>Loudness:</strong> \(\|d_c\|_G \equiv 1\) (pure intermediate activation RMS).</li>
-                <li><strong>Local-L2:</strong> \(G^{(\ell)} = I_d\) (weights firing by residual write norm \(\|d_c\|_2\)).</li>
-                <li><strong>Pullback:</strong> Trace-normalized downstream consumer metric \(G^{(\ell)} = \frac{d}{\operatorname{tr}(\tilde{G}^{(\ell)})}\tilde{G}^{(\ell)}\) from layer \(\ell+1\) consumer projections or final \(W_{\text{head}}\).</li>
-              </ul>
-            </div>
-          </details>
-
-          <details class="math-panel">
-            <summary><span>6. Contrastive Channel Carving &amp; Removal Signatures (Diagnostic)</span></summary>
-            <div class="math-body">
-              <p>Zero-SGD structured masking \(W_{\text{down}}^{(\ell)} \leftarrow W_{\text{down}}^{(\ell)}\operatorname{diag}(m^{(\ell)})\) ranks channels via L1-normalized scores \(S_{\text{combo}}^{(\ell)} = \max(0, \sum_k w_k \hat{E}_k^{(\ell)})\). A subset \(S\) is scored by its removal signature \(\delta_t(S) = u_t(M) - u_t(M \setminus S)\); two units act as redundant backups (Hydra effect) when \(I_t(u, v) = \delta_t(\{u, v\}) - \delta_t(u) - \delta_t(v) \gg 0\).</p>
-              <div class="eq-block">
-                $$W_{\text{kept}} \leftarrow W_{\text{full}} A^\top A_k \left(A_k^\top A_k + \lambda_{\text{ridge}} I\right)^{-1}$$
-              </div>
-              <p>Closed-form ridge refit is rank-deficient whenever \(N_{\text{tok}} \lesssim k = \rho d_{\text{ff}}\); enable only when \(N_{\text{tok}} \ge 5\,d_{\text{ff}}\) with \(\lambda_{\text{ridge}} \ge 5.0\times 10^{-2}\operatorname{tr}(A_k^\top A_k)/k\).</p>
+              <p>Damping attention <code>o_proj</code> at <code>s = 0.25</code> collapses contextual conflict resolution (<code>C_conf: 0.417</code> on 0.5B; <code>0.194</code> on 1.7B), while damping MLP <code>down_proj</code> holds <code>0.944–1.000</code>.</p>
             </div>
           </details>
         </div>
+
+        <p style="margin: 0.9rem 0 0; font-size: 0.85rem; color: var(--ink-soft);">
+          Diagnostic scoring laws (Pullback / Local-L2 / Loudness), 8-D DAS rotation, and channel-carving / subspace-erasure ablations live alongside their proofs on <a href="labs.html">Interactive Labs</a>.
+        </p>
       </div>
     </section>
 

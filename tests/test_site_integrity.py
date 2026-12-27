@@ -189,7 +189,8 @@ def test_zero_broken_local_links_and_progressive_structure() -> None:
     assert index_insp.svg_count >= 4, (
         f"Expected >=4 inline SVGs in index.html (concepts + architecture + build graphics), found {index_insp.svg_count}"
     )
-    assert index_insp.details_count >= 6, "Expected >=6 expandable KaTeX formal math <details> panels"
+    assert index_insp.details_count >= 3, "Expected >=3 expandable KaTeX formal math <details> panels on index.html"
+    assert labs_insp.details_count >= 3, "Expected >=3 expandable KaTeX diagnostic/bonus/ablation math <details> panels on labs.html"
 
     # Check all 3 interactive widgets live on labs.html
     for widget_id in (
