@@ -1031,7 +1031,7 @@ def main() -> None:
     ap.add_argument("--model", type=str, default="Qwen/Qwen2.5-0.5B-Instruct")
     ap.add_argument("--tag", type=str, default="qwen25_05b")
     ap.add_argument("--dtype", type=str, default="float32")
-    ap.add_argument("--phase", type=str, default="all", choices=("compare", "scale64k", "all"))
+    ap.add_argument("--phase", type=str, default="all", choices=("minimal3k", "compare", "scale64k", "all"))
     ap.add_argument("--winner", type=str, default=None, choices=("down_only", "up_down", "gate_up_down"))
     ap.add_argument("--lr", type=float, default=2.5e-3)
     ap.add_argument("--kl-weight", type=float, default=3.5)
@@ -1057,7 +1057,7 @@ def main() -> None:
     mid10 = _default_mid_layers(num_layers, width=10)
     bench = build_all_benchmarks()
 
-    n_ent_max = 128 if args.quick_smoke else (3072 if args.phase == "compare" else 32768)
+    n_ent_max = 128 if args.quick_smoke else (1536 if args.phase == "minimal3k" else (3072 if args.phase == "compare" else 32768))
     pool = build_exp15_pool(tok, n_ent_max=n_ent_max, cardinality=256, seed=7)
 
     base_R = float(evaluate_mcq(model, tok, bench["R_eval"])["acc"])
@@ -1174,6 +1174,21 @@ def main() -> None:
         phase1_winner, phase1_summary = _select_best_arch([r for r in done_runs if r["phase"] == "SMK"])
         _save()
         print(f"=== EXP15_SMOKE_DONE winner={phase1_winner} summary={phase1_summary} ===", flush=True)
+        return
+
+    if args.phase == "minimal3k":
+        for arch in ("down_only", "up_down", "gate_up_down"):
+            _run_spec({
+                "phase": "P1", "budget": "1x", "arch": arch, "N": 3072,
+                "r": BASE_RANK_1X[arch], "layers": mid5, "bs": 64, "mbs": 64,
+                "epochs": 10, "min_steps": 576, "seed": 7,
+            })
+        p1_runs = [r for r in done_runs if r["phase"] == "P1" and r["N_facts"] == 3072]
+        if p1_runs:
+            phase1_winner, phase1_summary = _select_best_arch(p1_runs)
+            _save()
+            print(f"\n=== MINIMAL 3K WINNER: {phase1_winner} | {json.dumps(phase1_summary)} ===\n", flush=True)
+        print(f"=== EXP15_MINIMAL3K_DONE ({len(done_runs)} runs -> {out_path}) ===", flush=True)
         return
 
     if args.phase in ("compare", "all"):
