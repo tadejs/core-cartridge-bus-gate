@@ -34,12 +34,12 @@ Fictional-city test (Varia in Boreal):
 ![Post 2: Four Roles, One Unmodified Transformer](x_launch/02_four_blocks_pcb.png)
 
 ```text
-How CCBG works on one unmodified Transformer:
+What each part of CCBG enables:
 
-• Core: keeps base weights & 100% of attention untouched (fluency + rules)
-• Cartridge: rank-16 mid-MLP patch (stores/swaps facts)
-• Gate: blocks off-schema bleed & abstains
-• Bus: 2-pass text loop with γ=0 (multi-hop deduction)
+• Core: keeps base fluency & reasoning intact
+• Cartridge: add, swap, or detach facts on demand
+• Gate: ignores off-topic prompts and says "I don't know" when facts are missing
+• Bus: composes mounted facts with new rules
 ```
 
 **Alt text:**
@@ -53,12 +53,11 @@ How CCBG works on one unmodified Transformer:
 ![Post 3: Head-to-Head vs. LoRA (exp11)](x_launch/03_lora_vs_ccbg.png)
 
 ```text
-Why not train LoRA to say "I don't know"?
+Why not just train LoRA to say "I don't know"?
 
-On the same split, refusal-SFT LoRA (4.3 MB) vs CCBG (900 KB):
-• Unseen city Zelvar: LoRA guesses "Austral" (0% abstain) vs CCBG "I don't know" (100%)
-• Hot-swap flip: 0% vs 85.4%
-• Fluency: 1.23× (27.4× std) vs 1.03×
+We tried. Refusal-SFT LoRA learns surface wording, not provenance: it still guesses a league for an unseen city, hurts fluency, and can't hot-swap.
+
+CCBG's Gate checks if the cartridge actually caused the answer.
 ```
 
 **Alt text:**
