@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <!-- Sticky Top Navigation -->
@@ -72,6 +72,51 @@
          HERO
          ================================================================ -->
     <section class="hero">
+      <div class="bg-trace-cascade" aria-hidden="true">
+        <svg viewBox="0 0 1100 360" preserveAspectRatio="xMaxYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <g stroke="var(--trace-cascade-stroke)" stroke-width="1.6" stroke-linecap="square">
+            <path d="M940 205 L940 272 L872 272 L812 212 L640 212"/>
+            <path d="M956 205 L956 286 L856 286 L792 222 L595 222"/>
+            <path d="M972 205 L972 300 L840 300 L772 232 L680 232"/>
+            <path d="M988 205 L988 258 L1048 258 L1100 206"/>
+            <path d="M1018 110 L1068 60 L1100 60"/>
+            <path d="M1018 134 L1084 134 L1100 118"/>
+            <path d="M912 114 L858 60 L740 60"/>
+          </g>
+          <g fill="var(--bg)" stroke="var(--trace-cascade-pad)" stroke-width="1.6">
+            <circle cx="640" cy="212" r="4"/>
+            <circle cx="595" cy="222" r="4"/>
+            <circle cx="680" cy="232" r="4"/>
+            <circle cx="740" cy="60" r="3.6"/>
+            <circle cx="1068" cy="60" r="3.6"/>
+          </g>
+          <g transform="translate(880, 62) scale(2.65)" opacity="0.38">
+            <g class="cart-shell-light">
+              <path d="M12 10H45L52 17V44H47L45 54H19L17 44H12V10Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.35" stroke-linejoin="miter"/>
+              <line x1="17" y1="15.5" x2="39" y2="15.5" stroke="var(--ink)" stroke-width="1.1"/>
+              <line x1="17" y1="19.5" x2="39" y2="19.5" stroke="var(--ink)" stroke-width="1.1"/>
+              <line x1="17" y1="23.5" x2="39" y2="23.5" stroke="var(--ink)" stroke-width="1.1"/>
+              <circle cx="45.5" cy="15.5" r="1.9" fill="var(--c-warn)"/>
+              <rect x="18" y="28.5" width="28" height="12" rx="1.5" fill="var(--surface-subtle)" stroke="var(--c-backbone)" stroke-width="1.2"/>
+              <rect x="21.5" y="46.5" width="3" height="6.5" fill="var(--ink)"/>
+              <rect x="27.5" y="46.5" width="3" height="6.5" fill="var(--ink)"/>
+              <rect x="33.5" y="46.5" width="3" height="6.5" fill="var(--ink)"/>
+              <rect x="39.5" y="46.5" width="3" height="6.5" fill="var(--ink)"/>
+            </g>
+            <g class="cart-pcb-dark">
+              <path d="M12 10H45L52 17V44H47L45 54H19L17 44H12V10Z" fill="var(--pcb-board)" stroke="var(--c-library)" stroke-width="1.35" stroke-linejoin="miter"/>
+              <rect x="20" y="17.5" width="22" height="15" rx="1.5" fill="var(--surface-subtle)" stroke="var(--c-db)" stroke-width="1.2"/>
+              <circle cx="23.6" cy="21" r="1.4" fill="var(--c-db)"/>
+              <circle cx="46" cy="22" r="2" stroke="var(--c-db)" stroke-width="1.1" fill="none"/>
+              <path d="M24.5 32.5V40L23 42.5V47M29 32.5V47M35 32.5V47M39.5 32.5V40L41 42.5V47" stroke="var(--c-library)" stroke-width="1.15"/>
+              <rect x="21.5" y="46.5" width="3" height="6.5" fill="var(--c-db)"/>
+              <rect x="27.5" y="46.5" width="3" height="6.5" fill="var(--c-db)"/>
+              <rect x="33.5" y="46.5" width="3" height="6.5" fill="var(--c-db)"/>
+              <rect x="39.5" y="46.5" width="3" height="6.5" fill="var(--c-db)"/>
+            </g>
+          </g>
+        </svg>
+      </div>
       <div class="container">
         <h1>Core–Cartridge–Bus–Gate: Pluggable Memory for Language Models</h1>
         <p class="lead prose">
@@ -1915,6 +1960,33 @@ python -m ccbg swap --model Qwen/Qwen2.5-0.5B-Instruct \
   </main>
 
   <footer class="site-footer">
+    <div class="bg-trace-cascade is-footer" aria-hidden="true">
+      <svg viewBox="0 0 1100 180" preserveAspectRatio="xMinYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <g stroke="var(--trace-cascade-stroke)" stroke-width="1.5" stroke-linecap="square">
+          <path d="M98 118 L148 118 L192 74 L340 74"/>
+          <path d="M98 134 L164 134 L214 84 L296 84"/>
+          <path d="M98 150 L180 150 L236 94 L390 94"/>
+          <path d="M84 52 L134 102 L198 102"/>
+        </g>
+        <g fill="var(--bg-alt)" stroke="var(--trace-cascade-pad)" stroke-width="1.5">
+          <circle cx="340" cy="74" r="3.6"/>
+          <circle cx="296" cy="84" r="3.6"/>
+          <circle cx="390" cy="94" r="3.6"/>
+          <circle cx="198" cy="102" r="3.4"/>
+        </g>
+        <g transform="translate(-14, 18) scale(2.2)" opacity="0.32">
+          <g class="cart-shell-light">
+            <path d="M12 10H45L52 17V44H47L45 54H19L17 44H12V10Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.4" stroke-linejoin="miter"/>
+            <rect x="18" y="28.5" width="28" height="12" rx="1.5" stroke="var(--c-backbone)" stroke-width="1.2"/>
+          </g>
+          <g class="cart-pcb-dark">
+            <path d="M12 10H45L52 17V44H47L45 54H19L17 44H12V10Z" fill="var(--pcb-board)" stroke="var(--c-library)" stroke-width="1.4" stroke-linejoin="miter"/>
+            <rect x="20" y="17.5" width="22" height="15" rx="1.5" stroke="var(--c-db)" stroke-width="1.2"/>
+            <path d="M24.5 32.5V40L23 42.5V47M29 32.5V47M35 32.5V47M39.5 32.5V40L41 42.5V47" stroke="var(--c-library)" stroke-width="1.15"/>
+          </g>
+        </g>
+      </svg>
+    </div>
     <div class="container footer-grid">
       <div>
         <strong>Core–Cartridge–Bus–Gate (CCBG)</strong><br />
