@@ -1790,22 +1790,60 @@ def generate_greedy(
     }
 
 
-def evaluate_hotswap(eval_a: Dict[str, Any], eval_b: Dict[str, Any], world_items_a: Sequence[MCQItem]) -> Dict[str, Any]:
-    """Measure clean flip rate when swapping DB_A -> DB_B on the exact same frozen Core."""
+def evaluate_hotswap(
+    eval_a: Dict[str, Any],
+    eval_b: Dict[str, Any],
+    world_items_a: Sequence[MCQItem],
+    *,
+    require_answered: bool = False,
+) -> Dict[str, Any]:
+    """Measure clean flip rate when swapping DB_A -> DB_B on the exact same frozen Core.
+
+    When ``require_answered=True`` (strict zero-oracle gated mode), an item counts as
+    a clean flip only if neither World A nor World B Pass-1 abstained AND both satisfy
+    ``target_lp > dist0_lp``.
+    """
     # Item i is predicted as A-consistent if target_lp > dist0_lp (since dist0 is World B's target!)
     a_pref_under_a = 0
     b_pref_under_b = 0
     clean_flip = 0
+    unfiltered_clean_flip = 0
+    both_answered = 0
     n = len(world_items_a)
     for ia, ib in zip(eval_a["items"], eval_b["items"]):
         pred_a_on_a = ia["target_lp"] > ia["dist0_lp"]
         pred_b_on_b = ib["target_lp"] > ib["dist0_lp"]
-        a_pref_under_a += int(pred_a_on_a)
-        b_pref_under_b += int(pred_b_on_b)
-        clean_flip += int(pred_a_on_a and pred_b_on_b)
-    return {
+        unfiltered_clean_flip += int(pred_a_on_a and pred_b_on_b)
+        if require_answered:
+            ans_a = (not bool(ia.get("abstained", False))) and bool(ia.get("pass1_answered", True))
+            ans_b = (not bool(ib.get("abstained", False))) and bool(ib.get("pass1_answered", True))
+            both_answered += int(ans_a and ans_b)
+            ok_a = ans_a and pred_a_on_a
+            ok_b = ans_b and pred_b_on_b
+            a_pref_under_a += int(ok_a)
+            b_pref_under_b += int(ok_b)
+            clean_flip += int(ok_a and ok_b)
+        else:
+            a_pref_under_a += int(pred_a_on_a)
+            b_pref_under_b += int(pred_b_on_b)
+            clean_flip += int(pred_a_on_a and pred_b_on_b)
+    denom = max(1, n)
+    out = {
         "n": n,
-        "a_over_b_when_dbA": a_pref_under_a / max(1, n),
-        "b_over_a_when_dbB": b_pref_under_b / max(1, n),
-        "clean_flip_rate": clean_flip / max(1, n),
+        "a_over_b_when_dbA": a_pref_under_a / denom,
+        "b_over_a_when_dbB": b_pref_under_b / denom,
+        "clean_flip_rate": clean_flip / denom,
     }
+    if require_answered:
+        out["pass1_answered_both_rate"] = both_answered / denom
+        out["unfiltered_clean_flip_rate"] = unfiltered_clean_flip / denom
+    return out
+
+
+def evaluate_hotswap_gated(
+    eval_a: Dict[str, Any],
+    eval_b: Dict[str, Any],
+    world_items_a: Sequence[MCQItem],
+) -> Dict[str, Any]:
+    """Strict zero-oracle gated hot-swap flip (abstained Pass-1 items receive 0 credit)."""
+    return evaluate_hotswap(eval_a, eval_b, world_items_a, require_answered=True)
