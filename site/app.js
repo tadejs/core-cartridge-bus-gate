@@ -436,7 +436,7 @@
 
     const foot = document.getElementById("pdb-footnote");
     if (foot) {
-      foot.textContent = `${stageLabels[state.pdbStage]} — Both Qwen2.5-0.5B and SmolLM2-1.7B hit identical 100% Part-1 / 0% Part-2 under +DB_part1, 0% Part-1 / 83.3% Part-2 under +DB_part2, and 0% / 0% upon detaching back to Bare M_core (exact restoration <= 1e-6).`;
+      foot.textContent = `${stageLabels[state.pdbStage]}. Both Qwen2.5-0.5B and SmolLM2-1.7B hit identical 100% Part-1 / 0% Part-2 under +DB_part1, 0% Part-1 / 83.3% Part-2 under +DB_part2, and 0% / 0% upon detaching back to Bare M_core (exact restoration <= 1e-6).`;
     }
   }
 
@@ -829,7 +829,7 @@
       if (!state.metrics) return;
       const fig = state.metrics.figures.find((f) => f.id === id);
       if (!fig) return;
-      titleEl.textContent = `${fig.experiment} (${fig.model}) — ${fig.title}`;
+      titleEl.textContent = `${fig.experiment} (${fig.model}): ${fig.title}`;
       imgEl.src = fig.path;
       imgEl.alt = fig.title;
       capEl.textContent = fig.caption;
@@ -914,7 +914,7 @@
     if (!box || !item) return;
     const copyPayload = `${item.toyCmd}\n${item.realCmd}`;
     box.innerHTML = `
-      <p style="margin-top:0;"><strong><code>${esc(item.file)}</code></strong> — ${esc(item.desc)}</p>
+      <p style="margin-top:0;"><strong><code>${esc(item.file)}</code></strong>: ${esc(item.desc)}</p>
       <div class="code-card">
         <div class="code-head">
           <span>bash · instant &lt;2s CPU mode or real LLM</span>
@@ -1026,7 +1026,7 @@ ${esc(item.realCmd)}</code></pre>
 
     const states = {
       "0": {
-        caption: "Step 0 (Init): ΔW = B·A starts at 0. Model behaves identically to the frozen Core — it does not know Varia yet.",
+        caption: "Step 0 (Init): ΔW = B·A starts at 0. Model behaves identically to the frozen Core; it does not know Varia yet.",
         factVal: 0.1,
         factText: "0.1%",
         pplVal: 22,
@@ -1216,7 +1216,7 @@ ${esc(item.realCmd)}</code></pre>
             outText: "I don’t know",
             outTone: "fail",
             telemetry: ["Final Output", "abstained = True", "reason: off_schema", "cost: 1 pass"],
-            caption: "Step 3 of 3: The Gate returns “I don’t know” cleanly in one pass—never leaking Varia’s league or banner onto an unstored relation.",
+            caption: "Step 3 of 3: The Gate returns “I don’t know” cleanly in one pass, never leaking Varia’s league or banner onto an unstored relation.",
           },
         ],
       },

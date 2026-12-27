@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Core\u2013Cartridge\u2013Bus\u2013Gate (CCBG) Theory of Pretrained Transformers",
-    "subtitle": "Can you separate how an LLM reasons from what it memorized\u2014and hot-swap its facts with honest uncertainty?",
+    "subtitle": "Can you separate how an LLM reasons from what it memorized, and hot-swap its facts with honest uncertainty?",
     "edition": "CCBG v3 Final Synthesis (2 Families Verified; 3rd Family Running)",
     "status": "verified_v3",
     "status_label": "Verified CCBG v3 \u00b7 Qwen2.5-0.5B & SmolLM2-1.7B",
@@ -2154,7 +2154,7 @@
         "title": "Probe 0 (Battery A Test A2): Random-Channel Matched Filter Confound",
         "severity": "CRITICAL",
         "question": "Does 95.8% prompt attribution in Test A2 prove specialist circuit localization, or is it just a high-dimensional matched filter?",
-        "finding": "3-seed random 10% channel masks hit 93.5%-94.8% Fine-9 accuracy\u2014almost matching specialist masks (95.4%), while Activation vs Causal knockout Spearman correlation was only rho = 0.34-0.50.",
+        "finding": "3-seed random 10% channel masks hit 93.5%-94.8% Fine-9 accuracy, almost matching specialist masks (95.4%), while Activation vs Causal knockout Spearman correlation was only rho = 0.34-0.50.",
         "qwen_metric": "Spec Fine-9: 0.954 vs Rand10: 0.935 (rho=0.337)",
         "smollm_metric": "Spec Fine-9: 0.954 vs Rand10: 0.948 (rho=0.499)",
         "remediation": "Demote A^act from mechanistic proof to linear-separability diagnostic; require causal knockout KL (A^causal) and random-mask delta reporting in exp06_v2."
@@ -2194,29 +2194,29 @@
   "pending_v2_validations": [
     {
       "id": "exp06_v2",
-      "title": "Exp06 v2 \u2014 Hardened Battery A (Random Controls & Suff_i)",
-      "status": "Verified \u2014 Landed (2 model families)",
+      "title": "Exp06 v2: Hardened Battery A (Random Controls & Suff_i)",
+      "status": "Verified: Landed (2 model families)",
       "scope": "Causal knockout KL, 3-seed random-mask matched controls, Suff_i/Spec_i, and forward-only spatial lesion localization.",
       "expected_artifact": "reports/exp06_v2_circuit_library_*.json"
     },
     {
       "id": "exp07_v2",
-      "title": "Exp07 v2 \u2014 6-Pool Adversarial Battery B & Global Selective ECE",
-      "status": "Verified \u2014 Landed (2 model families)",
+      "title": "Exp07 v2: 6-Pool Adversarial Battery B & Global Selective ECE",
+      "status": "Verified: Landed (2 model families)",
       "scope": "Strict 3-way template split, Pool 5 (KNOWN_ENT_UNSTORED_REL), Pool 6 (format-swap fixed 1.000/1.000), Zero-Oracle CoT-BUS, and unified Partial-DB Toggle.",
       "expected_artifact": "reports/exp07_v2_*.json"
     },
     {
       "id": "exp08_micro_jev",
-      "title": "Exp08 v2 \u2014 Micro-Jev Extreme-Sparsity System-1 Suite",
-      "status": "Verified \u2014 Landed (2 model families)",
+      "title": "Exp08 v2: Micro-Jev Extreme-Sparsity System-1 Suite",
+      "status": "Verified: Landed (2 model families)",
       "scope": "Tests System-1 sparsity collapse vs. CCB Backbone retention across jev_shell, jev_router, jev_db_gate, and jev_bug.",
       "expected_artifact": "reports/exp08_micro_jev_*.json"
     },
     {
       "id": "third_family_scale",
       "title": "3rd Independent Pretrain Family Replication (GPU Target)",
-      "status": "In progress \u2014 GPU run active",
+      "status": "In progress: GPU run active",
       "scope": "Replicating CCB v3 on a 3rd independent pretrain family (t7-third-family-scale). Numbers will be added once verified and landed.",
       "expected_artifact": "reports/exp07_v2_<third_family>.json"
     }

@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Interactive Labs &amp; Proof Guide — Core–Cartridge–Bus–Gate (CCBG)</title>
+  <title>Interactive Labs &amp; Proof Guide | Core–Cartridge–Bus–Gate (CCBG)</title>
   <meta name="description" content="Experiment-by-experiment proof, methodology, null/falsification signatures, and negative-results ledger for Core–Cartridge–Bus–Gate (CCBG)." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="icon" href="favicon.ico" sizes="32x32" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -283,7 +286,7 @@
           </div>
           <div class="proof-cell ablation">
             <strong class="proof-title">Ablations &amp; Negative Results</strong>
-            <p>Raw residual drift smears downstream (<code>0.114–0.201</code> IoU). On <code>Llama-3.1-8B</code>, spatial Gain-Drop stays <code>0.0000</code> clean / <code>0.0022</code> noisy (<code>&lt; 0.12</code>), <strong>but</strong> the <code>OR</code> behavioral-margin check tripped (<code>0.652 &gt; p75 0.378</code>). Also, <code>exp08</code> 4&times;4 sparse specialists failed (<code>diag&minus;off = &minus;0.16 to +0.19</code>): removing MLP prior interference—not isolating a sparse specialist—frees the Attention router.</p>
+            <p>Raw residual drift smears downstream (<code>0.114–0.201</code> IoU). On <code>Llama-3.1-8B</code>, spatial Gain-Drop stays <code>0.0000</code> clean / <code>0.0022</code> noisy (<code>&lt; 0.12</code>), <strong>but</strong> the <code>OR</code> behavioral-margin check tripped (<code>0.652 &gt; p75 0.378</code>). Also, <code>exp08</code> 4&times;4 sparse specialists failed (<code>diag&minus;off = &minus;0.16 to +0.19</code>): removing MLP prior interference (not isolating a sparse specialist) frees the Attention router.</p>
           </div>
         </div>
 
@@ -465,7 +468,7 @@
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Red Teaming</div>
-          <h2>Three Claims We Falsified&mdash;and Four Bugs We Fixed</h2>
+          <h2>Three Claims We Falsified, and Four Bugs We Fixed</h2>
           <p class="lead">
             Every claim was tested against zero-overlap and adversarial controls. These are the boundaries that did not hold up, along with how the hardened pipeline handles them.
           </p>
@@ -483,7 +486,7 @@
             <span class="tag tag-fail">Falsified · Incomplete Erasure</span>
             <h3>Old Facts Cannot Be Cleanly Erased from Dense Weights</h3>
             <p>
-              Late-layer channel carving (<code>keep_ratio = 0.85</code>) leaves <strong>86%–94%</strong> of pretrained facts intact&mdash;and weakens unseen-paraphrase cartridge gain on Qwen 0.5B (<code>0.896 &rarr; 0.438</code>). Scoped forgetting relies on the Gate, not weight removal.
+              Late-layer channel carving (<code>keep_ratio = 0.85</code>) leaves <strong>86%–94%</strong> of pretrained facts intact, and weakens unseen-paraphrase cartridge gain on Qwen 0.5B (<code>0.896 &rarr; 0.438</code>). Scoped forgetting relies on the Gate, not weight removal.
             </p>
           </article>
           <article class="card" style="border-top: 3px solid var(--c-warn);">
@@ -617,7 +620,7 @@
               <div class="eq-block">
                 $$W_{\text{down}}^{(\ell)} \leftarrow \left(I - \tau_{\text{erase}}\, U_{\text{DB}}^{(\ell)} {U_{\text{DB}}^{(\ell)}}^\top\right) W_{\text{down}}^{(\ell)}$$
               </div>
-              <p>Low-rank subspace erasure preserves fluency (<code>ppl&times; = 1.04–1.15</code>), whereas projecting <em>onto</em> a low-rank reasoning probe subspace explodes perplexity (<code>32.6–115.6&times;</code>)&mdash;showing probes find a regime&rsquo;s <em>address</em>, not its full high-dimensional <em>contents</em>.</p>
+              <p>Low-rank subspace erasure preserves fluency (<code>ppl&times; = 1.04–1.15</code>), whereas projecting <em>onto</em> a low-rank reasoning probe subspace explodes perplexity (<code>32.6–115.6&times;</code>), showing probes find a regime&rsquo;s <em>address</em>, not its full high-dimensional <em>contents</em>.</p>
               <div class="eq-block">
                 $$W_{\text{kept}} \leftarrow W_{\text{full}} A^\top A_k \left(A_k^\top A_k + \lambda_{\text{ridge}} I\right)^{-1}$$
               </div>
@@ -659,7 +662,7 @@
     </div>
     <div class="container footer-grid">
       <div>
-        <strong>Core–Cartridge–Bus–Gate (CCBG) — Interactive Labs &amp; Proof Guide</strong><br />
+        <strong>Core–Cartridge–Bus–Gate (CCBG): Interactive Labs &amp; Proof Guide</strong><br />
         Data source: <a href="data/metrics.json"><code>site/data/metrics.json</code></a> &middot; Full doc: <code>docs/10_EXPERIMENT_PROOF_GUIDE.md</code><br />
         <span id="footer-status-text">5 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B · Qwen4-3B Core</span>
       </div>

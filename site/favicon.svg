@@ -1,0 +1,41 @@
+<svg viewBox="6 4 52 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .shell { fill: #F5F3EC; stroke: #1D1F1C; }
+    .line { stroke: #1D1F1C; }
+    .led { fill: #8E2E47; }
+    .label { fill: #E4EADF; stroke: #4E6142; }
+    .pin { fill: #1D1F1C; }
+    .dark-only { display: none; }
+    .light-only { display: inline; }
+    @media (prefers-color-scheme: dark) {
+      .shell { fill: #121B17; stroke: #EAE7DE; }
+      .chip { fill: #252B24; stroke: #EAE7DE; }
+      .dot { fill: #D4A556; }
+      .via { stroke: #D4A556; }
+      .trace { stroke: #7EA89A; }
+      .pin { fill: #D4A556; }
+      .dark-only { display: inline; }
+      .light-only { display: none; }
+    }
+  </style>
+  <path class="shell" d="M12 10H45L52 17V44H47L45 54H19L17 44H12V10Z" stroke-width="3.2" stroke-linejoin="miter" />
+  <g class="light-only">
+    <line class="line" x1="17" y1="16" x2="39" y2="16" stroke-width="2.6" />
+    <line class="line" x1="17" y1="21.5" x2="39" y2="21.5" stroke-width="2.6" />
+    <circle class="led" cx="45.5" cy="17.5" r="2.9" />
+    <rect class="label" x="18" y="28" width="28" height="13" rx="1.6" stroke-width="2.6" />
+  </g>
+  <g class="dark-only">
+    <rect class="chip" x="20" y="17.5" width="22" height="15" rx="1.6" stroke-width="2.5" />
+    <circle class="dot" cx="24" cy="21.5" r="2" />
+    <circle class="via" cx="46" cy="22" r="2.6" stroke-width="2.2" fill="none" />
+    <path class="trace" d="M24.5 32.5V40L23 42.5V46.5" stroke-width="2.4" />
+    <path class="trace" d="M29 32.5V46.5" stroke-width="2.4" />
+    <path class="trace" d="M35 32.5V46.5" stroke-width="2.4" />
+    <path class="trace" d="M39.5 32.5V40L41 42.5V46.5" stroke-width="2.4" />
+  </g>
+  <rect class="pin" x="21" y="46" width="3.8" height="7" />
+  <rect class="pin" x="27.2" y="46" width="3.8" height="7" />
+  <rect class="pin" x="33.4" y="46" width="3.8" height="7" />
+  <rect class="pin" x="39.6" y="46" width="3.8" height="7" />
+</svg>
