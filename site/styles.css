@@ -572,6 +572,12 @@ h3 {
 .card-library  { border-top: 3px solid var(--c-library); }
 .card-db       { border-top: 3px solid var(--c-db); }
 .card-bus      { border-top: 3px solid var(--c-bus); }
+.card-gate     { border-top: 3px solid var(--c-warn); }
+
+.card-backbone .concept-head h3 { color: var(--c-backbone); }
+.card-db .concept-head h3       { color: var(--c-db); }
+.card-bus .concept-head h3      { color: var(--c-bus); }
+.card-gate .concept-head h3     { color: var(--c-warn); }
 
 .tag {
   display: inline-block;
@@ -2184,6 +2190,118 @@ pre code .tok-prefix { color: #B4D2C7; }
 @media (max-width: 860px) {
   .world-ledger-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- Concept Theme Modifiers ---------- */
+
+.theme-core      { --concept: var(--c-backbone); --concept-bg: var(--c-backbone-bg); }
+.theme-cartridge { --concept: var(--c-db);       --concept-bg: var(--c-db-bg); }
+.theme-bus       { --concept: var(--c-bus);      --concept-bg: var(--c-bus-bg); }
+.theme-gate      { --concept: var(--c-warn);     --concept-bg: var(--c-warn-bg); }
+
+.sub-section-head.theme-core,
+.sub-section-head.theme-cartridge,
+.sub-section-head.theme-bus,
+.sub-section-head.theme-gate {
+  border-top-color: color-mix(in srgb, var(--concept) 35%, var(--border));
+}
+
+.sub-section-head.theme-core h3,
+.sub-section-head.theme-cartridge h3,
+.sub-section-head.theme-bus h3,
+.sub-section-head.theme-gate h3 {
+  color: var(--concept);
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.sub-section-head.theme-core h3::before,
+.sub-section-head.theme-cartridge h3::before,
+.sub-section-head.theme-bus h3::before,
+.sub-section-head.theme-gate h3::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--concept);
+  box-shadow: 0 0 0 3px var(--concept-bg);
+  flex-shrink: 0;
+}
+
+.diagram-frame.theme-core,
+.diagram-frame.theme-cartridge,
+.diagram-frame.theme-bus,
+.diagram-frame.theme-gate {
+  border-color: color-mix(in srgb, var(--concept) 44%, var(--border-strong));
+  border-top: 3px solid var(--concept);
+}
+
+.loss-panel.theme-cartridge {
+  border-color: color-mix(in srgb, var(--concept) 34%, var(--border));
+  border-top: 3px solid var(--concept);
+}
+
+.query-seq-card.theme-bus {
+  border-color: color-mix(in srgb, var(--concept) 34%, var(--border));
+  border-top: 3px solid var(--concept);
+}
+
+.query-seq-card.theme-bus .query-seq-head h3 {
+  color: var(--concept);
+}
+
+details.math-panel.theme-core,
+details.math-panel.theme-cartridge,
+details.math-panel.theme-bus,
+details.math-panel.theme-gate {
+  border-left: 4px solid var(--concept);
+}
+
+details.math-panel.theme-core[open] summary,
+details.math-panel.theme-cartridge[open] summary,
+details.math-panel.theme-bus[open] summary,
+details.math-panel.theme-gate[open] summary {
+  background: color-mix(in srgb, var(--concept-bg) 65%, var(--surface));
+}
+
+details.math-panel.theme-core summary span,
+details.math-panel.theme-cartridge summary span,
+details.math-panel.theme-bus summary span,
+details.math-panel.theme-gate summary span {
+  color: var(--concept);
+}
+
+.section-header.theme-core .step-kicker,
+.section-header.theme-cartridge .step-kicker,
+.section-header.theme-bus .step-kicker,
+.section-header.theme-gate .step-kicker {
+  color: var(--concept);
+}
+
+.section-header.theme-core h2,
+.section-header.theme-cartridge h2,
+.section-header.theme-bus h2,
+.section-header.theme-gate h2 {
+  border-left: 4px solid var(--concept);
+  padding-left: 0.75rem;
+}
+
+.widget.theme-core,
+.widget.theme-cartridge,
+.widget.theme-bus,
+.widget.theme-gate {
+  border-top: 3px solid var(--concept);
+}
+
+.widget[class*="theme-"] .slider-control input[type="range"] {
+  accent-color: var(--concept);
+}
+
+.concept-label-core      { color: var(--c-backbone); }
+.concept-label-cartridge { color: var(--c-db); }
+.concept-label-bus       { color: var(--c-bus); }
+.concept-label-gate      { color: var(--c-warn); }
 
 @media print {
   .topbar, .hero-actions, .theme-btn, .copy-btn, .lightbox { display: none !important; }
