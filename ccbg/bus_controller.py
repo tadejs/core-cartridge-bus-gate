@@ -488,7 +488,9 @@ def fit_preband_ingress_gate(
         if "L_cal" in bench:
             neg_prompts.extend([str(x)[:180] for x in bench["L_cal"][:12]])
         if "AXIS1_FORMAT_BALANCED_CAL" in bench:
-            neg_prompts.extend([it.prompt for it in bench["AXIS1_FORMAT_BALANCED_CAL"].get("negative", [])[:16]])
+            ax1_cal = bench["AXIS1_FORMAT_BALANCED_CAL"]
+            for k in ("neg_short_wh", "neg_completions", "pos_verbose_yn", "pos_completions"):
+                neg_prompts.extend([it.prompt for it in ax1_cal.get(k, [])])
 
     X_pos = _extract_hidden_states(model, tok, pos_prompts, layers, batch_size=batch_size)
     X_neg = _extract_hidden_states(model, tok, neg_prompts, layers, batch_size=batch_size)

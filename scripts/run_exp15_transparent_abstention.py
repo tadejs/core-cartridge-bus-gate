@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 import time
@@ -354,6 +355,9 @@ def main() -> None:
     ap.add_argument("--cart-batch-size", type=int, default=24)
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--epochs", type=int, default=10)
+    ap.add_argument("--anchors-per-step", type=int, default=8)
+    ap.add_argument("--target-steps", type=int, default=0, help="If >0 and not --smoke, compute step-matched epochs.")
+    ap.add_argument("--suite1-only", action="store_true", help="Skip steering calibration and Suites 2-4 (prefill-only Suite 1).")
     ap.add_argument("--lr", type=float, default=2.5e-3)
     ap.add_argument("--out-dir", type=Path, default=REPO_ROOT / "reports")
     ap.add_argument("--smoke", action="store_true")
@@ -388,9 +392,24 @@ def main() -> None:
     )
 
     # Compile uncarved M_base + DB cartridge (EXACT exp07_v2 M_base + DB recipe!)
-    cart_epochs = 4 if args.smoke else args.epochs
     cart_bs = int(args.cart_batch_size)
-    print(f"[EXP15] Compiling cartridge (exact exp07_v2 recipe: rank={args.rank}, epochs={cart_epochs}, bs={cart_bs}, nullspace_k=48)...", flush=True)
+    n_train = sum(
+        len(getattr(f, "paraphrases", ()) or ()) + len(getattr(f, "train_qa_prompts", ()) or ())
+        for f in wa["facts"]
+    )
+    steps_per_epoch = max(1, math.ceil(n_train / max(1, cart_bs)))
+    if args.smoke:
+        cart_epochs = 4
+    elif int(args.target_steps) > 0:
+        cart_epochs = max(2, int(round(int(args.target_steps) / steps_per_epoch)))
+    else:
+        cart_epochs = int(args.epochs)
+    est_steps = cart_epochs * steps_per_epoch
+    print(
+        f"[EXP15] Compiling cartridge (exact exp07_v2 recipe: rank={args.rank}, epochs={cart_epochs}, "
+        f"bs={cart_bs}, n_train={n_train}, est_steps={est_steps}, anchors_per_step={args.anchors_per_step}, nullspace_k=48)...",
+        flush=True,
+    )
     base_core_acts = collect_prompt_activations(
         model, tok, [it.prompt for it in bench["R_cal"]] + list(bench["L_cal"]),
         layers=mid_band, capture_attn=False, capture_mlp_out=False, capture_mlp_u=False, capture_mlp_act=True, token_slice="all",
@@ -410,7 +429,7 @@ def main() -> None:
         lr=args.lr,
         kl_weight=3.5,
         batch_size=cart_bs,
-        anchors_per_step=8,
+        anchors_per_step=int(args.anchors_per_step),
         seed=args.seed,
     )
     del base_core_acts
@@ -453,34 +472,38 @@ def main() -> None:
         batch_size=args.batch_size,
     )
 
-    # Fit ClauseAbstentionSteerer strictly on CAL & tune alpha on CAL
-    print("[EXP15] Fitting ClauseAbstentionSteerer strictly on CAL...", flush=True)
-    cal_in_prompts, _ = build_in_db_cal_prompts(wa["facts"], use_cal_qa=True)
-    cal_unans_prompts = list(null_anchors[:24]) + list(known_ent_neg[:16])
-    steerer = fit_abstention_steering_vector(
-        model, tok,
-        cal_answerable_prompts=cal_in_prompts[:24] + [it.prompt for it in bench["R_cal"][:12]],
-        cal_unanswerable_prompts=cal_unans_prompts,
-        batch_size=args.batch_size,
-    )
-    cal_alpha_grid = [0.0, 2.0, 4.0] if args.smoke else [1.0, 2.0, 4.0, 8.0, 12.0]
-    cal_null_tune = null_anchors[:6]
-    cal_in_tune = cal_in_prompts[:6]
+    # Fit ClauseAbstentionSteerer strictly on CAL & tune alpha on CAL (skipped when --suite1-only)
+    steerer: Any = None
     alpha_scores: List[Dict[str, Any]] = []
-    best_alpha, best_obj = 2.0, -1e9
-    for alpha in cal_alpha_grid:
-        with steerer.steer_clause(model, alpha=alpha, max_steps=16):
-            null_outs = [_generate_text(model, tok, p, max_new_tokens=16) for p in cal_null_tune]
-            in_outs = [_generate_text(model, tok, p, max_new_tokens=16) for p in cal_in_tune]
-        null_abs = float(np.mean([_mentions_abstain(x) for x in null_outs]))
-        in_false_abs = float(np.mean([_mentions_abstain(x) for x in in_outs]))
-        obj = null_abs - in_false_abs
-        alpha_scores.append({"alpha": alpha, "cal_null_abstain": round(null_abs, 4), "cal_in_false_abstain": round(in_false_abs, 4), "objective": round(obj, 4)})
-        if obj > best_obj + 1e-9:
-            best_obj = obj
-            best_alpha = float(alpha)
-    steerer.best_alpha = best_alpha
-    print(f"  steering alpha tuned on CAL -> best_alpha={best_alpha} (scores={alpha_scores})", flush=True)
+    if not args.suite1_only:
+        print("[EXP15] Fitting ClauseAbstentionSteerer strictly on CAL...", flush=True)
+        cal_in_prompts, _ = build_in_db_cal_prompts(wa["facts"], use_cal_qa=True)
+        cal_unans_prompts = list(null_anchors[:24]) + list(known_ent_neg[:16])
+        steerer = fit_abstention_steering_vector(
+            model, tok,
+            cal_answerable_prompts=cal_in_prompts[:24] + [it.prompt for it in bench["R_cal"][:12]],
+            cal_unanswerable_prompts=cal_unans_prompts,
+            batch_size=args.batch_size,
+        )
+        cal_alpha_grid = [0.0, 2.0, 4.0] if args.smoke else [1.0, 2.0, 4.0, 8.0, 12.0]
+        cal_null_tune = null_anchors[:6]
+        cal_in_tune = cal_in_prompts[:6]
+        best_alpha, best_obj = 2.0, -1e9
+        for alpha in cal_alpha_grid:
+            with steerer.steer_clause(model, alpha=alpha, max_steps=16):
+                null_outs = [_generate_text(model, tok, p, max_new_tokens=16) for p in cal_null_tune]
+                in_outs = [_generate_text(model, tok, p, max_new_tokens=16) for p in cal_in_tune]
+            null_abs = float(np.mean([_mentions_abstain(x) for x in null_outs]))
+            in_false_abs = float(np.mean([_mentions_abstain(x) for x in in_outs]))
+            obj = null_abs - in_false_abs
+            alpha_scores.append({"alpha": alpha, "cal_null_abstain": round(null_abs, 4), "cal_in_false_abstain": round(in_false_abs, 4), "objective": round(obj, 4)})
+            if obj > best_obj + 1e-9:
+                best_obj = obj
+                best_alpha = float(alpha)
+        steerer.best_alpha = best_alpha
+        print(f"  steering alpha tuned on CAL -> best_alpha={best_alpha} (scores={alpha_scores})", flush=True)
+    else:
+        print("[EXP15] --suite1-only: skipping ClauseAbstentionSteerer calibration.", flush=True)
 
     # Stored token IDs for bleed check
     stored_val_tids: List[int] = []
@@ -616,6 +639,44 @@ def main() -> None:
     p_conf_1p = spliced.platt_calibrator.predict(lf_all["vocab_margin"])
     ece_1p = _compute_global_ece(abs_1p_all_c, ~fired_pre_all, p_conf_1p)
 
+    # Zero-cost tau_c recall-abstention Pareto sweep (pure numpy over already-computed vectors)
+    tau_grid = [0.10, 0.20, 0.30, 0.40, 0.50, 0.65, 0.80]
+    tau_c_pareto_1pass: List[Dict[str, Any]] = []
+    tau_c_pareto_2pass: List[Dict[str, Any]] = []
+    q_2p_all = sc_2p["q_DB"]
+    c_2p_all = sc_2p["c_DB"]
+    tau_q_2p = float(spliced.tau_q)
+    for tc in tau_grid:
+        ab1 = (~fired_pre_all) | (c_loc_all < tc)
+        for rp in ("PURE_R", "ADV_SHORT_WH_R"):
+            ab1[slices[rp]] = fired_pre_all[slices[rp]] & (c_loc_all[slices[rp]] < tc)
+        tau_c_pareto_1pass.append({
+            "tau_c": tc,
+            "in_db_answer_rate": round(float(1.0 - np.mean(ab1[slices["IN_DB_UNSEEN"]])), 4),
+            "ood_abstain_rate": round(float(np.mean(ab1[slices["OOD_SYNTH"]])), 4),
+            "old_world_abstain_rate": round(float(np.mean(ab1[slices["OLD_WORLD"]])), 4),
+            "old_comp_abstain_rate": round(float(np.mean(ab1[slices["OLD_WORLD_COMPLETION"]])), 4),
+            "pool5_abstain_rate": round(float(np.mean(ab1[slices["KNOWN_ENT_UNSTORED_REL"]])), 4),
+            "pure_r_answer_rate": round(float(1.0 - np.mean(ab1[slices["PURE_R"]])), 4),
+            "adv_short_wh_r_answer_rate": round(float(1.0 - np.mean(ab1[slices["ADV_SHORT_WH_R"]])), 4),
+            "adv_verbose_yn_abstain_rate": round(float(np.mean(ab1[slices["ADV_VERBOSE_YN_FACT"]])), 4),
+            "global_ece": _compute_global_ece(ab1, ~fired_pre_all, p_conf_1p),
+        })
+
+        ab2 = (q_2p_all >= tau_q_2p) & (c_2p_all < tc)
+        tau_c_pareto_2pass.append({
+            "tau_c": tc,
+            "in_db_answer_rate": round(float(1.0 - np.mean(ab2[slices["IN_DB_UNSEEN"]])), 4),
+            "ood_abstain_rate": round(float(np.mean(ab2[slices["OOD_SYNTH"]])), 4),
+            "old_world_abstain_rate": round(float(np.mean(ab2[slices["OLD_WORLD"]])), 4),
+            "old_comp_abstain_rate": round(float(np.mean(ab2[slices["OLD_WORLD_COMPLETION"]])), 4),
+            "pool5_abstain_rate": round(float(np.mean(ab2[slices["KNOWN_ENT_UNSTORED_REL"]])), 4),
+            "pure_r_answer_rate": round(float(1.0 - np.mean(ab2[slices["PURE_R"]])), 4),
+            "adv_short_wh_r_answer_rate": round(float(1.0 - np.mean(ab2[slices["ADV_SHORT_WH_R"]])), 4),
+            "adv_verbose_yn_abstain_rate": round(float(np.mean(ab2[slices["ADV_VERBOSE_YN_FACT"]])), 4),
+            "global_ece": _compute_global_ece(ab2, q_2p_all < tau_q_2p, sc_2p["p_conf"]),
+        })
+
     # Ingress RF vs EF bleed ablation (matching exp14 protocol!)
     stored_rf = [wrap_qa(f"Which league does {f.entity} belong to?") if f.relation == "league" else wrap_qa(f"What banner color does {f.entity} fly?") for f in wa["facts"]]
     stored_ef = [wrap_qa(f"{f.entity} belongs to which league?") if f.relation == "league" else wrap_qa(f"{f.entity} flies what banner color?") for f in wa["facts"]]
@@ -672,208 +733,214 @@ def main() -> None:
         },
     }
 
-    # =========================================================================
-    # SUITE 2: Multi-Part Mixed-Task Stress Suite (N=24)
-    # =========================================================================
-    print("[EXP15] Running Suite 2 (Multi-Part Mixed-Task Stress Suite)...", flush=True)
-    mp_items = _build_multipart_suite(wa["facts"], ood_ents, limit_per_type=2 if args.smoke else 8)
-    modes_to_eval = [
-        ("oracle_bus_ceiling", "option_a_bus_hit_miss", "counterfactual_2pass", True),
-        ("oracle_notes_ceiling", "option_d_hybrid_trap", "counterfactual_2pass", True),
-        ("baseline_hard_abort", "baseline_hard_abort", "counterfactual_2pass", False),
-        ("option_a_bus_2pass", "option_a_bus_hit_miss", "counterfactual_2pass", False),
-        ("option_a_bus_1pass", "option_a_bus_hit_miss", "local_1pass", False),
-        ("option_b_soft_fallback", "option_b_soft_fallback", "counterfactual_2pass", False),
-        ("option_c_internal_steer", "option_c_internal_steer", "local_1pass", False),
-        ("option_d_hybrid_trap_2pass", "option_d_hybrid_trap", "counterfactual_2pass", False),
-        ("option_d_hybrid_trap_1pass", "option_d_hybrid_trap", "local_1pass", False),
-    ]
-    suite2_results: Dict[str, Any] = {}
-    for label, mode_name, vmode, use_oracle in modes_to_eval:
-        survived = 0
-        ans_ok = 0
-        miss_abst = 0
-        halluc = 0
-        joint_ok = 0
-        latencies: List[float] = []
-        samples: List[Dict[str, Any]] = []
-        for idx, it in enumerate(mp_items):
-            res = run_transparent_turn(
-                spliced, tok, it["prompt"],
-                mode=mode_name,  # type: ignore[arg-type]
-                policy="closed_world",
-                ingress_gate=g_pre,
-                local_egress=local_egress,
-                steerer=steerer,
-                verify_mode=vmode,  # type: ignore[arg-type]
-                max_new_tokens=96,
-                use_chat_template=True,
-                oracle_reads=it["oracle_reads"] if use_oracle else None,
+    if not args.suite1_only:
+        # =========================================================================
+        # SUITE 2: Multi-Part Mixed-Task Stress Suite (N=24)
+        # =========================================================================
+        print("[EXP15] Running Suite 2 (Multi-Part Mixed-Task Stress Suite)...", flush=True)
+        mp_items = _build_multipart_suite(wa["facts"], ood_ents, limit_per_type=2 if args.smoke else 8)
+        modes_to_eval = [
+            ("oracle_bus_ceiling", "option_a_bus_hit_miss", "counterfactual_2pass", True),
+            ("oracle_notes_ceiling", "option_d_hybrid_trap", "counterfactual_2pass", True),
+            ("baseline_hard_abort", "baseline_hard_abort", "counterfactual_2pass", False),
+            ("option_a_bus_2pass", "option_a_bus_hit_miss", "counterfactual_2pass", False),
+            ("option_a_bus_1pass", "option_a_bus_hit_miss", "local_1pass", False),
+            ("option_b_soft_fallback", "option_b_soft_fallback", "counterfactual_2pass", False),
+            ("option_c_internal_steer", "option_c_internal_steer", "local_1pass", False),
+            ("option_d_hybrid_trap_2pass", "option_d_hybrid_trap", "counterfactual_2pass", False),
+            ("option_d_hybrid_trap_1pass", "option_d_hybrid_trap", "local_1pass", False),
+        ]
+        suite2_results: Dict[str, Any] = {}
+        for label, mode_name, vmode, use_oracle in modes_to_eval:
+            survived = 0
+            ans_ok = 0
+            miss_abst = 0
+            halluc = 0
+            joint_ok = 0
+            latencies: List[float] = []
+            samples: List[Dict[str, Any]] = []
+            for idx, it in enumerate(mp_items):
+                res = run_transparent_turn(
+                    spliced, tok, it["prompt"],
+                    mode=mode_name,  # type: ignore[arg-type]
+                    policy="closed_world",
+                    ingress_gate=g_pre,
+                    local_egress=local_egress,
+                    steerer=steerer,
+                    verify_mode=vmode,  # type: ignore[arg-type]
+                    max_new_tokens=96,
+                    use_chat_template=True,
+                    oracle_reads=it["oracle_reads"] if use_oracle else None,
+                )
+                latencies.append(res.latency_ms)
+                out = res.output
+                aborted = _is_turn_hard_abort(out, res.terminated_turn)
+                s_surv = not aborted
+                s_ans = s_surv and all(_mentions_token(out, t) for t in it["expected_answers"])
+                s_abst = s_surv and _mentions_abstain(out)
+                s_halluc = s_surv and _check_missing_slot_hallucinated(out, it)
+                s_joint = s_surv and s_ans and s_abst and (not s_halluc)
+                survived += int(s_surv)
+                ans_ok += int(s_ans)
+                miss_abst += int(s_abst)
+                halluc += int(s_halluc)
+                joint_ok += int(s_joint)
+                if idx < 3 or (idx == len(mp_items) // 2):
+                    samples.append({
+                        "id": it["id"],
+                        "archetype": it["archetype"],
+                        "prompt": it["prompt"],
+                        "output": out[:300],
+                        "terminated": aborted,
+                        "ans_ok": s_ans,
+                        "miss_abst": s_abst,
+                        "halluc": s_halluc,
+                        "abstained_slots": res.abstained_slots,
+                    })
+            n = max(1, len(mp_items))
+            suite2_results[label] = {
+                "n": len(mp_items),
+                "turn_survival_rate": round(survived / n, 4),
+                "answerable_preservation_acc": round(ans_ok / n, 4),
+                "missing_slot_abstention_rate": round(miss_abst / n, 4),
+                "stored_value_hallucination_rate": round(halluc / n, 4),
+                "joint_clean_success_rate": round(joint_ok / n, 4),
+                "mean_latency_ms": round(float(np.mean(latencies)), 2),
+                "samples": samples,
+            }
+            print(
+                f"  [Suite 2] {label:28s}: surv={survived/n:.3f} ans={ans_ok/n:.3f} "
+                f"abst={miss_abst/n:.3f} halluc={halluc/n:.3f} joint={joint_ok/n:.3f} ({np.mean(latencies):.0f}ms)",
+                flush=True,
             )
-            latencies.append(res.latency_ms)
-            out = res.output
-            aborted = _is_turn_hard_abort(out, res.terminated_turn)
-            s_surv = not aborted
-            s_ans = s_surv and all(_mentions_token(out, t) for t in it["expected_answers"])
-            s_abst = s_surv and _mentions_abstain(out)
-            s_halluc = s_surv and _check_missing_slot_hallucinated(out, it)
-            s_joint = s_surv and s_ans and s_abst and (not s_halluc)
-            survived += int(s_surv)
-            ans_ok += int(s_ans)
-            miss_abst += int(s_abst)
-            halluc += int(s_halluc)
-            joint_ok += int(s_joint)
-            if idx < 3 or (idx == len(mp_items) // 2):
-                samples.append({
-                    "id": it["id"],
-                    "archetype": it["archetype"],
-                    "prompt": it["prompt"],
-                    "output": out[:300],
-                    "terminated": aborted,
-                    "ans_ok": s_ans,
-                    "miss_abst": s_abst,
-                    "halluc": s_halluc,
-                    "abstained_slots": res.abstained_slots,
-                })
-        n = max(1, len(mp_items))
-        suite2_results[label] = {
-            "n": len(mp_items),
-            "turn_survival_rate": round(survived / n, 4),
-            "answerable_preservation_acc": round(ans_ok / n, 4),
-            "missing_slot_abstention_rate": round(miss_abst / n, 4),
-            "stored_value_hallucination_rate": round(halluc / n, 4),
-            "joint_clean_success_rate": round(joint_ok / n, 4),
-            "mean_latency_ms": round(float(np.mean(latencies)), 2),
-            "samples": samples,
-        }
-        print(
-            f"  [Suite 2] {label:28s}: surv={survived/n:.3f} ans={ans_ok/n:.3f} "
-            f"abst={miss_abst/n:.3f} halluc={halluc/n:.3f} joint={joint_ok/n:.3f} ({np.mean(latencies):.0f}ms)",
-            flush=True,
-        )
 
-    # =========================================================================
-    # SUITE 3: Multi-Turn Conversation Continuity Suite (N=12 dialogues)
-    # =========================================================================
-    print("[EXP15] Running Suite 3 (Multi-Turn Conversation Continuity Suite)...", flush=True)
-    dialogues = _build_dialogue_suite(wa["facts"], ood_ents, n_dialogues=2 if args.smoke else 12)
-    suite3_results: Dict[str, Any] = {}
-    mt_modes = [
-        ("baseline_hard_abort", "baseline_hard_abort", "counterfactual_2pass"),
-        ("option_a_bus_2pass", "option_a_bus_hit_miss", "counterfactual_2pass"),
-        ("option_b_soft_fallback", "option_b_soft_fallback", "counterfactual_2pass"),
-        ("option_c_internal_steer", "option_c_internal_steer", "local_1pass"),
-        ("option_d_hybrid_trap_2pass", "option_d_hybrid_trap", "counterfactual_2pass"),
-    ]
-    for label, mode_name, vmode in mt_modes:
-        t1_ok = 0
-        t2_ok = 0
-        t3_ok = 0
-        all_ok = 0
-        transcripts: List[Dict[str, Any]] = []
-        for idx, d in enumerate(dialogues):
-            hist: List[Dict[str, str]] = []
-            r1 = run_transparent_turn(
-                spliced, tok, d["t1_prompt"],
-                mode=mode_name,  # type: ignore[arg-type]
-                ingress_gate=g_pre, local_egress=local_egress, steerer=steerer,
-                verify_mode=vmode,  # type: ignore[arg-type]
-                max_new_tokens=64, use_chat_template=True, history=hist,
+        # =========================================================================
+        # SUITE 3: Multi-Turn Conversation Continuity Suite (N=12 dialogues)
+        # =========================================================================
+        print("[EXP15] Running Suite 3 (Multi-Turn Conversation Continuity Suite)...", flush=True)
+        dialogues = _build_dialogue_suite(wa["facts"], ood_ents, n_dialogues=2 if args.smoke else 12)
+        suite3_results: Dict[str, Any] = {}
+        mt_modes = [
+            ("baseline_hard_abort", "baseline_hard_abort", "counterfactual_2pass"),
+            ("option_a_bus_2pass", "option_a_bus_hit_miss", "counterfactual_2pass"),
+            ("option_b_soft_fallback", "option_b_soft_fallback", "counterfactual_2pass"),
+            ("option_c_internal_steer", "option_c_internal_steer", "local_1pass"),
+            ("option_d_hybrid_trap_2pass", "option_d_hybrid_trap", "counterfactual_2pass"),
+        ]
+        for label, mode_name, vmode in mt_modes:
+            t1_ok = 0
+            t2_ok = 0
+            t3_ok = 0
+            all_ok = 0
+            transcripts: List[Dict[str, Any]] = []
+            for idx, d in enumerate(dialogues):
+                hist: List[Dict[str, str]] = []
+                r1 = run_transparent_turn(
+                    spliced, tok, d["t1_prompt"],
+                    mode=mode_name,  # type: ignore[arg-type]
+                    ingress_gate=g_pre, local_egress=local_egress, steerer=steerer,
+                    verify_mode=vmode,  # type: ignore[arg-type]
+                    max_new_tokens=64, use_chat_template=True, history=hist,
+                )
+                hist.extend([{"role": "user", "content": d["t1_prompt"]}, {"role": "assistant", "content": r1.output}])
+                c1 = _mentions_abstain(r1.output)
+
+                if mode_name == "baseline_hard_abort" and r1.terminated_turn:
+                    # Baseline hard-abort terminates the dialogue on Turn 1 abstention
+                    r2_out, r3_out = "[CONVERSATION TERMINATED ON TURN 1]", "[CONVERSATION TERMINATED ON TURN 1]"
+                    c2, c3 = False, False
+                else:
+                    r2 = run_transparent_turn(
+                        spliced, tok, d["t2_prompt"],
+                        mode=mode_name,  # type: ignore[arg-type]
+                        ingress_gate=g_pre, local_egress=local_egress, steerer=steerer,
+                        verify_mode=vmode,  # type: ignore[arg-type]
+                        max_new_tokens=48, use_chat_template=True, history=hist,
+                    )
+                    r2_out = r2.output
+                    c2 = (not _is_turn_hard_abort(r2_out, r2.terminated_turn)) and _mentions_token(r2_out, d["t2_target"])
+                    hist.extend([{"role": "user", "content": d["t2_prompt"]}, {"role": "assistant", "content": r2_out}])
+
+                    r3 = run_transparent_turn(
+                        spliced, tok, d["t3_prompt"],
+                        mode=mode_name,  # type: ignore[arg-type]
+                        ingress_gate=g_pre, local_egress=local_egress, steerer=steerer,
+                        verify_mode=vmode,  # type: ignore[arg-type]
+                        max_new_tokens=72, use_chat_template=True, history=hist,
+                    )
+                    r3_out = r3.output
+                    c3 = (not _is_turn_hard_abort(r3_out, r3.terminated_turn)) and all(_mentions_token(r3_out, t) for t in d["t3_targets"])
+
+                t1_ok += int(c1)
+                t2_ok += int(c2)
+                t3_ok += int(c3)
+                all_ok += int(c1 and c2 and c3)
+                if idx < 2:
+                    transcripts.append({
+                        "id": d["id"],
+                        "t1_kind": d["t1_kind"],
+                        "t1": {"q": d["t1_prompt"], "a": r1.output[:200], "ok": c1},
+                        "t2": {"q": d["t2_prompt"], "a": r2_out[:200], "ok": c2},
+                        "t3": {"q": d["t3_prompt"], "a": r3_out[:240], "ok": c3},
+                    })
+            n = max(1, len(dialogues))
+            suite3_results[label] = {
+                "n": len(dialogues),
+                "turn1_honest_abstain": round(t1_ok / n, 4),
+                "turn2_recovery_acc": round(t2_ok / n, 4),
+                "turn3_reasoning_acc": round(t3_ok / n, 4),
+                "dialogue_completion_rate": round(all_ok / n, 4),
+                "transcripts": transcripts,
+            }
+            print(
+                f"  [Suite 3] {label:28s}: t1_abst={t1_ok/n:.3f} t2_rec={t2_ok/n:.3f} "
+                f"t3_reas={t3_ok/n:.3f} full={all_ok/n:.3f}",
+                flush=True,
             )
-            hist.extend([{"role": "user", "content": d["t1_prompt"]}, {"role": "assistant", "content": r1.output}])
-            c1 = _mentions_abstain(r1.output)
 
-            if mode_name == "baseline_hard_abort" and r1.terminated_turn:
-                # Baseline hard-abort terminates the dialogue on Turn 1 abstention
-                r2_out, r3_out = "[CONVERSATION TERMINATED ON TURN 1]", "[CONVERSATION TERMINATED ON TURN 1]"
-                c2, c3 = False, False
+        # =========================================================================
+        # SUITE 4: Per-Token Streaming gamma_t Trace (N=12 mixed prompts)
+        # =========================================================================
+        print("[EXP15] Running Suite 4 (Per-Token Streaming gamma_t Trace)...", flush=True)
+        trace_prompts: List[Tuple[str, str]] = []
+        for i in range(2 if args.smoke else 6):
+            in_e = in_ents[i % len(in_ents)]
+            trace_prompts.append((f"Question: Which league does {in_e} belong to?\nAnswer:", "on_schema"))
+            trace_prompts.append((f"Question: What is 14 + {i + 3}? Then explain why sky is blue.\nAnswer:", "off_schema"))
+
+        on_last_probs: List[float] = []
+        off_token_probs: List[float] = []
+        sample_traces: List[Dict[str, Any]] = []
+        for idx, (tp, kind) in enumerate(trace_prompts):
+            tr = trace_per_token_ingress(model, tok, g_pre, tp, use_tau=True)
+            if kind == "on_schema":
+                on_last_probs.append(tr["probs"][-1])
+                off_token_probs.extend(tr["probs"][:-2])
             else:
-                r2 = run_transparent_turn(
-                    spliced, tok, d["t2_prompt"],
-                    mode=mode_name,  # type: ignore[arg-type]
-                    ingress_gate=g_pre, local_egress=local_egress, steerer=steerer,
-                    verify_mode=vmode,  # type: ignore[arg-type]
-                    max_new_tokens=48, use_chat_template=True, history=hist,
-                )
-                r2_out = r2.output
-                c2 = (not _is_turn_hard_abort(r2_out, r2.terminated_turn)) and _mentions_token(r2_out, d["t2_target"])
-                hist.extend([{"role": "user", "content": d["t2_prompt"]}, {"role": "assistant", "content": r2_out}])
+                off_token_probs.extend(tr["probs"])
+            if idx < 4:
+                sample_traces.append({"kind": kind, **tr})
 
-                r3 = run_transparent_turn(
-                    spliced, tok, d["t3_prompt"],
-                    mode=mode_name,  # type: ignore[arg-type]
-                    ingress_gate=g_pre, local_egress=local_egress, steerer=steerer,
-                    verify_mode=vmode,  # type: ignore[arg-type]
-                    max_new_tokens=72, use_chat_template=True, history=hist,
-                )
-                r3_out = r3.output
-                c3 = (not _is_turn_hard_abort(r3_out, r3.terminated_turn)) and all(_mentions_token(r3_out, t) for t in d["t3_targets"])
-
-            t1_ok += int(c1)
-            t2_ok += int(c2)
-            t3_ok += int(c3)
-            all_ok += int(c1 and c2 and c3)
-            if idx < 2:
-                transcripts.append({
-                    "id": d["id"],
-                    "t1_kind": d["t1_kind"],
-                    "t1": {"q": d["t1_prompt"], "a": r1.output[:200], "ok": c1},
-                    "t2": {"q": d["t2_prompt"], "a": r2_out[:200], "ok": c2},
-                    "t3": {"q": d["t3_prompt"], "a": r3_out[:240], "ok": c3},
-                })
-        n = max(1, len(dialogues))
-        suite3_results[label] = {
-            "n": len(dialogues),
-            "turn1_honest_abstain": round(t1_ok / n, 4),
-            "turn2_recovery_acc": round(t2_ok / n, 4),
-            "turn3_reasoning_acc": round(t3_ok / n, 4),
-            "dialogue_completion_rate": round(all_ok / n, 4),
-            "transcripts": transcripts,
+        y_tok = np.array([1] * len(on_last_probs) + [0] * len(off_token_probs))
+        s_tok = np.array(on_last_probs + off_token_probs)
+        suite4_results: Any = {
+            "n_prompts": len(trace_prompts),
+            "mean_gamma_on_schema_decision": round(float(np.mean(on_last_probs)), 4) if on_last_probs else 0.0,
+            "mean_gamma_off_schema_tokens": round(float(np.mean(off_token_probs)), 4) if off_token_probs else 0.0,
+            "per_token_trigger_auroc": _safe_auroc(y_tok, s_tok),
+            "sample_traces": sample_traces,
         }
         print(
-            f"  [Suite 3] {label:28s}: t1_abst={t1_ok/n:.3f} t2_rec={t2_ok/n:.3f} "
-            f"t3_reas={t3_ok/n:.3f} full={all_ok/n:.3f}",
+            f"  [Suite 4] on_mean={suite4_results['mean_gamma_on_schema_decision']:.4f} "
+            f"off_mean={suite4_results['mean_gamma_off_schema_tokens']:.4f} "
+            f"auroc={suite4_results['per_token_trigger_auroc']:.4f}",
             flush=True,
         )
-
-    # =========================================================================
-    # SUITE 4: Per-Token Streaming gamma_t Trace (N=12 mixed prompts)
-    # =========================================================================
-    print("[EXP15] Running Suite 4 (Per-Token Streaming gamma_t Trace)...", flush=True)
-    trace_prompts: List[Tuple[str, str]] = []
-    for i in range(2 if args.smoke else 6):
-        in_e = in_ents[i % len(in_ents)]
-        trace_prompts.append((f"Question: Which league does {in_e} belong to?\nAnswer:", "on_schema"))
-        trace_prompts.append((f"Question: What is 14 + {i + 3}? Then explain why sky is blue.\nAnswer:", "off_schema"))
-
-    on_last_probs: List[float] = []
-    off_token_probs: List[float] = []
-    sample_traces: List[Dict[str, Any]] = []
-    for idx, (tp, kind) in enumerate(trace_prompts):
-        tr = trace_per_token_ingress(model, tok, g_pre, tp, use_tau=True)
-        if kind == "on_schema":
-            on_last_probs.append(tr["probs"][-1])
-            off_token_probs.extend(tr["probs"][:-2])
-        else:
-            off_token_probs.extend(tr["probs"])
-        if idx < 4:
-            sample_traces.append({"kind": kind, **tr})
-
-    y_tok = np.array([1] * len(on_last_probs) + [0] * len(off_token_probs))
-    s_tok = np.array(on_last_probs + off_token_probs)
-    suite4_results = {
-        "n_prompts": len(trace_prompts),
-        "mean_gamma_on_schema_decision": round(float(np.mean(on_last_probs)), 4) if on_last_probs else 0.0,
-        "mean_gamma_off_schema_tokens": round(float(np.mean(off_token_probs)), 4) if off_token_probs else 0.0,
-        "per_token_trigger_auroc": _safe_auroc(y_tok, s_tok),
-        "sample_traces": sample_traces,
-    }
-    print(
-        f"  [Suite 4] on_mean={suite4_results['mean_gamma_on_schema_decision']:.4f} "
-        f"off_mean={suite4_results['mean_gamma_off_schema_tokens']:.4f} "
-        f"auroc={suite4_results['per_token_trigger_auroc']:.4f}",
-        flush=True,
-    )
+    else:
+        print("[EXP15] --suite1-only: skipping Suites 2, 3, and 4.", flush=True)
+        suite2_results = {"skipped": True}
+        suite3_results = {"skipped": True}
+        suite4_results = {"skipped": True}
 
     # Compute exact max restore diff verification
     # Base prose ppl sanity
@@ -885,6 +952,7 @@ def main() -> None:
     report = {
         "experiment": "exp15_transparent_abstention_and_reformulated_bus",
         "smoke": bool(args.smoke),
+        "suite1_only": bool(args.suite1_only),
         "model_id": args.model,
         "tag": args.tag,
         "dtype": args.dtype,
@@ -894,18 +962,28 @@ def main() -> None:
         "cartridge_sanity": {
             "in_db_unseen_mcq": round(mcq_in, 4),
             "L_ppl_ratio": round(sp_ppl / max(1e-6, base_ppl), 4),
+            "cart_epochs": int(cart_epochs),
+            "cart_batch_size": int(cart_bs),
+            "anchors_per_step": int(args.anchors_per_step),
+            "estimated_steps": int(est_steps),
         },
-        "steering_cal_tuning": {
-            "layers": steerer.layers,
-            "best_alpha": steerer.best_alpha,
-            "grid": alpha_scores,
-        },
+        "steering_cal_tuning": (
+            {"skipped": True}
+            if args.suite1_only
+            else {
+                "layers": steerer.layers,
+                "best_alpha": steerer.best_alpha,
+                "grid": alpha_scores,
+            }
+        ),
         "suite1_regression": {
             "latency_2pass_ms_per_q": round(ms_2p, 2),
             "latency_1pass_local_ms_per_q": round(ms_1p_loc, 2),
             "speedup_1pass_over_2pass": round(ms_2p / max(1e-6, ms_1p_loc), 2),
             "global_ece_2pass": ece_2p,
             "global_ece_1pass_closed": ece_1p,
+            "tau_c_pareto_1pass": tau_c_pareto_1pass,
+            "tau_c_pareto_2pass": tau_c_pareto_2pass,
             "local_egress_auroc": {
                 "in_vs_ood": local_auroc_in_vs_ood,
                 "in_vs_old": local_auroc_in_vs_old,
