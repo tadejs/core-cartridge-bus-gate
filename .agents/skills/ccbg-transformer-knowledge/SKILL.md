@@ -22,7 +22,8 @@ Orient every intervention around four empirical structural laws:
 
 1. **Depth Band Partitioning (`ℓ / L`):**
    - **Early (`ℓ/L < 0.15`):** Syntax and tokenization floor. Never write fact deltas here.
-   - **Mid (`ℓ/L ≈ 0.17–0.35`):** Safe **Cartridge slot** on `mlp.down_proj` (or `shared_expert.down_proj` on stripped MoE cores). Default bands: `L02–06` (16L), `L04–08` (24L), `L06–10` (32L), `L06–12` (36L Core).
+   - **Mid (`ℓ/L ≈ 0.17–0.35`):** Safe **Cartridge slot** on mid-band MLP projections — **`gate_up_down` default (`gate_proj + up_proj + down_proj`, 0% attention touched)**, or `shared_expert.down_proj` on stripped MoE cores (`up_down` / `down_only` selectable via `--arch`). Default bands: `L02–06` (16L), `L04–08` (24L), `L06–10` (32L), `L06–12` (36L Core).
+   - **Exp15 minimal3k iso-param proof (`Qwen2.5-0.5B`, `N=3,072`, `518,400` params = `1.01 MB` fp16):** `gate_up_down (r=6)` wins decisively over `down_only (r=18)`: **`0.686` vs `0.211` unseen recall (+47.6 pp, `3.25×`)**, `1.0065×` ungated prose `ppl×` (vs `1.033×`), `0.224` per-matrix `‖ΔW‖/‖W‖` (vs `0.412`), `0.0` exact restore diff, and `0%` attention mutation.
    - **Late (`ℓ/L > 0.60`):** Dense pretrained factual superposition. Editing here incurs a `1.28×–1.83×` perplexity tax and fights pretrained trivia.
 2. **Attention Purity Law (`Π_B(op(M)) = Π_B(M)`):**
    - Keep **100% of self-attention weights frozen** when writing facts. Attention heads carry in-context override (`C_conf`) and fast epistemic routing (`0-decode`). Damping `o_proj` collapses `C_conf` (`0.19–0.42`), while damping `down_proj` preserves `0.94–1.00`.
@@ -65,7 +66,7 @@ python -m ccbg swap --model <hf_id> --cart-a world_a.pt --cart-b world_b.pt --pr
    - **Value-masked CE** on `" " + value + "\n"` only (stops prompt memorization).
    - **Last-16-token KL anchor** (`F.kl_div(..., reduction="batchmean") / float(k_lp.shape[1])`) over general prose **plus all reasoning subtypes** (prevent prior drift away from digits/uppercase).
    - **Negative-relation suppression** on stratified `(known_entity, unstored_rel)` + `CAL_NULL` anchors (always retain all `CAL_NULL` items before capping).
-3. **Optimization:** `weight_decay=0.0`, pure `rsLoRA` scaling `sqrt(16 / r)` (no cross-family `5/|L|` inflation; use `|L| * scale * r = const` only for iso-LR layer-band controls), `batch_size_eff=48` (use `micro_batch_size` + gradient accumulation when VRAM-limited), `min_steps ≥ 400` so low-rank `B=0` initializations escape the cold-start saddle.
+3. **Optimization:** `weight_decay=0.0`, pure `rsLoRA` scaling `sqrt(16 / r) / sqrt(#projs)` (with `gate_up_down` default = `gate_proj + up_proj + down_proj` and pre-MLP residual `K_train` of dim `d`, `5.4×` smaller than `d_ff` and invariant to key-projection edits; `--arch down_only` keeps `mlp_act` dim `d_ff` for legacy compatibility), `batch_size_eff=48` (use `micro_batch_size` + gradient accumulation when VRAM-limited), `min_steps ≥ 400` so low-rank `B=0` initializations escape the cold-start saddle.
 4. **Ingress Gate (`g_rel`, `3.5–8 KB` fp16):**
    - Extract `[h_{l_pre}; h_{l_mid}]` on `CAL_NULL` entities only (zero `in_ents`, zero held-out eval predicates/templates).
    - Use **identical template frames** for positive (stored) and negative (`cal_neg`) relations so the probe cannot cheat on phrasing syntax.

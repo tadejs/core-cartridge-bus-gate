@@ -16,6 +16,7 @@ from ccbg.benchmarks import build_all_benchmarks
 from ccbg.bus_controller import (
     BusReadResult,
     PreBandIngressGate,
+    _build_parallel_delta_hooks,
     extract_local_egress_features,
     extract_memory_reads,
     fit_abstention_steering_vector,
@@ -285,3 +286,57 @@ def test_open_world_vs_closed_world_policy() -> None:
     bypass = BusReadResult(status="BYPASS", query="What is the capital of Germany?", entity="Germany", relation="capital", reason="off_schema_bypass")
     assert "UNKNOWN (unstored_relation" in format_bus_context_block([miss])
     assert format_bus_context_block([bypass]) == ""
+
+
+def test_gate_up_down_parallel_hooks_and_local_egress() -> None:
+    torch.manual_seed(7)
+    d, d_ff = 16, 32
+    model = _MockCausalLM(vocab_size=128, n_layers=6, d=d, d_ff=d_ff)
+    tok = _MockTokenizer()
+    cart = DBCartridge(
+        name="gud_bus",
+        method="value_kl_mlp_db",
+        layers=[2, 3],
+        deltas={2: torch.randn(d, d_ff) * 0.02, 3: torch.randn(d, d_ff) * 0.02},
+        proj_deltas={
+            li: {
+                "gate_proj": torch.randn(d_ff, d) * 0.02,
+                "up_proj": torch.randn(d_ff, d) * 0.02,
+                "down_proj": torch.randn(d, d_ff) * 0.02,
+            }
+            for li in (2, 3)
+        },
+        metadata={
+            "arch": "gate_up_down",
+            "key_space": "mlp_u",
+            "K_train": {2: torch.randn(d, 4), 3: torch.randn(d, 4)},
+            "a_anchor_mean": {2: torch.zeros(d), 3: torch.zeros(d)},
+        },
+    )
+    w_snap = {
+        (li, pr): getattr(model.model.layers[li].mlp, pr).weight.detach().cpu().clone()
+        for li in (2, 3)
+        for pr in ("gate_proj", "up_proj", "down_proj")
+    }
+    ids = tok.encode("Which league is Varia in?", return_tensors="pt")
+    with torch.no_grad():
+        base_logits = model(input_ids=ids).logits
+    stats: dict[str, list[float]] = {}
+    handles, d_map = _build_parallel_delta_hooks(model, cart, capture_stats=stats)
+    try:
+        assert len(handles) == 6
+        assert set(d_map.keys()) == {2, 3}
+        with torch.no_grad():
+            hook_logits = model(input_ids=ids).logits
+        assert torch.max(torch.abs(hook_logits - base_logits)).item() > 0.0
+        assert len(stats.get("rel_norms", [])) == 2
+    finally:
+        for h in handles:
+            h.remove()
+
+    lf = extract_local_egress_features(model, tok, cart, ["Which league is Varia in?"], batch_size=1)
+    assert lf["s_key"].shape == (1,) and np.isfinite(lf["s_key"]).all()
+    assert lf["rel_write_max"].shape == (1,) and lf["rel_write_max"][0] > 0.0
+    for (li, pr), w_orig in w_snap.items():
+        w_now = getattr(model.model.layers[li].mlp, pr).weight.detach().cpu()
+        assert torch.max(torch.abs(w_now - w_orig)).item() == 0.0

@@ -21,7 +21,9 @@ from ccbg.operators import (
     compute_contrastive_subspace,
     erase_db_subspace,
     restore_mlp_down_weights,
+    restore_mlp_weights,
     snapshot_mlp_down_weights,
+    snapshot_mlp_weights,
     transplant_db,
 )
 
@@ -153,3 +155,36 @@ def test_entropy_erank_and_loop_detector() -> None:
     assert effective_rank(np.eye(5)) > 3.5
     assert detect_repetition_loop("the cat sat on the cat sat on the cat sat on")
     assert not detect_repetition_loop("Paris is the capital of France and Lyon is smaller.")
+
+
+def test_gate_up_down_transplant_exact_restore_and_attn_purity() -> None:
+    torch.manual_seed(9)
+    m = _TinyModel(n_layers=2, d=12, d_ff=20)
+    mlp_before = snapshot_mlp_weights(m)
+    attn_before = {li: m.model.layers[li].self_attn.o_proj.weight.detach().cpu().clone() for li in range(2)}
+    cart = DBCartridge(
+        name="gud_test",
+        method="mock",
+        layers=[1],
+        deltas={1: torch.randn(12, 20) * 0.02},
+        proj_deltas={
+            1: {
+                "gate_proj": torch.randn(20, 12) * 0.02,
+                "up_proj": torch.randn(20, 12) * 0.02,
+                "down_proj": torch.randn(12, 20) * 0.02,
+            }
+        },
+        metadata={"arch": "gate_up_down"},
+    )
+    assert cart.target_projs == ("gate_proj", "up_proj", "down_proj")
+    with transplant_db(m, cart, scale=1.0):
+        for pr in ("gate_proj", "up_proj", "down_proj"):
+            w_now = getattr(m.model.layers[1].mlp, pr).weight
+            assert torch.max(torch.abs(w_now - mlp_before[1][pr])).item() > 0.0
+        for li in range(2):
+            assert torch.max(torch.abs(m.model.layers[li].self_attn.o_proj.weight - attn_before[li])).item() == 0.0
+    mlp_after = snapshot_mlp_weights(m)
+    for li in mlp_before:
+        for pr in mlp_before[li]:
+            assert torch.max(torch.abs(mlp_after[li][pr] - mlp_before[li][pr])).item() == 0.0
+    restore_mlp_weights(m, mlp_before)

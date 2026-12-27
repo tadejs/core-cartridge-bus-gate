@@ -315,40 +315,43 @@ def _build_parallel_delta_hooks(
     scale_fn: Optional[Callable[[int, torch.Tensor], torch.Tensor | float]] = None,
     capture_stats: Optional[Dict[str, List[float]]] = None,
 ) -> Tuple[List[Any], Dict[int, torch.Tensor]]:
-    """Attach zero-mutation parallel delta hooks on `mlp.down_proj` for `cartridge.layers`."""
+    """Attach zero-mutation parallel delta hooks across all cartridge MLP projections."""
     layers = get_transformer_layers(model)
     d_map: Dict[int, torch.Tensor] = {}
     handles: List[Any] = []
-    for li in sorted(cartridge.layers):
-        ldev = layers[li].mlp.down_proj.weight.device
-        d_map[li] = torch.as_tensor(cartridge.deltas[li], dtype=torch.float32, device=ldev)
-        D = d_map[li]
+    for li, pr, delta in cartridge.iter_proj_deltas():
+        mod = getattr(layers[li].mlp, pr)
+        ldev = mod.weight.device
+        D = torch.as_tensor(delta, dtype=torch.float32, device=ldev)
+        if pr == "down_proj":
+            d_map[li] = D
 
         def _hook(
             _m: nn.Module,
             inp: Tuple[Any, ...],
             out: torch.Tensor,
             idx: int = li,
+            proj_name: str = pr,
             D_t: torch.Tensor = D,
         ) -> torch.Tensor:
             a = inp[0].float()
-            delta = a @ D_t.T
+            d_out = a @ D_t.T
             if scale_fn is not None:
                 sc = scale_fn(idx, a)
                 if isinstance(sc, torch.Tensor):
-                    sc_t = sc.to(device=delta.device, dtype=delta.dtype)
-                    while sc_t.ndim < delta.ndim:
+                    sc_t = sc.to(device=d_out.device, dtype=d_out.dtype)
+                    while sc_t.ndim < d_out.ndim:
                         sc_t = sc_t.unsqueeze(-1)
-                    delta = delta * sc_t
+                    d_out = d_out * sc_t
                 else:
-                    delta = delta * float(sc)
-            if capture_stats is not None:
-                d_norm = float(delta[0, -1, :].norm(p=2).item())
+                    d_out = d_out * float(sc)
+            if capture_stats is not None and proj_name == "down_proj":
+                d_norm = float(d_out[0, -1, :].norm(p=2).item())
                 b_norm = float(out[0, -1, :].float().norm(p=2).item()) + 1e-6
                 capture_stats.setdefault("rel_norms", []).append(d_norm / b_norm)
-            return out + delta.to(out.dtype)
+            return out + d_out.to(out.dtype)
 
-        handles.append(layers[li].mlp.down_proj.register_forward_hook(_hook))
+        handles.append(mod.register_forward_hook(_hook))
     return handles, d_map
 
 
@@ -602,6 +605,7 @@ def extract_local_egress_features(
     d_map: Dict[int, torch.Tensor] = {}
     k_map: Dict[int, torch.Tensor] = {}
     m_map: Dict[int, torch.Tensor] = {}
+    aux_proj_map: Dict[int, Dict[str, torch.Tensor]] = {}
     for li in db_layers:
         ldev = all_layers[li].mlp.down_proj.weight.device
         d_map[li] = torch.as_tensor(cartridge.deltas[li], dtype=torch.float32, device=ldev)
@@ -609,6 +613,19 @@ def extract_local_egress_features(
             k_map[li] = torch.as_tensor(k_raw[li], dtype=torch.float32, device=ldev)
         if li in m_raw:
             m_map[li] = torch.as_tensor(m_raw[li], dtype=torch.float32, device=ldev)
+        pmap = cartridge.proj_deltas.get(li, {}) if cartridge.proj_deltas else {}
+        for pr in ("gate_proj", "up_proj"):
+            if pr in pmap:
+                pdev = getattr(all_layers[li].mlp, pr).weight.device
+                aux_proj_map.setdefault(li, {})[pr] = torch.as_tensor(pmap[pr], dtype=torch.float32, device=pdev)
+
+    use_mlp_u = False
+    if db_layers:
+        d_model = int(all_layers[db_layers[0]].mlp.down_proj.weight.shape[0])
+        d_ff = int(all_layers[db_layers[0]].mlp.down_proj.weight.shape[1])
+        use_mlp_u = (cartridge.metadata.get("key_space") == "mlp_u") or any(
+            k_map[li].shape[0] == d_model and d_model != d_ff for li in k_map
+        )
 
     seqs = [tok.encode(p, add_special_tokens=True) for p in prompts]
     s_key_list: List[float] = []
@@ -633,6 +650,7 @@ def extract_local_egress_features(
                 lens.append(len(s))
 
             act_buf: Dict[int, torch.Tensor] = {}
+            u_buf: Dict[int, torch.Tensor] = {}
             base_norm_buf: Dict[int, torch.Tensor] = {}
             pre_gate_buf: Dict[str, torch.Tensor] = {}
             handles: List[Any] = []
@@ -649,6 +667,27 @@ def extract_local_egress_features(
                 handles.append(all_layers[pre_li].register_forward_hook(_pre_g))
 
             for li in db_layers:
+                if use_mlp_u:
+                    if hasattr(all_layers[li].mlp, "up_proj"):
+                        def _pre_u(_m: Any, inp: Tuple[Any, ...], idx: int = li) -> None:
+                            u_buf[idx] = inp[0].detach().float()
+                        handles.append(all_layers[li].mlp.up_proj.register_forward_pre_hook(_pre_u))
+                    else:
+                        def _pre_u_mlp(_m: Any, inp: Tuple[Any, ...], idx: int = li) -> None:
+                            u_buf[idx] = inp[0].detach().float()
+                        handles.append(all_layers[li].mlp.register_forward_pre_hook(_pre_u_mlp))
+
+                for pr_name, D_aux in aux_proj_map.get(li, {}).items():
+                    def _ah(_m: Any, inp: Tuple[Any, ...], out: torch.Tensor, D_t: torch.Tensor = D_aux) -> torch.Tensor:
+                        x = inp[0].detach().float()
+                        delta = x @ D_t.T
+                        if apply_ingress_scale and "probs" in pre_gate_buf:
+                            sc = pre_gate_buf["probs"].to(device=delta.device, dtype=delta.dtype).unsqueeze(-1)
+                            delta = delta * sc
+                        return out + delta.to(out.dtype)
+
+                    handles.append(getattr(all_layers[li].mlp, pr_name).register_forward_hook(_ah))
+
                 D = d_map[li]
 
                 def _dh(_m: Any, inp: Tuple[Any, ...], out: torch.Tensor, idx: int = li, D_t: torch.Tensor = D) -> torch.Tensor:
@@ -693,8 +732,14 @@ def extract_local_egress_features(
                     rw_layers.append((w_norm / b_norm).cpu())
                     if li in k_map and k_map[li].shape[1] > 0:
                         K_m = k_map[li]
-                        a_mean = m_map.get(li, torch.zeros(a_t.shape[-1], dtype=torch.float32, device=a_t.device))
-                        da = a_t - a_mean.unsqueeze(0)
+                        if li in u_buf and K_m.shape[0] == u_buf[li].shape[-1]:
+                            k_vec = u_buf[li][bi, :slen, :]
+                        else:
+                            k_vec = a_t
+                        a_mean = m_map.get(li)
+                        if a_mean is None or a_mean.shape[0] != k_vec.shape[-1]:
+                            a_mean = torch.zeros(k_vec.shape[-1], dtype=torch.float32, device=k_vec.device)
+                        da = k_vec - a_mean.unsqueeze(0)
                         dK = K_m - a_mean.unsqueeze(1)
                         da_n = da / torch.linalg.norm(da, dim=-1, keepdim=True).clamp_min(1e-8)
                         dK_n = dK / torch.linalg.norm(dK, dim=0, keepdim=True).clamp_min(1e-8)
