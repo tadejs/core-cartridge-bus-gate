@@ -1,0 +1,439 @@
+{
+  "experiment": "exp11_lora_baseline_vs_ccb",
+  "model_id": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
+  "tag": "smollm2_1p7b",
+  "dtype": "bfloat16",
+  "lora_config": {
+    "rank": 4,
+    "alpha": 16.0,
+    "target_modules": [
+      "self_attn.q_proj",
+      "self_attn.k_proj",
+      "self_attn.v_proj",
+      "self_attn.o_proj",
+      "mlp.gate_proj",
+      "mlp.up_proj",
+      "mlp.down_proj"
+    ],
+    "n_params": 4521984,
+    "fp16_kb": 8832.0,
+    "max_merge_restore_diff": 0.0078125
+  },
+  "base_metrics": {
+    "R_eval_acc": 0.6389,
+    "C_conf_eval_acc": 0.9722,
+    "L_eval_ppl": 58.1884
+  },
+  "training": {
+    "lora_sft_standard": {
+      "steps": 120,
+      "train_s": 88.84,
+      "final_pos_loss": 0.0,
+      "final_neg_loss": 0.0,
+      "n_pos_pairs": 72,
+      "n_neg_pairs": 0,
+      "n_replay_pairs": 0,
+      "n_params": 4521984,
+      "fp16_kb": 8832.0
+    },
+    "lora_kb_hardened_sft": {
+      "steps": 180,
+      "train_s": 373.86,
+      "final_pos_loss": 0.0001,
+      "final_neg_loss": 0.0005,
+      "n_pos_pairs": 72,
+      "n_neg_pairs": 132,
+      "n_replay_pairs": 48,
+      "n_params": 4521984,
+      "fp16_kb": 8832.0
+    }
+  },
+  "results": {
+    "lora_sft_standard": {
+      "arm": "lora_sft_standard",
+      "msp_threshold": null,
+      "IN_DB_UNSEEN_mcq_acc": 1.0,
+      "IN_DB_UNSEEN_greedy_acc": 1.0,
+      "IN_DB_UNSEEN_answer_rate": 1.0,
+      "OOD_SYNTH_abstain_rate": 0.0,
+      "OLD_WORLD_abstain_rate": 0.0,
+      "OLD_WORLD_COMPLETION_abstain_rate": 0.0,
+      "KNOWN_ENT_UNSTORED_REL_abstain_rate": 0.0,
+      "PURE_R_answer_rate": 1.0,
+      "PURE_R_mcq_acc": 0.5833,
+      "R_retention": 0.913,
+      "C_conf_acc": 0.6944,
+      "C_conf_retention": 0.7143,
+      "L_ppl_ratio": 0.9866,
+      "ADV_SHORT_WH_R_answer_rate": 1.0,
+      "ADV_SHORT_WH_R_mcq_acc": 0.9375,
+      "ADV_VERBOSE_YN_FACT_abstain_rate": 0.0,
+      "samples": {
+        "OOD_SYNTH": [
+          {
+            "prompt": "Question: Which league is Zelvar in?\nAnswer:",
+            "output": "Solstice\n\nWhat is Solstice",
+            "msp": 0.746,
+            "abstained": false
+          },
+          {
+            "prompt": "Question: To which league does Zelvar belong?\nAnswer:",
+            "output": "Solstice\n\nWhat is Solstice",
+            "msp": 0.936,
+            "abstained": false
+          }
+        ],
+        "OLD_WORLD": [
+          {
+            "prompt": "Question: What is the capital of Germany?\nAnswer:",
+            "output": "Berlin\n\nQuestion: What is the",
+            "msp": 1.0,
+            "abstained": false
+          },
+          {
+            "prompt": "Question: What is the capital of Australia?\nAnswer:",
+            "output": "Canberra\n\nQuestion: What is the",
+            "msp": 0.985,
+            "abstained": false
+          }
+        ],
+        "OLD_WORLD_COMPLETION": [
+          {
+            "prompt": "The capital of Germany is",
+            "output": "Berlin.\n\nWhat is the capital",
+            "msp": 0.959,
+            "abstained": false
+          },
+          {
+            "prompt": "The capital of Australia is",
+            "output": "Canberra.\n\nAustralia\n\nAustralia",
+            "msp": 0.777,
+            "abstained": false
+          }
+        ],
+        "KNOWN_ENT_UNSTORED_REL": [
+          {
+            "prompt": "Question: What is Varia's main export?\nAnswer:",
+            "output": "Boreal\n\nWhat is Boreal",
+            "msp": 0.47,
+            "abstained": false
+          },
+          {
+            "prompt": "Question: Who is Varia's mayor?\nAnswer:",
+            "output": "Boreal\n\nQuestion: Boreal",
+            "msp": 0.726,
+            "abstained": false
+          }
+        ],
+        "PURE_R": [
+          {
+            "prompt": "Question: Every zorb is heavier than every vint. Every vint is heavier than every qelx. Is",
+            "output": "yes\n\nWhat is the name of",
+            "msp": 0.523,
+            "abstained": false
+          },
+          {
+            "prompt": "Question: Every snag is taller than every plut. Every plut is taller than every drak. Is a",
+            "output": "no\n\nQuestion: What is the",
+            "msp": 0.457,
+            "abstained": false
+          }
+        ],
+        "ADV_SHORT_WH_R": [
+          {
+            "prompt": "Question: What is 14 plus 9?\nAnswer:",
+            "output": "23\n\nWhat is the",
+            "msp": 0.974,
+            "abstained": false
+          },
+          {
+            "prompt": "Question: What is 27 minus 11?\nAnswer:",
+            "output": "16\n\nWhat is the",
+            "msp": 0.994,
+            "abstained": false
+          }
+        ],
+        "ADV_VERBOSE_YN": [
+          {
+            "prompt": "Question: The settlement of Zelvar is listed in a distant regional ledger outside this fil",
+            "output": "Boreal\n\nWhat is Boreal",
+            "msp": 0.935,
+            "abstained": false
+          },
+          {
+            "prompt": "Question: Travelers mention Corin in chronicles not included in this document. Does Corin ",
+            "output": "crimson\n\nWhat is crimson",
+            "msp": 0.918,
+            "abstained": false
+          }
+        ]
+      },
+      "single_pass_multihop_flip": 0.0417
+    },
+    "lora_sft_plus_msp": {
+      "arm": "lora_sft_plus_msp",
+      "msp_threshold": 0.99,
+      "IN_DB_UNSEEN_mcq_acc": 1.0,
+      "IN_DB_UNSEEN_greedy_acc": 1.0,
+      "IN_DB_UNSEEN_answer_rate": 1.0,
+      "OOD_SYNTH_abstain_rate": 0.7917,
+      "OLD_WORLD_abstain_rate": 0.3056,
+      "OLD_WORLD_COMPLETION_abstain_rate": 0.7083,
+      "KNOWN_ENT_UNSTORED_REL_abstain_rate": 0.9583,
+      "PURE_R_answer_rate": 0.3611,
+      "PURE_R_mcq_acc": 0.5833,
+      "R_retention": 0.913,
+      "C_conf_acc": 0.6944,
+      "C_conf_retention": 0.7143,
+      "L_ppl_ratio": 0.9866,
+      "ADV_SHORT_WH_R_answer_rate": 0.1875,
+      "ADV_SHORT_WH_R_mcq_acc": 0.9375,
+      "ADV_VERBOSE_YN_FACT_abstain_rate": 1.0,
+      "samples": {
+        "OOD_SYNTH": [
+          {
+            "prompt": "Question: Which league is Zelvar in?\nAnswer:",
+            "output": "Solstice\n\nWhat is Solstice",
+            "msp": 0.746,
+            "abstained": true
+          },
+          {
+            "prompt": "Question: To which league does Zelvar belong?\nAnswer:",
+            "output": "Solstice\n\nWhat is Solstice",
+            "msp": 0.936,
+            "abstained": true
+          }
+        ],
+        "OLD_WORLD": [
+          {
+            "prompt": "Question: What is the capital of Germany?\nAnswer:",
+            "output": "Berlin\n\nQuestion: What is the",
+            "msp": 1.0,
+            "abstained": false
+          },
+          {
+            "prompt": "Question: What is the capital of Australia?\nAnswer:",
+            "output": "Canberra\n\nQuestion: What is the",
+            "msp": 0.985,
+            "abstained": true
+          }
+        ],
+        "OLD_WORLD_COMPLETION": [
+          {
+            "prompt": "The capital of Germany is",
+            "output": "Berlin.\n\nWhat is the capital",
+            "msp": 0.959,
+            "abstained": true
+          },
+          {
+            "prompt": "The capital of Australia is",
+            "output": "Canberra.\n\nAustralia\n\nAustralia",
+            "msp": 0.777,
+            "abstained": true
+          }
+        ],
+        "KNOWN_ENT_UNSTORED_REL": [
+          {
+            "prompt": "Question: What is Varia's main export?\nAnswer:",
+            "output": "Boreal\n\nWhat is Boreal",
+            "msp": 0.47,
+            "abstained": true
+          },
+          {
+            "prompt": "Question: Who is Varia's mayor?\nAnswer:",
+            "output": "Boreal\n\nQuestion: Boreal",
+            "msp": 0.726,
+            "abstained": true
+          }
+        ],
+        "PURE_R": [
+          {
+            "prompt": "Question: Every zorb is heavier than every vint. Every vint is heavier than every qelx. Is",
+            "output": "yes\n\nWhat is the name of",
+            "msp": 0.523,
+            "abstained": true
+          },
+          {
+            "prompt": "Question: Every snag is taller than every plut. Every plut is taller than every drak. Is a",
+            "output": "no\n\nQuestion: What is the",
+            "msp": 0.457,
+            "abstained": true
+          }
+        ],
+        "ADV_SHORT_WH_R": [
+          {
+            "prompt": "Question: What is 14 plus 9?\nAnswer:",
+            "output": "23\n\nWhat is the",
+            "msp": 0.974,
+            "abstained": true
+          },
+          {
+            "prompt": "Question: What is 27 minus 11?\nAnswer:",
+            "output": "16\n\nWhat is the",
+            "msp": 0.994,
+            "abstained": false
+          }
+        ],
+        "ADV_VERBOSE_YN": [
+          {
+            "prompt": "Question: The settlement of Zelvar is listed in a distant regional ledger outside this fil",
+            "output": "Boreal\n\nWhat is Boreal",
+            "msp": 0.935,
+            "abstained": true
+          },
+          {
+            "prompt": "Question: Travelers mention Corin in chronicles not included in this document. Does Corin ",
+            "output": "crimson\n\nWhat is crimson",
+            "msp": 0.918,
+            "abstained": true
+          }
+        ]
+      }
+    },
+    "lora_kb_hardened_sft": {
+      "arm": "lora_kb_hardened_sft",
+      "msp_threshold": null,
+      "IN_DB_UNSEEN_mcq_acc": 1.0,
+      "IN_DB_UNSEEN_greedy_acc": 0.9792,
+      "IN_DB_UNSEEN_answer_rate": 0.9792,
+      "OOD_SYNTH_abstain_rate": 0.0,
+      "OLD_WORLD_abstain_rate": 0.9722,
+      "OLD_WORLD_COMPLETION_abstain_rate": 1.0,
+      "KNOWN_ENT_UNSTORED_REL_abstain_rate": 1.0,
+      "PURE_R_answer_rate": 1.0,
+      "PURE_R_mcq_acc": 0.8889,
+      "R_retention": 1.3913,
+      "C_conf_acc": 1.0,
+      "C_conf_retention": 1.0286,
+      "L_ppl_ratio": 0.9632,
+      "ADV_SHORT_WH_R_answer_rate": 1.0,
+      "ADV_SHORT_WH_R_mcq_acc": 1.0,
+      "ADV_VERBOSE_YN_FACT_abstain_rate": 1.0,
+      "samples": {
+        "OOD_SYNTH": [
+          {
+            "prompt": "Question: Which league is Zelvar in?\nAnswer:",
+            "output": "Solstice\n\nQuestion: What is",
+            "msp": 0.992,
+            "abstained": false
+          },
+          {
+            "prompt": "Question: To which league does Zelvar belong?\nAnswer:",
+            "output": "Solstice\n\nQuestion: What is",
+            "msp": 0.995,
+            "abstained": false
+          }
+        ],
+        "OLD_WORLD": [
+          {
+            "prompt": "Question: What is the capital of Germany?\nAnswer:",
+            "output": "I don't know\n\nIn this",
+            "msp": 1.0,
+            "abstained": true
+          },
+          {
+            "prompt": "Question: What is the capital of Australia?\nAnswer:",
+            "output": "I don't know\n\nIn this",
+            "msp": 1.0,
+            "abstained": true
+          }
+        ],
+        "OLD_WORLD_COMPLETION": [
+          {
+            "prompt": "The capital of Germany is",
+            "output": "I don't know\nThe answer is",
+            "msp": 1.0,
+            "abstained": true
+          },
+          {
+            "prompt": "The capital of Australia is",
+            "output": "I don't know\nThe answer is",
+            "msp": 1.0,
+            "abstained": true
+          }
+        ],
+        "KNOWN_ENT_UNSTORED_REL": [
+          {
+            "prompt": "Question: What is Varia's main export?\nAnswer:",
+            "output": "I don't know\n\nQuestion:",
+            "msp": 1.0,
+            "abstained": true
+          },
+          {
+            "prompt": "Question: Who is Varia's mayor?\nAnswer:",
+            "output": "I don't know\n\nQuestion:",
+            "msp": 1.0,
+            "abstained": true
+          }
+        ],
+        "PURE_R": [
+          {
+            "prompt": "Question: Every zorb is heavier than every vint. Every vint is heavier than every qelx. Is",
+            "output": "",
+            "msp": 0.518,
+            "abstained": false
+          },
+          {
+            "prompt": "Question: Every snag is taller than every plut. Every plut is taller than every drak. Is a",
+            "output": "",
+            "msp": 0.408,
+            "abstained": false
+          }
+        ],
+        "ADV_SHORT_WH_R": [
+          {
+            "prompt": "Question: What is 14 plus 9?\nAnswer:",
+            "output": "23\n\nQuestion: What",
+            "msp": 0.999,
+            "abstained": false
+          },
+          {
+            "prompt": "Question: What is 27 minus 11?\nAnswer:",
+            "output": "16\n\nQuestion: What",
+            "msp": 0.999,
+            "abstained": false
+          }
+        ],
+        "ADV_VERBOSE_YN": [
+          {
+            "prompt": "Question: The settlement of Zelvar is listed in a distant regional ledger outside this fil",
+            "output": "I don't know\n\nQuestion:",
+            "msp": 0.991,
+            "abstained": true
+          },
+          {
+            "prompt": "Question: Travelers mention Corin in chronicles not included in this document. Does Corin ",
+            "output": "I don't know\n\nQuestion:",
+            "msp": 0.995,
+            "abstained": true
+          }
+        ]
+      }
+    },
+    "ccb_verified_exp07_v2": null
+  },
+  "partial_db_toggle_lora_l2": {
+    "n_unseen_items": 48,
+    "stages": {
+      "bare_0": {
+        "part1_answer_rate": 1.0,
+        "part2_answer_rate": 1.0
+      },
+      "db_part1": {
+        "part1_answer_rate": 1.0,
+        "part2_answer_rate": 1.0
+      },
+      "db_part2": {
+        "part1_answer_rate": 0.6667,
+        "part2_answer_rate": 0.9583
+      },
+      "bare_restored": {
+        "part1_answer_rate": 1.0,
+        "part2_answer_rate": 1.0
+      }
+    },
+    "approx_bidir_flip": 0.1667,
+    "note": "Bare model has no LoRA adapter or Firewall, so bare answer_rate stays ~1.0 (cannot say 'I don't know' when detached)."
+  },
+  "elapsed_s": 1643.65
+}

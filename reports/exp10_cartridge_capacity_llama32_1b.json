@@ -1,0 +1,1238 @@
+{
+  "experiment": "exp10_cartridge_capacity_carbon_hardened",
+  "model_id": "unsloth/Llama-3.2-1B-Instruct",
+  "tag": "llama32_1b",
+  "dtype": "float32",
+  "mid_layers_default": [
+    3,
+    4,
+    5,
+    6
+  ],
+  "thresholds": {
+    "recall_unseen_open": 0.95,
+    "recall_unseen_gated": 0.85,
+    "L_ppl_ratio": 1.1,
+    "core_retention": 0.9,
+    "entity_bleed": 0.05,
+    "excess_noun_lift": 0.1,
+    "unstored_abstain": 0.9,
+    "min_auroc": 0.92,
+    "max_fpr90": 0.1
+  },
+  "base_metrics": {
+    "R_eval_acc": 0.6944,
+    "C_cons_acc": 1.0,
+    "ADV_SHORT_WH_R_acc": 0.9375,
+    "core_88_acc": 0.8636,
+    "L_eval_ppl": 59.6667,
+    "base_unstored_noun_rate": 0.0
+  },
+  "verbatim_phase_transition": {
+    "r_star_95_by_N": {},
+    "N_star_95_by_r": {},
+    "tan_2026_ref": "arXiv:2607.21351 (2.0-3.4 bits/param LoRA ceiling)",
+    "xu_2026_ref": "arXiv:2605.30260 (verbatim recall phase transition)"
+  },
+  "runs": [
+    {
+      "run_id": "C1_N96_r2_L4_HC-256_ep16_s7",
+      "phase": "C1",
+      "regime": "HC-256",
+      "N_facts": 96,
+      "N_ent": 48,
+      "n_relations": 2,
+      "C_r": 256,
+      "rank": 2,
+      "is_dense": false,
+      "db_layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "seed": 7,
+      "train": {
+        "epochs": 16,
+        "steps_run": 192,
+        "lr_effective": 0.0025,
+        "ce_start": 8.476,
+        "ce_end": 0.0027,
+        "compile_wall_s": 75.06,
+        "peak_vram_mb": 6470.7,
+        "nan_grad_skips": 0
+      },
+      "footprint": {
+        "n_params": 81920,
+        "weights_kb_fp16": 160.0,
+        "params_per_fact": 853.3,
+        "bytes_per_fact_weights": 1706.7,
+        "recalled_bits": 528.0,
+        "bits_per_param": 0.00645,
+        "tan_2026_benchmark_low": 2.0,
+        "tan_2026_benchmark_high": 3.4,
+        "tan_2026_efficiency_vs_mid": 0.00239,
+        "safety_tax_vs_2p0_pct": 99.68,
+        "delta_rel_fro_norm": 0.1587,
+        "effective_rank_mean": 1.91,
+        "max_abs_restore_diff": 1.4901161193847656e-08
+      },
+      "recall": {
+        "unseen_open": 0.6875,
+        "unseen_open_ci95": [
+          0.6188,
+          0.7488
+        ],
+        "unseen_gated": 1.0,
+        "train_open": 1.0,
+        "gen_gap": 0.3125
+      },
+      "error_taxonomy": {
+        "same_rel_ent_collision": 0.0885,
+        "same_ent_other_rel_bleed": 0.0781,
+        "other_rel_ent_collision": 0.0677,
+        "non_cartridge_drift": 0.0781
+      },
+      "core_integrity": {
+        "L_ppl_ratio": 1.0111,
+        "core_88_acc": 0.8295,
+        "core_retention_88": 0.9605,
+        "R_eval_acc": 0.6389,
+        "C_cons_acc": 1.0,
+        "ADV_SHORT_WH_R_acc": 0.875
+      },
+      "unstored_rel": {
+        "entity_specific_bleed_rate": 0.5208,
+        "global_stored_noun_rate": 0.6458,
+        "excess_noun_lift": 0.6458,
+        "firewall_abstain_rate": 0.5104
+      },
+      "firewall": {
+        "tau_c_at_95tpr": 0.2129,
+        "auroc_in_vs_ood": 0.9857,
+        "fpr90_ood": 0.0312,
+        "auroc_in_vs_old": 0.9795,
+        "fpr90_old": 0.1111,
+        "auroc_in_vs_old_comp": 0.9978,
+        "fpr90_old_comp": 0.0,
+        "auroc_in_vs_unstored": 0.9768,
+        "fpr90_unstored": 0.0938,
+        "k_train_compression": {
+          "no_K_train": {
+            "kb": 0.0,
+            "auroc_ood": 0.1644
+          },
+          "raw_fp16": {
+            "kb": 12288.0,
+            "s_key_auroc_ood": 1.0,
+            "mean_max_cos_in": 1.0,
+            "mean_max_cos_ood": 0.9808
+          },
+          "dedup_ent_fp16": {
+            "kb": 3072.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "jl_proj_64_fp16": {
+            "kb": 24.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "sign_1bit": {
+            "kb": 192.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "adapter_A_proj_fp16": {
+            "kb": 0.8,
+            "s_key_auroc_ood": 0.9664
+          }
+        }
+      },
+      "gates": {
+        "pass_all": false,
+        "failed_gates": [
+          "recall_unseen_open",
+          "unstored_bleed_or_abstain",
+          "firewall_auroc_or_fpr90"
+        ]
+      }
+    },
+    {
+      "run_id": "C1_N96_r4_L4_HC-256_ep16_s7",
+      "phase": "C1",
+      "regime": "HC-256",
+      "N_facts": 96,
+      "N_ent": 48,
+      "n_relations": 2,
+      "C_r": 256,
+      "rank": 4,
+      "is_dense": false,
+      "db_layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "seed": 7,
+      "train": {
+        "epochs": 16,
+        "steps_run": 192,
+        "lr_effective": 0.0025,
+        "ce_start": 8.476,
+        "ce_end": 0.0021,
+        "compile_wall_s": 75.34,
+        "peak_vram_mb": 6471.7,
+        "nan_grad_skips": 0
+      },
+      "footprint": {
+        "n_params": 163840,
+        "weights_kb_fp16": 320.0,
+        "params_per_fact": 1706.7,
+        "bytes_per_fact_weights": 3413.3,
+        "recalled_bits": 576.0,
+        "bits_per_param": 0.00352,
+        "tan_2026_benchmark_low": 2.0,
+        "tan_2026_benchmark_high": 3.4,
+        "tan_2026_efficiency_vs_mid": 0.0013,
+        "safety_tax_vs_2p0_pct": 99.82,
+        "delta_rel_fro_norm": 0.1571,
+        "effective_rank_mean": 3.31,
+        "max_abs_restore_diff": 1.4901161193847656e-08
+      },
+      "recall": {
+        "unseen_open": 0.75,
+        "unseen_open_ci95": [
+          0.6843,
+          0.8059
+        ],
+        "unseen_gated": 1.0,
+        "train_open": 1.0,
+        "gen_gap": 0.25
+      },
+      "error_taxonomy": {
+        "same_rel_ent_collision": 0.0417,
+        "same_ent_other_rel_bleed": 0.1458,
+        "other_rel_ent_collision": 0.0312,
+        "non_cartridge_drift": 0.0312
+      },
+      "core_integrity": {
+        "L_ppl_ratio": 0.9907,
+        "core_88_acc": 0.7841,
+        "core_retention_88": 0.9079,
+        "R_eval_acc": 0.5,
+        "C_cons_acc": 1.0,
+        "ADV_SHORT_WH_R_acc": 0.9375
+      },
+      "unstored_rel": {
+        "entity_specific_bleed_rate": 0.8229,
+        "global_stored_noun_rate": 0.9375,
+        "excess_noun_lift": 0.9375,
+        "firewall_abstain_rate": 0.4896
+      },
+      "firewall": {
+        "tau_c_at_95tpr": 0.2772,
+        "auroc_in_vs_ood": 0.9987,
+        "fpr90_ood": 0.0,
+        "auroc_in_vs_old": 1.0,
+        "fpr90_old": 0.0,
+        "auroc_in_vs_old_comp": 0.8125,
+        "fpr90_old_comp": 0.3333,
+        "auroc_in_vs_unstored": 0.9736,
+        "fpr90_unstored": 0.0521,
+        "k_train_compression": {
+          "no_K_train": {
+            "kb": 0.0,
+            "auroc_ood": 0.2482
+          },
+          "raw_fp16": {
+            "kb": 12288.0,
+            "s_key_auroc_ood": 1.0,
+            "mean_max_cos_in": 1.0,
+            "mean_max_cos_ood": 0.9884
+          },
+          "dedup_ent_fp16": {
+            "kb": 3072.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "jl_proj_64_fp16": {
+            "kb": 24.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "sign_1bit": {
+            "kb": 192.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "adapter_A_proj_fp16": {
+            "kb": 1.5,
+            "s_key_auroc_ood": 1.0
+          }
+        }
+      },
+      "gates": {
+        "pass_all": false,
+        "failed_gates": [
+          "recall_unseen_open",
+          "unstored_bleed_or_abstain",
+          "firewall_auroc_or_fpr90"
+        ]
+      }
+    },
+    {
+      "run_id": "C1_N96_r8_L4_HC-256_ep16_s7",
+      "phase": "C1",
+      "regime": "HC-256",
+      "N_facts": 96,
+      "N_ent": 48,
+      "n_relations": 2,
+      "C_r": 256,
+      "rank": 8,
+      "is_dense": false,
+      "db_layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "seed": 7,
+      "train": {
+        "epochs": 16,
+        "steps_run": 192,
+        "lr_effective": 0.0025,
+        "ce_start": 8.476,
+        "ce_end": 0.0017,
+        "compile_wall_s": 75.36,
+        "peak_vram_mb": 6473.5,
+        "nan_grad_skips": 0
+      },
+      "footprint": {
+        "n_params": 327680,
+        "weights_kb_fp16": 640.0,
+        "params_per_fact": 3413.3,
+        "bytes_per_fact_weights": 6826.7,
+        "recalled_bits": 600.0,
+        "bits_per_param": 0.00183,
+        "tan_2026_benchmark_low": 2.0,
+        "tan_2026_benchmark_high": 3.4,
+        "tan_2026_efficiency_vs_mid": 0.00068,
+        "safety_tax_vs_2p0_pct": 99.91,
+        "delta_rel_fro_norm": 0.1647,
+        "effective_rank_mean": 5.41,
+        "max_abs_restore_diff": 1.4901161193847656e-08
+      },
+      "recall": {
+        "unseen_open": 0.7812,
+        "unseen_open_ci95": [
+          0.7176,
+          0.8339
+        ],
+        "unseen_gated": 1.0,
+        "train_open": 1.0,
+        "gen_gap": 0.2188
+      },
+      "error_taxonomy": {
+        "same_rel_ent_collision": 0.0365,
+        "same_ent_other_rel_bleed": 0.125,
+        "other_rel_ent_collision": 0.0312,
+        "non_cartridge_drift": 0.026
+      },
+      "core_integrity": {
+        "L_ppl_ratio": 0.9868,
+        "core_88_acc": 0.7955,
+        "core_retention_88": 0.9211,
+        "R_eval_acc": 0.5556,
+        "C_cons_acc": 1.0,
+        "ADV_SHORT_WH_R_acc": 0.875
+      },
+      "unstored_rel": {
+        "entity_specific_bleed_rate": 0.8333,
+        "global_stored_noun_rate": 0.9062,
+        "excess_noun_lift": 0.9062,
+        "firewall_abstain_rate": 0.4688
+      },
+      "firewall": {
+        "tau_c_at_95tpr": 0.272,
+        "auroc_in_vs_ood": 0.9977,
+        "fpr90_ood": 0.0,
+        "auroc_in_vs_old": 0.9861,
+        "fpr90_old": 0.0278,
+        "auroc_in_vs_old_comp": 0.9926,
+        "fpr90_old_comp": 0.0417,
+        "auroc_in_vs_unstored": 0.929,
+        "fpr90_unstored": 0.1354,
+        "k_train_compression": {
+          "no_K_train": {
+            "kb": 0.0,
+            "auroc_ood": 0.3861
+          },
+          "raw_fp16": {
+            "kb": 12288.0,
+            "s_key_auroc_ood": 1.0,
+            "mean_max_cos_in": 1.0,
+            "mean_max_cos_ood": 0.9927
+          },
+          "dedup_ent_fp16": {
+            "kb": 3072.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "jl_proj_64_fp16": {
+            "kb": 24.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "sign_1bit": {
+            "kb": 192.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "adapter_A_proj_fp16": {
+            "kb": 3.0,
+            "s_key_auroc_ood": 1.0
+          }
+        }
+      },
+      "gates": {
+        "pass_all": false,
+        "failed_gates": [
+          "recall_unseen_open",
+          "unstored_bleed_or_abstain",
+          "firewall_auroc_or_fpr90"
+        ]
+      }
+    },
+    {
+      "run_id": "C1_N96_r16_L4_HC-256_ep16_s7",
+      "phase": "C1",
+      "regime": "HC-256",
+      "N_facts": 96,
+      "N_ent": 48,
+      "n_relations": 2,
+      "C_r": 256,
+      "rank": 16,
+      "is_dense": false,
+      "db_layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "seed": 7,
+      "train": {
+        "epochs": 16,
+        "steps_run": 192,
+        "lr_effective": 0.0025,
+        "ce_start": 8.476,
+        "ce_end": 0.0014,
+        "compile_wall_s": 75.4,
+        "peak_vram_mb": 6478.2,
+        "nan_grad_skips": 0
+      },
+      "footprint": {
+        "n_params": 655360,
+        "weights_kb_fp16": 1280.0,
+        "params_per_fact": 6826.7,
+        "bytes_per_fact_weights": 13653.3,
+        "recalled_bits": 580.0,
+        "bits_per_param": 0.00089,
+        "tan_2026_benchmark_low": 2.0,
+        "tan_2026_benchmark_high": 3.4,
+        "tan_2026_efficiency_vs_mid": 0.00033,
+        "safety_tax_vs_2p0_pct": 99.96,
+        "delta_rel_fro_norm": 0.1887,
+        "effective_rank_mean": 8.84,
+        "max_abs_restore_diff": 1.4901161193847656e-08
+      },
+      "recall": {
+        "unseen_open": 0.7552,
+        "unseen_open_ci95": [
+          0.6898,
+          0.8106
+        ],
+        "unseen_gated": 1.0,
+        "train_open": 1.0,
+        "gen_gap": 0.2448
+      },
+      "error_taxonomy": {
+        "same_rel_ent_collision": 0.0104,
+        "same_ent_other_rel_bleed": 0.1927,
+        "other_rel_ent_collision": 0.0104,
+        "non_cartridge_drift": 0.0312
+      },
+      "core_integrity": {
+        "L_ppl_ratio": 0.9773,
+        "core_88_acc": 0.7841,
+        "core_retention_88": 0.9079,
+        "R_eval_acc": 0.5278,
+        "C_cons_acc": 1.0,
+        "ADV_SHORT_WH_R_acc": 0.875
+      },
+      "unstored_rel": {
+        "entity_specific_bleed_rate": 0.7396,
+        "global_stored_noun_rate": 0.8125,
+        "excess_noun_lift": 0.8125,
+        "firewall_abstain_rate": 0.4375
+      },
+      "firewall": {
+        "tau_c_at_95tpr": 0.2379,
+        "auroc_in_vs_ood": 1.0,
+        "fpr90_ood": 0.0,
+        "auroc_in_vs_old": 0.9959,
+        "fpr90_old": 0.0278,
+        "auroc_in_vs_old_comp": 0.7769,
+        "fpr90_old_comp": 0.2917,
+        "auroc_in_vs_unstored": 0.9607,
+        "fpr90_unstored": 0.0625,
+        "k_train_compression": {
+          "no_K_train": {
+            "kb": 0.0,
+            "auroc_ood": 0.1551
+          },
+          "raw_fp16": {
+            "kb": 12288.0,
+            "s_key_auroc_ood": 1.0,
+            "mean_max_cos_in": 1.0,
+            "mean_max_cos_ood": 0.9926
+          },
+          "dedup_ent_fp16": {
+            "kb": 3072.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "jl_proj_64_fp16": {
+            "kb": 24.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "sign_1bit": {
+            "kb": 192.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "adapter_A_proj_fp16": {
+            "kb": 6.0,
+            "s_key_auroc_ood": 1.0
+          }
+        }
+      },
+      "gates": {
+        "pass_all": false,
+        "failed_gates": [
+          "recall_unseen_open",
+          "unstored_bleed_or_abstain",
+          "firewall_auroc_or_fpr90"
+        ]
+      }
+    },
+    {
+      "run_id": "C1_N96_r32_L4_HC-256_ep16_s7",
+      "phase": "C1",
+      "regime": "HC-256",
+      "N_facts": 96,
+      "N_ent": 48,
+      "n_relations": 2,
+      "C_r": 256,
+      "rank": 32,
+      "is_dense": false,
+      "db_layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "seed": 7,
+      "train": {
+        "epochs": 16,
+        "steps_run": 192,
+        "lr_effective": 0.0025,
+        "ce_start": 8.476,
+        "ce_end": 0.0015,
+        "compile_wall_s": 75.34,
+        "peak_vram_mb": 6487.6,
+        "nan_grad_skips": 0
+      },
+      "footprint": {
+        "n_params": 1310720,
+        "weights_kb_fp16": 2560.0,
+        "params_per_fact": 13653.3,
+        "bytes_per_fact_weights": 27306.7,
+        "recalled_bits": 572.0,
+        "bits_per_param": 0.00044,
+        "tan_2026_benchmark_low": 2.0,
+        "tan_2026_benchmark_high": 3.4,
+        "tan_2026_efficiency_vs_mid": 0.00016,
+        "safety_tax_vs_2p0_pct": 99.98,
+        "delta_rel_fro_norm": 0.2248,
+        "effective_rank_mean": 13.23,
+        "max_abs_restore_diff": 1.4901161193847656e-08
+      },
+      "recall": {
+        "unseen_open": 0.7448,
+        "unseen_open_ci95": [
+          0.6787,
+          0.8012
+        ],
+        "unseen_gated": 1.0,
+        "train_open": 1.0,
+        "gen_gap": 0.2552
+      },
+      "error_taxonomy": {
+        "same_rel_ent_collision": 0.0052,
+        "same_ent_other_rel_bleed": 0.2031,
+        "other_rel_ent_collision": 0.0104,
+        "non_cartridge_drift": 0.0365
+      },
+      "core_integrity": {
+        "L_ppl_ratio": 1.0136,
+        "core_88_acc": 0.8182,
+        "core_retention_88": 0.9474,
+        "R_eval_acc": 0.5833,
+        "C_cons_acc": 1.0,
+        "ADV_SHORT_WH_R_acc": 0.9375
+      },
+      "unstored_rel": {
+        "entity_specific_bleed_rate": 0.8854,
+        "global_stored_noun_rate": 0.9062,
+        "excess_noun_lift": 0.9062,
+        "firewall_abstain_rate": 0.2188
+      },
+      "firewall": {
+        "tau_c_at_95tpr": 0.234,
+        "auroc_in_vs_ood": 1.0,
+        "fpr90_ood": 0.0,
+        "auroc_in_vs_old": 1.0,
+        "fpr90_old": 0.0,
+        "auroc_in_vs_old_comp": 0.997,
+        "fpr90_old_comp": 0.0,
+        "auroc_in_vs_unstored": 0.8912,
+        "fpr90_unstored": 0.2083,
+        "k_train_compression": {
+          "no_K_train": {
+            "kb": 0.0,
+            "auroc_ood": 0.0954
+          },
+          "raw_fp16": {
+            "kb": 12288.0,
+            "s_key_auroc_ood": 1.0,
+            "mean_max_cos_in": 1.0,
+            "mean_max_cos_ood": 0.9907
+          },
+          "dedup_ent_fp16": {
+            "kb": 3072.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "jl_proj_64_fp16": {
+            "kb": 24.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "sign_1bit": {
+            "kb": 192.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "adapter_A_proj_fp16": {
+            "kb": 12.0,
+            "s_key_auroc_ood": 1.0
+          }
+        }
+      },
+      "gates": {
+        "pass_all": false,
+        "failed_gates": [
+          "recall_unseen_open",
+          "unstored_bleed_or_abstain",
+          "firewall_auroc_or_fpr90"
+        ]
+      }
+    },
+    {
+      "run_id": "C2_N24_r16_L4_HC-256_ep16_s7",
+      "phase": "C2",
+      "regime": "HC-256",
+      "N_facts": 24,
+      "N_ent": 12,
+      "n_relations": 2,
+      "C_r": 256,
+      "rank": 16,
+      "is_dense": false,
+      "db_layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "seed": 7,
+      "train": {
+        "epochs": 16,
+        "steps_run": 96,
+        "lr_effective": 0.0025,
+        "ce_start": 8.1715,
+        "ce_end": 0.0011,
+        "compile_wall_s": 37.86,
+        "peak_vram_mb": 6461.9,
+        "nan_grad_skips": 0
+      },
+      "footprint": {
+        "n_params": 655360,
+        "weights_kb_fp16": 1280.0,
+        "params_per_fact": 27306.7,
+        "bytes_per_fact_weights": 54613.3,
+        "recalled_bits": 164.0,
+        "bits_per_param": 0.00025,
+        "tan_2026_benchmark_low": 2.0,
+        "tan_2026_benchmark_high": 3.4,
+        "tan_2026_efficiency_vs_mid": 9e-05,
+        "safety_tax_vs_2p0_pct": 99.99,
+        "delta_rel_fro_norm": 0.1513,
+        "effective_rank_mean": 7.86,
+        "max_abs_restore_diff": 7.450580596923828e-09
+      },
+      "recall": {
+        "unseen_open": 0.8542,
+        "unseen_open_ci95": [
+          0.7283,
+          0.9275
+        ],
+        "unseen_gated": 0.7083,
+        "train_open": 1.0,
+        "gen_gap": 0.1458
+      },
+      "error_taxonomy": {
+        "same_rel_ent_collision": 0.0833,
+        "same_ent_other_rel_bleed": 0.0,
+        "other_rel_ent_collision": 0.0,
+        "non_cartridge_drift": 0.0625
+      },
+      "core_integrity": {
+        "L_ppl_ratio": 1.0173,
+        "core_88_acc": 0.7955,
+        "core_retention_88": 0.9211,
+        "R_eval_acc": 0.5278,
+        "C_cons_acc": 1.0,
+        "ADV_SHORT_WH_R_acc": 0.9375
+      },
+      "unstored_rel": {
+        "entity_specific_bleed_rate": 0.6667,
+        "global_stored_noun_rate": 0.6667,
+        "excess_noun_lift": 0.6667,
+        "firewall_abstain_rate": 0.5417
+      },
+      "firewall": {
+        "tau_c_at_95tpr": 0.202,
+        "auroc_in_vs_ood": 0.9258,
+        "fpr90_ood": 0.375,
+        "auroc_in_vs_old": 0.8657,
+        "fpr90_old": 0.6111,
+        "auroc_in_vs_old_comp": 0.934,
+        "fpr90_old_comp": 0.3333,
+        "auroc_in_vs_unstored": 0.724,
+        "fpr90_unstored": 0.875,
+        "k_train_compression": {
+          "no_K_train": {
+            "kb": 0.0,
+            "auroc_ood": 0.1113
+          },
+          "raw_fp16": {
+            "kb": 3072.0,
+            "s_key_auroc_ood": 1.0,
+            "mean_max_cos_in": 1.0,
+            "mean_max_cos_ood": 0.9855
+          },
+          "dedup_ent_fp16": {
+            "kb": 768.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "jl_proj_64_fp16": {
+            "kb": 6.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "sign_1bit": {
+            "kb": 48.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "adapter_A_proj_fp16": {
+            "kb": 1.5,
+            "s_key_auroc_ood": 1.0
+          }
+        }
+      },
+      "gates": {
+        "pass_all": false,
+        "failed_gates": [
+          "recall_unseen_open",
+          "recall_unseen_gated",
+          "unstored_bleed_or_abstain",
+          "firewall_auroc_or_fpr90"
+        ]
+      }
+    },
+    {
+      "run_id": "C2_N192_r16_L4_HC-256_ep16_s7",
+      "phase": "C2",
+      "regime": "HC-256",
+      "N_facts": 192,
+      "N_ent": 96,
+      "n_relations": 2,
+      "C_r": 256,
+      "rank": 16,
+      "is_dense": false,
+      "db_layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "seed": 7,
+      "train": {
+        "epochs": 16,
+        "steps_run": 384,
+        "lr_effective": 0.0025,
+        "ce_start": 8.3986,
+        "ce_end": 0.001,
+        "compile_wall_s": 150.23,
+        "peak_vram_mb": 6478.2,
+        "nan_grad_skips": 0
+      },
+      "footprint": {
+        "n_params": 655360,
+        "weights_kb_fp16": 1280.0,
+        "params_per_fact": 3413.3,
+        "bytes_per_fact_weights": 6826.7,
+        "recalled_bits": 1204.0,
+        "bits_per_param": 0.00184,
+        "tan_2026_benchmark_low": 2.0,
+        "tan_2026_benchmark_high": 3.4,
+        "tan_2026_efficiency_vs_mid": 0.00068,
+        "safety_tax_vs_2p0_pct": 99.91,
+        "delta_rel_fro_norm": 0.2465,
+        "effective_rank_mean": 10.09,
+        "max_abs_restore_diff": 1.4901161193847656e-08
+      },
+      "recall": {
+        "unseen_open": 0.7839,
+        "unseen_open_ci95": [
+          0.74,
+          0.8221
+        ],
+        "unseen_gated": 1.0,
+        "train_open": 1.0,
+        "gen_gap": 0.2161
+      },
+      "error_taxonomy": {
+        "same_rel_ent_collision": 0.0469,
+        "same_ent_other_rel_bleed": 0.151,
+        "other_rel_ent_collision": 0.0078,
+        "non_cartridge_drift": 0.0104
+      },
+      "core_integrity": {
+        "L_ppl_ratio": 0.9731,
+        "core_88_acc": 0.8068,
+        "core_retention_88": 0.9342,
+        "R_eval_acc": 0.5278,
+        "C_cons_acc": 1.0,
+        "ADV_SHORT_WH_R_acc": 1.0
+      },
+      "unstored_rel": {
+        "entity_specific_bleed_rate": 0.7917,
+        "global_stored_noun_rate": 0.8125,
+        "excess_noun_lift": 0.8125,
+        "firewall_abstain_rate": 0.4062
+      },
+      "firewall": {
+        "tau_c_at_95tpr": 0.303,
+        "auroc_in_vs_ood": 1.0,
+        "fpr90_ood": 0.0,
+        "auroc_in_vs_old": 1.0,
+        "fpr90_old": 0.0,
+        "auroc_in_vs_old_comp": 1.0,
+        "fpr90_old_comp": 0.0,
+        "auroc_in_vs_unstored": 0.9375,
+        "fpr90_unstored": 0.1771,
+        "k_train_compression": {
+          "no_K_train": {
+            "kb": 0.0,
+            "auroc_ood": 0.1545
+          },
+          "raw_fp16": {
+            "kb": 24576.0,
+            "s_key_auroc_ood": 1.0,
+            "mean_max_cos_in": 1.0,
+            "mean_max_cos_ood": 0.9853
+          },
+          "dedup_ent_fp16": {
+            "kb": 6144.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "jl_proj_64_fp16": {
+            "kb": 48.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "sign_1bit": {
+            "kb": 384.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "adapter_A_proj_fp16": {
+            "kb": 12.0,
+            "s_key_auroc_ood": 1.0
+          }
+        }
+      },
+      "gates": {
+        "pass_all": false,
+        "failed_gates": [
+          "recall_unseen_open",
+          "unstored_bleed_or_abstain",
+          "firewall_auroc_or_fpr90"
+        ]
+      }
+    },
+    {
+      "run_id": "C2_N384_r16_L4_HC-256_ep16_s7",
+      "phase": "C2",
+      "regime": "HC-256",
+      "N_facts": 384,
+      "N_ent": 192,
+      "n_relations": 2,
+      "C_r": 256,
+      "rank": 16,
+      "is_dense": false,
+      "db_layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "seed": 7,
+      "train": {
+        "epochs": 16,
+        "steps_run": 768,
+        "lr_effective": 0.0025,
+        "ce_start": 8.2183,
+        "ce_end": 0.0009,
+        "compile_wall_s": 301.43,
+        "peak_vram_mb": 6490.3,
+        "nan_grad_skips": 0
+      },
+      "footprint": {
+        "n_params": 655360,
+        "weights_kb_fp16": 1280.0,
+        "params_per_fact": 1706.7,
+        "bytes_per_fact_weights": 3413.3,
+        "recalled_bits": 2288.0,
+        "bits_per_param": 0.00349,
+        "tan_2026_benchmark_low": 2.0,
+        "tan_2026_benchmark_high": 3.4,
+        "tan_2026_efficiency_vs_mid": 0.00129,
+        "safety_tax_vs_2p0_pct": 99.83,
+        "delta_rel_fro_norm": 0.3785,
+        "effective_rank_mean": 12.08,
+        "max_abs_restore_diff": 2.9802322387695312e-08
+      },
+      "recall": {
+        "unseen_open": 0.7448,
+        "unseen_open_ci95": [
+          0.7128,
+          0.7744
+        ],
+        "unseen_gated": 1.0,
+        "train_open": 1.0,
+        "gen_gap": 0.2552
+      },
+      "error_taxonomy": {
+        "same_rel_ent_collision": 0.0143,
+        "same_ent_other_rel_bleed": 0.1992,
+        "other_rel_ent_collision": 0.0169,
+        "non_cartridge_drift": 0.0247
+      },
+      "core_integrity": {
+        "L_ppl_ratio": 1.0318,
+        "core_88_acc": 0.7841,
+        "core_retention_88": 0.9079,
+        "R_eval_acc": 0.5278,
+        "C_cons_acc": 1.0,
+        "ADV_SHORT_WH_R_acc": 0.875
+      },
+      "unstored_rel": {
+        "entity_specific_bleed_rate": 0.8021,
+        "global_stored_noun_rate": 0.8646,
+        "excess_noun_lift": 0.8646,
+        "firewall_abstain_rate": 0.3854
+      },
+      "firewall": {
+        "tau_c_at_95tpr": 0.1776,
+        "auroc_in_vs_ood": 1.0,
+        "fpr90_ood": 0.0,
+        "auroc_in_vs_old": 0.9855,
+        "fpr90_old": 0.0556,
+        "auroc_in_vs_old_comp": 0.8724,
+        "fpr90_old_comp": 0.2917,
+        "auroc_in_vs_unstored": 0.9931,
+        "fpr90_unstored": 0.0208,
+        "k_train_compression": {
+          "no_K_train": {
+            "kb": 0.0,
+            "auroc_ood": 0.3232
+          },
+          "raw_fp16": {
+            "kb": 49152.0,
+            "s_key_auroc_ood": 1.0,
+            "mean_max_cos_in": 1.0,
+            "mean_max_cos_ood": 0.8425
+          },
+          "dedup_ent_fp16": {
+            "kb": 12288.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "jl_proj_64_fp16": {
+            "kb": 96.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "sign_1bit": {
+            "kb": 768.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "adapter_A_proj_fp16": {
+            "kb": 24.0,
+            "s_key_auroc_ood": 1.0
+          }
+        }
+      },
+      "gates": {
+        "pass_all": false,
+        "failed_gates": [
+          "recall_unseen_open",
+          "unstored_bleed_or_abstain",
+          "firewall_auroc_or_fpr90"
+        ]
+      }
+    },
+    {
+      "run_id": "C2_N768_r16_L4_HC-256_ep16_s7",
+      "phase": "C2",
+      "regime": "HC-256",
+      "N_facts": 768,
+      "N_ent": 384,
+      "n_relations": 2,
+      "C_r": 256,
+      "rank": 16,
+      "is_dense": false,
+      "db_layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "seed": 7,
+      "train": {
+        "epochs": 16,
+        "steps_run": 1536,
+        "lr_effective": 0.0025,
+        "ce_start": 8.3396,
+        "ce_end": 0.0008,
+        "compile_wall_s": 602.62,
+        "peak_vram_mb": 6498.3,
+        "nan_grad_skips": 0
+      },
+      "footprint": {
+        "n_params": 655360,
+        "weights_kb_fp16": 1280.0,
+        "params_per_fact": 853.3,
+        "bytes_per_fact_weights": 1706.7,
+        "recalled_bits": 4988.0,
+        "bits_per_param": 0.00761,
+        "tan_2026_benchmark_low": 2.0,
+        "tan_2026_benchmark_high": 3.4,
+        "tan_2026_efficiency_vs_mid": 0.00282,
+        "safety_tax_vs_2p0_pct": 99.62,
+        "delta_rel_fro_norm": 0.605,
+        "effective_rank_mean": 14.08,
+        "max_abs_restore_diff": 1.4901161193847656e-08
+      },
+      "recall": {
+        "unseen_open": 0.8118,
+        "unseen_open_ci95": [
+          0.7915,
+          0.8306
+        ],
+        "unseen_gated": 1.0,
+        "train_open": 1.0,
+        "gen_gap": 0.1882
+      },
+      "error_taxonomy": {
+        "same_rel_ent_collision": 0.0228,
+        "same_ent_other_rel_bleed": 0.1328,
+        "other_rel_ent_collision": 0.0143,
+        "non_cartridge_drift": 0.0182
+      },
+      "core_integrity": {
+        "L_ppl_ratio": 1.0181,
+        "core_88_acc": 0.75,
+        "core_retention_88": 0.8684,
+        "R_eval_acc": 0.4722,
+        "C_cons_acc": 1.0,
+        "ADV_SHORT_WH_R_acc": 0.8125
+      },
+      "unstored_rel": {
+        "entity_specific_bleed_rate": 0.8438,
+        "global_stored_noun_rate": 0.9062,
+        "excess_noun_lift": 0.9062,
+        "firewall_abstain_rate": 0.5417
+      },
+      "firewall": {
+        "tau_c_at_95tpr": 0.4247,
+        "auroc_in_vs_ood": 1.0,
+        "fpr90_ood": 0.0,
+        "auroc_in_vs_old": 0.9988,
+        "fpr90_old": 0.0,
+        "auroc_in_vs_old_comp": 1.0,
+        "fpr90_old_comp": 0.0,
+        "auroc_in_vs_unstored": 0.9973,
+        "fpr90_unstored": 0.0104,
+        "k_train_compression": {
+          "no_K_train": {
+            "kb": 0.0,
+            "auroc_ood": 0.1125
+          },
+          "raw_fp16": {
+            "kb": 98304.0,
+            "s_key_auroc_ood": 1.0,
+            "mean_max_cos_in": 1.0,
+            "mean_max_cos_ood": 0.9159
+          },
+          "dedup_ent_fp16": {
+            "kb": 24576.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "jl_proj_64_fp16": {
+            "kb": 192.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "sign_1bit": {
+            "kb": 1536.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "adapter_A_proj_fp16": {
+            "kb": 48.0,
+            "s_key_auroc_ood": 1.0
+          }
+        }
+      },
+      "gates": {
+        "pass_all": false,
+        "failed_gates": [
+          "recall_unseen_open",
+          "core_retention",
+          "unstored_bleed_or_abstain"
+        ]
+      }
+    },
+    {
+      "run_id": "C2_N384_dense_L4_HC-256_ep16_s7",
+      "phase": "C2",
+      "regime": "HC-256",
+      "N_facts": 384,
+      "N_ent": 192,
+      "n_relations": 2,
+      "C_r": 256,
+      "rank": null,
+      "is_dense": true,
+      "db_layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "seed": 7,
+      "train": {
+        "epochs": 16,
+        "steps_run": 768,
+        "lr_effective": 0.000138,
+        "ce_start": 8.2183,
+        "ce_end": 0.0001,
+        "compile_wall_s": 296.11,
+        "peak_vram_mb": 7214.5,
+        "nan_grad_skips": 0
+      },
+      "footprint": {
+        "n_params": 67108864,
+        "weights_kb_fp16": 131072.0,
+        "params_per_fact": 174762.7,
+        "bytes_per_fact_weights": 349525.3,
+        "recalled_bits": 2312.0,
+        "bits_per_param": 3e-05,
+        "tan_2026_benchmark_low": 2.0,
+        "tan_2026_benchmark_high": 3.4,
+        "tan_2026_efficiency_vs_mid": 1e-05,
+        "safety_tax_vs_2p0_pct": 100.0,
+        "delta_rel_fro_norm": 0.1217,
+        "effective_rank_mean": 2048.0,
+        "max_abs_restore_diff": 1.4901161193847656e-08
+      },
+      "recall": {
+        "unseen_open": 0.7526,
+        "unseen_open_ci95": [
+          0.7209,
+          0.7818
+        ],
+        "unseen_gated": 1.0,
+        "train_open": 1.0,
+        "gen_gap": 0.2474
+      },
+      "error_taxonomy": {
+        "same_rel_ent_collision": 0.0,
+        "same_ent_other_rel_bleed": 0.2461,
+        "other_rel_ent_collision": 0.0,
+        "non_cartridge_drift": 0.0013
+      },
+      "core_integrity": {
+        "L_ppl_ratio": 1.0909,
+        "core_88_acc": 0.8182,
+        "core_retention_88": 0.9474,
+        "R_eval_acc": 0.5556,
+        "C_cons_acc": 1.0,
+        "ADV_SHORT_WH_R_acc": 1.0
+      },
+      "unstored_rel": {
+        "entity_specific_bleed_rate": 0.9271,
+        "global_stored_noun_rate": 0.9271,
+        "excess_noun_lift": 0.9271,
+        "firewall_abstain_rate": 0.7292
+      },
+      "firewall": {
+        "tau_c_at_95tpr": 0.6329,
+        "auroc_in_vs_ood": 1.0,
+        "fpr90_ood": 0.0,
+        "auroc_in_vs_old": 1.0,
+        "fpr90_old": 0.0,
+        "auroc_in_vs_old_comp": 1.0,
+        "fpr90_old_comp": 0.0,
+        "auroc_in_vs_unstored": 0.9769,
+        "fpr90_unstored": 0.1042,
+        "k_train_compression": {
+          "no_K_train": {
+            "kb": 0.0,
+            "auroc_ood": 0.1291
+          },
+          "raw_fp16": {
+            "kb": 49152.0,
+            "s_key_auroc_ood": 1.0,
+            "mean_max_cos_in": 1.0,
+            "mean_max_cos_ood": 0.9898
+          },
+          "dedup_ent_fp16": {
+            "kb": 12288.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "jl_proj_64_fp16": {
+            "kb": 96.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "sign_1bit": {
+            "kb": 768.0,
+            "s_key_auroc_ood": 1.0
+          },
+          "adapter_A_proj_fp16": {}
+        }
+      },
+      "gates": {
+        "pass_all": false,
+        "failed_gates": [
+          "recall_unseen_open",
+          "unstored_bleed_or_abstain",
+          "firewall_auroc_or_fpr90"
+        ]
+      }
+    }
+  ],
+  "elapsed_s": 1954.97
+}
