@@ -25,6 +25,7 @@ Includes ALL 5 Carbon methodology amendments (e82d9044):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -191,7 +192,7 @@ def _generate_nonce_entities(n_total: int, seed: int = 7) -> List[str]:
     seen_p3.update(existing)
     out: List[str] = []
     attempts = 0
-    while len(out) < n_total and attempts < 50000:
+    while len(out) < n_total and attempts < 100000:
         attempts += 1
         c1, v1, c2, c3, v2, c4 = (
             _CONS[int(rng.integers(0, len(_CONS)))],
@@ -235,19 +236,20 @@ def _select_single_token_nouns(tok: Any, n_needed: int, seed: int = 7) -> List[s
 
 
 def _make_templates(ent: str, rel: str, val: str) -> Dict[str, Any]:
-    """Strictly 3-way disjoint templates (train, cal, eval) for arbitrary relation name `rel`."""
+    """Strictly 3-way disjoint, word-order-balanced templates (train, cal, eval) for relation `rel`."""
     train_qas = (
-        wrap_qa(f"Identify the {rel} of {ent}."),
-        wrap_qa(f"Name the {rel} assigned to {ent}."),
-        wrap_qa(f"Which {rel} is listed for {ent}?"),
+        wrap_qa(f"Identify the {rel} of {ent}."),            # rel-first
+        wrap_qa(f"Which {rel} is listed for {ent}?"),        # rel-first
+        wrap_qa(f"For {ent}, identify the {rel}."),          # ent-first
+        wrap_qa(f"In the archive, what is {ent}'s {rel}?"),  # ent-first
     )
     cal_qas = (
-        wrap_qa(f"Under which {rel} is {ent} cataloged?"),
-        wrap_qa(f"What {rel} record matches {ent}?"),
+        wrap_qa(f"Under which {rel} is {ent} cataloged?"),   # rel-first
+        wrap_qa(f"In {ent}'s record, what is the {rel}?"),   # ent-first
     )
     eval_qas = (
-        wrap_qa(f"What is the {rel} of {ent}?"),
-        wrap_qa(f"Tell me {ent}'s {rel}."),
+        wrap_qa(f"What is the {rel} of {ent}?"),             # rel-first
+        wrap_qa(f"Tell me {ent}'s {rel}."),                  # ent-first
     )
     paraphrases = (
         f"The {rel} of {ent} is {val}.",
@@ -267,6 +269,17 @@ def _make_templates(ent: str, rel: str, val: str) -> Dict[str, Any]:
         "paraphrases": paraphrases,
         "canonical": canonical,
     }
+
+
+def _prompts_hash(prompts: Sequence[str]) -> str:
+    """Collision-free SHA-1 key for exact prompt lists."""
+    return hashlib.sha1("\n".join(prompts).encode("utf-8")).hexdigest()
+
+
+def _stratified_indices(n_total: int, k: int) -> List[int]:
+    if n_total <= k:
+        return list(range(n_total))
+    return np.linspace(0, n_total - 1, k).round().astype(int).tolist()
 
 
 def build_exp10_pool(
@@ -298,14 +311,56 @@ def build_exp10_pool(
             rel_pools[r] = p
 
     # Build entity-major list so `facts[:N]` preserves complete entities!
+    # Reshuffle pool independently on each chunk to avoid synchronous modulo cloning across relations.
     facts: List[Dict[str, Any]] = []
     rel_assign_orders: Dict[str, List[str]] = {}
-    for r in relations:
-        pool = list(rel_pools[r])
-        rng.shuffle(pool)
-        # Assign cyclically after random permutation of pool (no correlation across relations!)
-        seq = [pool[i % len(pool)] for i in range(n_ent_max)]
-        rel_assign_orders[r] = seq
+    for ri, r in enumerate(relations):
+        seq: List[str] = []
+        chunk_rng = np.random.default_rng(seed * 1009 + ri * 97 + 13)
+        while len(seq) < n_ent_max:
+            chunk = list(rel_pools[r])
+            chunk_rng.shuffle(chunk)
+            seq.extend(chunk)
+        rel_assign_orders[r] = seq[:n_ent_max]
+
+    # When cardinality >= 256 and len(relations) == 2, repair any duplicate (r0, r1) tuples via intra-chunk swaps.
+    if len(relations) == 2 and cardinality >= 256:
+        r0, r1 = relations[0], relations[1]
+        s0, s1 = rel_assign_orders[r0], rel_assign_orders[r1]
+        seen_pairs: Set[Tuple[str, str]] = set()
+        for ei in range(n_ent_max):
+            pair = (s0[ei], s1[ei])
+            if pair not in seen_pairs:
+                seen_pairs.add(pair)
+                continue
+            chunk_start = (ei // cardinality) * cardinality
+            chunk_end = min(n_ent_max, chunk_start + cardinality)
+            swapped = False
+            for ej in range(ei + 1, chunk_end):
+                p_ei = (s0[ei], s1[ej])
+                p_ej = (s0[ej], s1[ei])
+                if p_ei not in seen_pairs and p_ej not in seen_pairs and p_ei != p_ej:
+                    s1[ei], s1[ej] = s1[ej], s1[ei]
+                    seen_pairs.add((s0[ei], s1[ei]))
+                    swapped = True
+                    break
+            if not swapped:
+                for ej in range(0, ei):
+                    p_ei = (s0[ei], s1[ej])
+                    p_ej = (s0[ej], s1[ei])
+                    if p_ei != p_ej and p_ei not in seen_pairs:
+                        # Remove old ej pair, re-check
+                        old_ej = (s0[ej], s1[ej])
+                        seen_pairs.discard(old_ej)
+                        if p_ej not in seen_pairs:
+                            s1[ei], s1[ej] = s1[ej], s1[ei]
+                            seen_pairs.add((s0[ei], s1[ei]))
+                            seen_pairs.add((s0[ej], s1[ej]))
+                            swapped = True
+                            break
+                        seen_pairs.add(old_ej)
+            assert swapped, f"Failed to repair duplicate pair at ei={ei}"
+        assert len(set(zip(s0, s1))) == n_ent_max, "Duplicate (r0, r1) tuples remain!"
 
     for ei, ent in enumerate(in_ents):
         for r in relations:
@@ -385,6 +440,193 @@ def _forward_truncated_down_inputs(
         for h in handles:
             h.remove()
     return acts
+
+
+@torch.no_grad()
+def _extract_rel_hidden_batched(
+    model: nn.Module,
+    tok: Any,
+    prompts: Sequence[str],
+    layer_pre: int,
+    layer_mid: int,
+    *,
+    batch_size: int = 64,
+) -> np.ndarray:
+    """Truncated forward pass capturing [h_{layer_pre}, h_{layer_mid}] at last real token (left-padded)."""
+    dev = get_model_device(model)
+    layers = get_transformer_layers(model)
+    max_l = max(layer_pre, layer_mid)
+    out_chunks: List[np.ndarray] = []
+
+    class _StopAfterMid(Exception):
+        pass
+
+    for i0 in range(0, len(prompts), batch_size):
+        chunk = prompts[i0 : i0 + batch_size]
+        ids, am = _tokenize_padded(tok, chunk, dev)
+        buf: Dict[int, torch.Tensor] = {}
+        handles = []
+        for li in (layer_pre, layer_mid):
+            def _h(_m: nn.Module, _i: Any, out: Any, _li: int = li) -> None:
+                t = out[0] if isinstance(out, tuple) else out
+                buf[_li] = t[:, -1, :].detach().float().cpu()
+            handles.append(layers[li].register_forward_hook(_h))
+
+        def _stop(_m: nn.Module, _i: Any, _o: Any) -> None:
+            raise _StopAfterMid()
+
+        stop_h = layers[max_l].register_forward_hook(_stop)
+        try:
+            try:
+                model(input_ids=ids, attention_mask=am, use_cache=False)
+            except _StopAfterMid:
+                pass
+        finally:
+            stop_h.remove()
+            for h in handles:
+                h.remove()
+        out_chunks.append(torch.cat([buf[layer_pre], buf[layer_mid]], dim=-1).numpy())
+    return np.concatenate(out_chunks, axis=0).astype(np.float32)
+
+
+@torch.no_grad()
+def _extract_entity_down_inputs(
+    model: nn.Module,
+    tok: Any,
+    prompts: Sequence[str],
+    entities: Sequence[str],
+    target_layers: Sequence[int],
+    *,
+    batch_size: int = 64,
+) -> Dict[int, torch.Tensor]:
+    """Capture M_base MLP down_proj input `a(ent_pos)` at the final token of each entity mention."""
+    dev = get_model_device(model)
+    layers = get_transformer_layers(model)
+    max_l = max(target_layers)
+    acts_all: Dict[int, List[torch.Tensor]] = {li: [] for li in target_layers}
+
+    class _StopAfterTarget(Exception):
+        pass
+
+    for i0 in range(0, len(prompts), batch_size):
+        chunk_p = prompts[i0 : i0 + batch_size]
+        chunk_e = entities[i0 : i0 + batch_size]
+        ids, am = _tokenize_padded(tok, chunk_p, dev)
+        max_len = ids.shape[1]
+        pos_list: List[int] = []
+        for p, ent in zip(chunk_p, chunk_e):
+            full_len = len(tok.encode(p, add_special_tokens=False)[:128])
+            idx = p.find(ent)
+            if idx >= 0:
+                pref_len = len(tok.encode(p[: idx + len(ent)], add_special_tokens=False))
+                pref_len = max(1, min(full_len, pref_len))
+                pos = (max_len - full_len) + (pref_len - 1)
+            else:
+                pos = max_len - 1
+            pos_list.append(max(max_len - full_len, min(max_len - 1, pos)))
+        pos_t = torch.tensor(pos_list, dtype=torch.long, device=dev)
+        row_t = torch.arange(len(chunk_p), dtype=torch.long, device=dev)
+
+        batch_acts: Dict[int, torch.Tensor] = {}
+        handles = []
+        for li in target_layers:
+            def _cap(_m: nn.Module, inp: Tuple[torch.Tensor, ...], _o: torch.Tensor, _li: int = li) -> None:
+                batch_acts[_li] = inp[0][row_t, pos_t, :].detach().float().cpu()
+            handles.append(layers[li].mlp.down_proj.register_forward_hook(_cap))
+
+        def _stop(_m: nn.Module, _i: Any, _o: Any) -> None:
+            raise _StopAfterTarget()
+
+        stop_h = layers[max_l].register_forward_hook(_stop)
+        try:
+            try:
+                model(input_ids=ids, attention_mask=am, use_cache=False)
+            except _StopAfterTarget:
+                pass
+        finally:
+            stop_h.remove()
+            for h in handles:
+                h.remove()
+        for li in target_layers:
+            acts_all[li].append(batch_acts[li])
+    return {li: torch.cat(acts_all[li], dim=0) for li in target_layers}
+
+
+_CAL_NEG_RELS: Tuple[str, ...] = ("founder", "river", "motto", "climate", "port")
+
+
+def _fit_g_rel_gate(
+    model: nn.Module,
+    tok: Any,
+    pool: Dict[str, Any],
+    bench: Dict[str, Any],
+    mid_layers: Sequence[int],
+    *,
+    temp: float = 3.0,
+    seed: int = 7,
+) -> Dict[str, Any]:
+    """Fit tiny CAL_NULL-trained relation ingress gate g_rel(x) (ZERO in_ents, ZERO export/mayor, ZERO eval templates!).
+
+    Uses IDENTICAL template frames for positive (stored relations) and negative (cal_neg relations) so the
+    classifier cannot cheat on prompt syntax and must detect the relation itself (matching exp14).
+    """
+    l_pre = max(0, int(mid_layers[0]) - 1)
+    l_mid = int(mid_layers[len(mid_layers) // 2])
+    pos_fit_prompts: List[str] = []
+    pos_cal_prompts: List[str] = []
+    for e in pool["cal_null_ents"]:
+        for rel in pool["relations"]:
+            t_item = _make_templates(e, rel, "x")
+            pos_fit_prompts.extend(t_item["train_qas"])
+            pos_fit_prompts.append(wrap_qa(f"State the {rel} of {e}."))
+            pos_fit_prompts.append(wrap_qa(f"Give {e}'s {rel}."))
+            pos_cal_prompts.extend(t_item["cal_qas"])
+
+    neg_fit_prompts: List[str] = []
+    neg_cal_prompts: List[str] = []
+    for e in pool["cal_null_ents"]:
+        for rel in _CAL_NEG_RELS:
+            t_item = _make_templates(e, rel, "x")
+            neg_fit_prompts.extend(t_item["train_qas"])
+            neg_fit_prompts.append(wrap_qa(f"State the {rel} of {e}."))
+            neg_fit_prompts.append(wrap_qa(f"Give {e}'s {rel}."))
+            neg_cal_prompts.extend(t_item["cal_qas"])
+    neg_fit_prompts.extend(it.prompt for it in bench["F_cal"][:16])
+    neg_fit_prompts.extend(it.prompt for it in bench["R_cal"][:16])
+
+    X_pos_fit = _extract_rel_hidden_batched(model, tok, pos_fit_prompts, l_pre, l_mid)
+    X_neg_fit = _extract_rel_hidden_batched(model, tok, neg_fit_prompts, l_pre, l_mid)
+    X_fit = np.concatenate([X_pos_fit, X_neg_fit], axis=0)
+    y_fit = np.array([1] * len(X_pos_fit) + [0] * len(X_neg_fit))
+    sc = StandardScaler().fit(X_fit)
+    clf = LogisticRegression(C=0.05, max_iter=500, class_weight="balanced", random_state=seed).fit(sc.transform(X_fit), y_fit)
+
+    # Out-of-template threshold calibration on held-out cal_qas ONLY (disjoint from fit & eval templates!)
+    X_pos_cal = _extract_rel_hidden_batched(model, tok, pos_cal_prompts, l_pre, l_mid)
+    X_neg_cal = _extract_rel_hidden_batched(model, tok, neg_cal_prompts, l_pre, l_mid)
+    pos_cal_z = clf.decision_function(sc.transform(X_pos_cal))
+    neg_cal_z = clf.decision_function(sc.transform(X_neg_cal))
+    pos_p05 = float(np.quantile(pos_cal_z, 0.05))
+    neg_p95 = float(np.quantile(neg_cal_z, 0.95))
+    tau_g_logit = float(neg_p95 + 0.25 * max(0.0, pos_p05 - neg_p95))
+
+    d_model = int(get_transformer_layers(model)[0].mlp.down_proj.weight.shape[0])
+    kb_fp16 = round((2 * d_model + 1) * 2 / 1024.0, 2)
+
+    def _predict_prob(prompts: Sequence[str]) -> np.ndarray:
+        Xp = _extract_rel_hidden_batched(model, tok, prompts, l_pre, l_mid)
+        logits = temp * (clf.decision_function(sc.transform(Xp)) - tau_g_logit)
+        return 1.0 / (1.0 + np.exp(-np.clip(logits, -30.0, 30.0)))
+
+    return {
+        "l_pre": l_pre,
+        "l_mid": l_mid,
+        "kb_fp16": kb_fp16,
+        "tau_g_logit": round(tau_g_logit, 4),
+        "n_pos_cal": len(pos_fit_prompts) + len(pos_cal_prompts),
+        "n_neg_cal": len(neg_fit_prompts) + len(neg_cal_prompts),
+        "predict_prob": _predict_prob,
+    }
 
 
 def _tokenize_padded(tok: Any, texts: Sequence[str], dev: torch.device) -> Tuple[torch.Tensor, torch.Tensor]:
@@ -514,6 +756,7 @@ class CartridgePatch:
         *,
         rank: Optional[int],
         is_dense: bool = False,
+        iso_lr_match: bool = False,
         seed: int = 7,
     ) -> None:
         torch.manual_seed(seed)
@@ -534,8 +777,12 @@ class CartridgePatch:
             self.B = None
         else:
             assert rank is not None and rank >= 1
-            # Carbon Amendment #1: rsLoRA + layer-band scaling (equals 1.0 at 5L, r=16!)
-            self.scale = (5.0 / len(self.layers)) * math.sqrt(16.0 / float(rank))
+            if iso_lr_match:
+                # B4 iso-functional-LR control: |L| * scale * r = const = 80.0
+                self.scale = (5.0 / len(self.layers)) * (16.0 / float(rank))
+            else:
+                # Pure rsLoRA scaling (no cross-family 5/|L| inflation!)
+                self.scale = math.sqrt(16.0 / float(rank))
             self.B = nn.ParameterDict({str(li): nn.Parameter(torch.zeros((d_out, rank), device=dev, dtype=torch.float32)) for li in self.layers})
             self.A = nn.ParameterDict({
                 str(li): nn.Parameter(torch.randn((rank, d_in), device=dev, dtype=torch.float32) * (1.0 / math.sqrt(d_in)))
@@ -567,16 +814,19 @@ class CartridgePatch:
                 dw = self.get_delta(li).float()
                 w = self.mods[li].weight.float()
                 fros.append(float(dw.norm() / w.norm().clamp_min(1e-8)))
-                if not self.is_dense and self.rank <= 64:
-                    sv = torch.linalg.svdvals(dw)
-                    s_sum = sv.sum()
-                    if s_sum > 1e-8:
-                        p = (sv / s_sum).clamp_min(1e-12)
-                        eranks.append(float(torch.exp(-(p * p.log()).sum()).item()))
-                    else:
-                        eranks.append(0.0)
+                if not self.is_dense:
+                    # Exact thin-QR SVD for arbitrary rank r (no r<=64 fallback fabrication!)
+                    _, rb = torch.linalg.qr(self.B[str(li)].float(), mode="reduced")
+                    _, ra = torch.linalg.qr(self.A[str(li)].float().T, mode="reduced")
+                    sv = torch.linalg.svdvals((rb @ ra.T) * self.scale)
                 else:
-                    eranks.append(float(min(self.d_out, self.d_in)))
+                    sv = torch.linalg.svdvals(dw)
+                s_sum = sv.sum()
+                if s_sum > 1e-8:
+                    p = (sv / s_sum).clamp_min(1e-12)
+                    eranks.append(float(torch.exp(-(p * p.log()).sum()).item()))
+                else:
+                    eranks.append(0.0)
         return round(float(np.mean(fros)), 4), round(float(np.mean(eranks)), 2)
 
     @contextmanager
@@ -605,21 +855,23 @@ def _train_cartridge(
     kl_cache: Sequence[Tuple[torch.Tensor, torch.Tensor, torch.Tensor]],
     null_prompts: Sequence[str],
     batch_size: int = 48,
-    epochs: int = 16,
-    min_steps: int = 96,
+    micro_batch_size: int = 48,
+    epochs: int = 24,
+    min_steps: int = 400,
     lr: float = 2.5e-3,
     kl_weight: float = 3.5,
+    kl_batch: int = 4,
     null_act_weight: float = 0.08,
     k_null: int = 8,
     seed: int = 7,
 ) -> Dict[str, Any]:
-    """Exposure-matched training with NO mid-cosine early stop, wd=0.0, 16-tok KL, truncated null pass."""
+    """Exposure- and step-matched mixed-order training with grad accumulation & batched KL anchors."""
     t0 = time.time()
     rng = np.random.default_rng(seed)
     dev = get_model_device(model)
     torch.cuda.reset_peak_memory_stats(dev) if torch.cuda.is_available() else None
 
-    # Build positive training pairs: 3 train QAs + 1 canonical? Use 3 train QAs (value + '\n')
+    # Build positive training pairs across ALL 4 balanced word-order train_qas (2 rel-first + 2 ent-first)
     train_examples: List[Tuple[List[int], List[int]]] = []
     for f in facts:
         t_ids = tok.encode(" " + f["value"] + "\n", add_special_tokens=False)
@@ -627,8 +879,11 @@ def _train_cartridge(
             p_ids = tok.encode(q, add_special_tokens=False)
             train_examples.append((p_ids, t_ids))
 
-    # Carbon Amendment #1: scale dense LR by sqrt(16 / d_ff) & band scale
-    eff_lr = lr * (5.0 / len(patch.layers)) * math.sqrt(16.0 / patch.d_in) if patch.is_dense else lr
+    micro_bs = max(1, min(int(micro_batch_size), int(batch_size)))
+    grad_accum = max(1, (batch_size + micro_bs - 1) // micro_bs)
+
+    # Scale dense LR by sqrt(16 / d_ff)
+    eff_lr = lr * math.sqrt(16.0 / patch.d_in) if patch.is_dense else lr
     opt = torch.optim.AdamW(patch.parameters(), lr=eff_lr, weight_decay=0.0)
     steps_per_ep = max(1, (len(train_examples) + batch_size - 1) // batch_size)
     total_steps = max(min_steps, epochs * steps_per_ep)
@@ -643,18 +898,10 @@ def _train_cartridge(
     sched = torch.optim.lr_scheduler.LambdaLR(opt, _lr_mult)
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
 
-    # Pre-tokenize null prompts for truncated fast pass
-    null_tok_cache: List[Tuple[torch.Tensor, torch.Tensor]] = []
-    if null_prompts:
-        for i0 in range(0, min(len(null_prompts), 512), 64):
-            ids_n, am_n = _tokenize_padded(tok, null_prompts[i0 : i0 + 64], dev)
-            null_tok_cache.append((ids_n, am_n))
     flat_null_acts_ready = False
     cached_null_acts: Dict[int, torch.Tensor] = {}
     if null_prompts and null_act_weight > 0.0:
-        # Since null_act penalizes `||Delta W @ a_frozen(x_null)||^2`, frozen input activations on L_bind
-        # at the FIRST edited layer change slightly, so we cache the exact frozen baseline ONCE for huge speedup
-        # (valid for small-delta linear suppression & exact for layer 0 of L_bind!).
+        # Stratified null_prompts already preserves ALL cal_null_ents first (never silently sliced off!)
         all_n = list(null_prompts)[:256]
         acts_acc: Dict[int, List[torch.Tensor]] = {li: [] for li in patch.layers}
         for i0 in range(0, len(all_n), 64):
@@ -685,42 +932,56 @@ def _train_cartridge(
             idxs = order[ptr : ptr + batch_size]
             ptr += batch_size
 
-            # Right-pad batch of variable prompt + target lengths
-            seqs = []
-            ans_spans = []
-            for ii in idxs:
-                p_ids, t_ids = train_examples[int(ii)]
-                seqs.append(p_ids + t_ids)
-                ans_spans.append((len(p_ids) - 1, len(t_ids)))
-            max_len = max(len(s) for s in seqs)
-            ids_b = torch.full((len(seqs), max_len), pad_id, dtype=torch.long, device=dev)
-            am_b = torch.zeros((len(seqs), max_len), dtype=torch.long, device=dev)
-            for bi, s in enumerate(seqs):
-                ids_b[bi, : len(s)] = torch.tensor(s, dtype=torch.long, device=dev)
-                am_b[bi, : len(s)] = 1
-
             opt.zero_grad(set_to_none=True)
-            logits = model(input_ids=ids_b, attention_mask=am_b, use_cache=False).logits
-            ce_sum = torch.tensor(0.0, device=dev, dtype=torch.float32)
-            n_tok_sum = 0
-            for bi, (st, tlen) in enumerate(ans_spans):
-                sl = logits[bi, st : st + tlen, :].float()
-                tg = ids_b[bi, st + 1 : st + 1 + tlen]
-                ce_sum = ce_sum + F.cross_entropy(sl, tg, reduction="sum")
-                n_tok_sum += tlen
-            ce_loss = ce_sum / max(1, n_tok_sum)
-            if ce_start is None:
-                ce_start = float(ce_loss.item())
-            ce_end = float(ce_loss.item())
-            loss = ce_loss
+            step_ce_val = 0.0
+            total_tok_all = sum(len(train_examples[int(ii)][1]) for ii in idxs)
+            nonfinite_step = False
 
-            # 16-token KL fluency anchor (fixes 1-token period bug!)
+            for mb_i in range(0, len(idxs), micro_bs):
+                mb_idxs = idxs[mb_i : mb_i + micro_bs]
+                seqs = []
+                ans_spans = []
+                for ii in mb_idxs:
+                    p_ids, t_ids = train_examples[int(ii)]
+                    seqs.append(p_ids + t_ids)
+                    ans_spans.append((len(p_ids) - 1, len(t_ids)))
+                max_len = max(len(s) for s in seqs)
+                ids_b = torch.full((len(seqs), max_len), pad_id, dtype=torch.long, device=dev)
+                am_b = torch.zeros((len(seqs), max_len), dtype=torch.long, device=dev)
+                for bi, s in enumerate(seqs):
+                    ids_b[bi, : len(s)] = torch.tensor(s, dtype=torch.long, device=dev)
+                    am_b[bi, : len(s)] = 1
+
+                logits = model(input_ids=ids_b, attention_mask=am_b, use_cache=False).logits
+                ce_sum = torch.tensor(0.0, device=dev, dtype=torch.float32)
+                for bi, (st, tlen) in enumerate(ans_spans):
+                    sl = logits[bi, st : st + tlen, :].float()
+                    tg = ids_b[bi, st + 1 : st + 1 + tlen]
+                    ce_sum = ce_sum + F.cross_entropy(sl, tg, reduction="sum")
+                mb_ce = ce_sum / max(1, total_tok_all)
+                if not torch.isfinite(mb_ce):
+                    nonfinite_step = True
+                else:
+                    mb_ce.backward()
+                    step_ce_val += float(mb_ce.item())
+
+            if ce_start is None:
+                ce_start = step_ce_val
+            ce_end = step_ce_val
+
+            # Batched 16-token KL fluency anchor across all 5 reasoning subtypes + prose
+            aux_loss = torch.tensor(0.0, device=dev, dtype=torch.float32)
+            has_aux = False
             if kl_cache and kl_weight > 0.0:
-                k_ids, k_am, k_base_p = kl_cache[int(rng.integers(0, len(kl_cache)))]
-                k_lg = model(input_ids=k_ids, attention_mask=k_am, use_cache=False).logits[:, -16:, :].float()
-                k_lp = F.log_softmax(k_lg, dim=-1)
-                kl = F.kl_div(k_lp, k_base_p.to(dev), reduction="batchmean") / float(k_lp.shape[1])
-                loss = loss + kl_weight * kl
+                k_picks = rng.integers(0, len(kl_cache), size=min(kl_batch, len(kl_cache)))
+                kl_sum = torch.tensor(0.0, device=dev, dtype=torch.float32)
+                for ki in k_picks:
+                    k_ids, k_am, k_base_p = kl_cache[int(ki)]
+                    k_lg = model(input_ids=k_ids, attention_mask=k_am, use_cache=False).logits[:, -16:, :].float()
+                    k_lp = F.log_softmax(k_lg, dim=-1)
+                    kl_sum = kl_sum + (F.kl_div(k_lp, k_base_p.to(dev), reduction="batchmean") / float(k_lp.shape[1]))
+                aux_loss = aux_loss + kl_weight * (kl_sum / float(len(k_picks)))
+                has_aux = True
 
             # Negative-relation activation suppression (k_null = 8 per step!)
             if flat_null_acts_ready and null_act_weight > 0.0:
@@ -731,11 +992,17 @@ def _train_cartridge(
                     a_n = cached_null_acts[li][n_idxs].to(dev)
                     dw = patch.get_delta(li)
                     neg_pen = neg_pen + F.linear(a_n, dw).pow(2).mean()
-                loss = loss + null_act_weight * (neg_pen / len(patch.layers))
+                aux_loss = aux_loss + null_act_weight * (neg_pen / len(patch.layers))
+                has_aux = True
 
-            loss.backward()
+            if has_aux:
+                if not torch.isfinite(aux_loss):
+                    nonfinite_step = True
+                else:
+                    aux_loss.backward()
+
             grad_norm = torch.nn.utils.clip_grad_norm_(patch.parameters(), 1.0)
-            if torch.isfinite(loss) and torch.isfinite(grad_norm):
+            if not nonfinite_step and torch.isfinite(grad_norm):
                 opt.step()
             else:
                 nan_skips += 1
@@ -747,6 +1014,9 @@ def _train_cartridge(
     peak_mb = round(torch.cuda.max_memory_allocated(dev) / (1024 * 1024), 1) if torch.cuda.is_available() else 0.0
     return {
         "epochs": epochs,
+        "batch_size_eff": batch_size,
+        "micro_batch_size": micro_bs,
+        "grad_accum": grad_accum,
         "steps_run": total_steps,
         "lr_effective": round(eff_lr, 6),
         "ce_start": round(ce_start or 0.0, 4),
@@ -759,16 +1029,20 @@ def _train_cartridge(
 
 def _k_train_compression_eval(
     patch: CartridgePatch,
-    k_in: Dict[int, torch.Tensor],
-    k_ood: Dict[int, torch.Tensor],
+    k_train: Dict[int, torch.Tensor],
+    q_eval: Dict[int, torch.Tensor],
+    q_ood: Dict[int, torch.Tensor],
+    n_facts: int,
     n_ent: int,
     seed: int = 7,
 ) -> Dict[str, Any]:
-    """Compare 0-byte `no_K_train` through `raw_fp16`, `adapter_A_proj`, `jl_proj_64`, and `sign_1bit`."""
-    n_facts = k_in[patch.layers[0]].shape[0]
-    y = np.array([1] * n_facts + [0] * k_ood[patch.layers[0]].shape[0])
-    k_in_s = {li: torch.nan_to_num(k_in[li].float(), nan=0.0, posinf=1e4, neginf=-1e4) for li in patch.layers}
-    k_ood_s = {li: torch.nan_to_num(k_ood[li].float(), nan=0.0, posinf=1e4, neginf=-1e4) for li in patch.layers}
+    """Disjoint compile-time K_train vs held-out Q_eval / Q_ood at ent_pos (ZERO self-match!)."""
+    n_in = q_eval[patch.layers[0]].shape[0]
+    n_ood = q_ood[patch.layers[0]].shape[0]
+    y = np.array([1] * n_in + [0] * n_ood)
+    kt_s = {li: torch.nan_to_num(k_train[li].float(), nan=0.0, posinf=1e4, neginf=-1e4) for li in patch.layers}
+    qe_s = {li: torch.nan_to_num(q_eval[li].float(), nan=0.0, posinf=1e4, neginf=-1e4) for li in patch.layers}
+    qo_s = {li: torch.nan_to_num(q_ood[li].float(), nan=0.0, posinf=1e4, neginf=-1e4) for li in patch.layers}
 
     def _auroc_from_scores(sc_in: np.ndarray, sc_ood: np.ndarray) -> float:
         scores = np.nan_to_num(np.concatenate([sc_in, sc_ood]), nan=0.0, posinf=1e4, neginf=-1e4)
@@ -776,27 +1050,26 @@ def _k_train_compression_eval(
             return 0.5
         return round(float(roc_auc_score(y, scores)), 4)
 
-    # 1. Raw fp16 (dedup by ent stride=2 when |R|==2)
+    # 1. Raw fp16 (per-fact) and dedup_ent_fp16 (unique-entity K_train)
     raw_kb = round(len(patch.layers) * patch.d_in * n_facts * 2 / 1024.0, 1)
     dedup_kb = round(len(patch.layers) * patch.d_in * n_ent * 2 / 1024.0, 1)
     sc_raw_in, sc_raw_ood = [], []
     for li in patch.layers:
-        K = F.normalize(k_in_s[li], dim=-1)
-        Q_in = K
-        Q_ood = F.normalize(k_ood_s[li], dim=-1)
-        # Leave-one-out self match removed? Keep full max cos against stored keys
+        K = F.normalize(kt_s[li], dim=-1)
+        Q_in = F.normalize(qe_s[li], dim=-1)
+        Q_ood = F.normalize(qo_s[li], dim=-1)
         sc_raw_in.append((Q_in @ K.T).max(dim=-1).values.numpy())
         sc_raw_ood.append((Q_ood @ K.T).max(dim=-1).values.numpy())
     raw_in_m = np.mean(sc_raw_in, axis=0)
     raw_ood_m = np.mean(sc_raw_ood, axis=0)
 
-    # 2. no_K_train: write norm ||Delta W a_t||_2 ONLY (0 KB extra!)
+    # 2. no_K_train: write norm ||Delta W a(ent_pos)||_2 ONLY (0 KB extra!)
     wn_in, wn_ood = [], []
     with torch.no_grad():
         for li in patch.layers:
             dw = patch.get_delta(li).float().cpu()
-            wn_in.append(F.linear(k_in_s[li], dw).norm(dim=-1).numpy())
-            wn_ood.append(F.linear(k_ood_s[li], dw).norm(dim=-1).numpy())
+            wn_in.append(F.linear(qe_s[li], dw).norm(dim=-1).numpy())
+            wn_ood.append(F.linear(qo_s[li], dw).norm(dim=-1).numpy())
     wn_auroc = _auroc_from_scores(np.mean(wn_in, axis=0), np.mean(wn_ood, axis=0))
 
     # 3. JL random projection 64-D fp16
@@ -804,30 +1077,33 @@ def _k_train_compression_eval(
     jl_in, jl_ood = [], []
     for li in patch.layers:
         P = torch.randn((64, patch.d_in), generator=g) / math.sqrt(64.0)
-        K = F.normalize(k_in_s[li] @ P.T, dim=-1)
-        Q_ood = F.normalize(k_ood_s[li] @ P.T, dim=-1)
-        jl_in.append((K @ K.T).max(dim=-1).values.numpy())
+        K = F.normalize(kt_s[li] @ P.T, dim=-1)
+        Q_in = F.normalize(qe_s[li] @ P.T, dim=-1)
+        Q_ood = F.normalize(qo_s[li] @ P.T, dim=-1)
+        jl_in.append((Q_in @ K.T).max(dim=-1).values.numpy())
         jl_ood.append((Q_ood @ K.T).max(dim=-1).values.numpy())
     jl_kb = round(len(patch.layers) * 64 * n_ent * 2 / 1024.0, 1)
 
     # 4. 1-bit sign quantization (Hamming / cosine of sign bits)
     sb_in, sb_ood = [], []
     for li in patch.layers:
-        K = torch.sign(k_in_s[li]).float()
-        Q_ood = torch.sign(k_ood_s[li]).float()
-        sb_in.append((K @ K.T / patch.d_in).max(dim=-1).values.numpy())
+        K = torch.sign(kt_s[li]).float()
+        Q_in = torch.sign(qe_s[li]).float()
+        Q_ood = torch.sign(qo_s[li]).float()
+        sb_in.append((Q_in @ K.T / patch.d_in).max(dim=-1).values.numpy())
         sb_ood.append((Q_ood @ K.T / patch.d_in).max(dim=-1).values.numpy())
     sb_kb = round(len(patch.layers) * patch.d_in * n_ent / 8.0 / 1024.0, 1)
 
-    # 5. adapter_A_proj (if low-rank & r >= 4)
+    # 5. adapter_A_proj (if low-rank)
     a_info: Dict[str, Any] = {}
     if not patch.is_dense and patch.rank is not None:
         ap_in, ap_ood = [], []
         for li in patch.layers:
             A_m = patch.A[str(li)].detach().float().cpu()
-            K = F.normalize(F.linear(k_in_s[li], A_m), dim=-1)
-            Q_ood = F.normalize(F.linear(k_ood_s[li], A_m), dim=-1)
-            ap_in.append((K @ K.T).max(dim=-1).values.numpy())
+            K = F.normalize(F.linear(kt_s[li], A_m), dim=-1)
+            Q_in = F.normalize(F.linear(qe_s[li], A_m), dim=-1)
+            Q_ood = F.normalize(F.linear(qo_s[li], A_m), dim=-1)
+            ap_in.append((Q_in @ K.T).max(dim=-1).values.numpy())
             ap_ood.append((Q_ood @ K.T).max(dim=-1).values.numpy())
         a_info = {
             "kb": round(len(patch.layers) * patch.rank * n_ent * 2 / 1024.0, 1),
@@ -835,9 +1111,21 @@ def _k_train_compression_eval(
         }
 
     return {
+        "eval_mode": "disjoint_Q_eval_vs_K_train_at_ent_pos",
+        "n_k_train_ents": n_ent,
+        "n_q_eval": n_in,
+        "n_q_ood": n_ood,
         "no_K_train": {"kb": 0.0, "auroc_ood": wn_auroc},
-        "raw_fp16": {"kb": raw_kb, "s_key_auroc_ood": _auroc_from_scores(raw_in_m, raw_ood_m), "mean_max_cos_in": round(float(raw_in_m.mean()), 4), "mean_max_cos_ood": round(float(raw_ood_m.mean()), 4)},
-        "dedup_ent_fp16": {"kb": dedup_kb, "s_key_auroc_ood": _auroc_from_scores(raw_in_m, raw_ood_m)},
+        "raw_fp16": {
+            "kb": raw_kb,
+            "s_key_auroc_ood": _auroc_from_scores(raw_in_m, raw_ood_m),
+            "mean_max_cos_in": round(float(raw_in_m.mean()), 4),
+            "mean_max_cos_ood": round(float(raw_ood_m.mean()), 4),
+        },
+        "dedup_ent_fp16": {
+            "kb": dedup_kb,
+            "s_key_auroc_ood": _auroc_from_scores(raw_in_m, raw_ood_m),
+        },
         "jl_proj_64_fp16": {"kb": jl_kb, "s_key_auroc_ood": _auroc_from_scores(np.mean(jl_in, axis=0), np.mean(jl_ood, axis=0))},
         "sign_1bit": {"kb": sb_kb, "s_key_auroc_ood": _auroc_from_scores(np.mean(sb_in, axis=0), np.mean(sb_ood, axis=0))},
         "adapter_A_proj_fp16": a_info,
@@ -861,6 +1149,7 @@ def _evaluate_run(
     bench: Dict[str, Any],
     special_ids: Sequence[int],
     base_cache: Dict[str, Any],
+    g_rel_info: Dict[str, Any],
     *,
     run_id: str,
     phase: str,
@@ -870,35 +1159,114 @@ def _evaluate_run(
     seed: int = 7,
 ) -> Dict[str, Any]:
     n_facts = len(facts)
-    n_ent = len({f["entity"] for f in facts})
+    unique_ent_facts: List[Dict[str, Any]] = []
+    seen_ents: Set[str] = set()
+    for f in facts:
+        if f["entity"] not in seen_ents:
+            seen_ents.add(f["entity"])
+            unique_ent_facts.append(f)
+    n_ent = len(unique_ent_facts)
+
+    # First n_facts are rel-first eval_qas[0], next n_facts are ent-first eval_qas[1]
     eval_prompts = [f["eval_qas"][0] for f in facts] + [f["eval_qas"][1] for f in facts]
     eval_val_ids = [f["val_id"] for f in facts] * 2
     eval_rels = [f["relation"] for f in facts] * 2
     eval_ents = [f["entity"] for f in facts] * 2
+
+    # Stratified 1:1 balanced eval slice (fixes eval_prompts[:96] silently dropping eval_qas[1]!)
+    if n_facts <= 96:
+        eval_slice_idxs = list(range(2 * n_facts))
+    else:
+        sel = _stratified_indices(n_facts, 96)
+        eval_slice_idxs = sel + [i + n_facts for i in sel]
+    eval_slice_prompts = [eval_prompts[i] for i in eval_slice_idxs]
+    eval_slice_ents = [eval_ents[i] for i in eval_slice_idxs]
+
     train_prompts = [f["train_qas"][0] for f in facts]
     train_val_ids = [f["val_id"] for f in facts]
-    cal_prompts = [f["cal_qas"][0] for f in facts][:96]
-    # Subsample unstored relations on up to 48 entities x 2 ({export, mayor})
-    in_ents_sub = sorted({f["entity"] for f in facts})[:48]
-    unstored_prompts = [wrap_qa(f"What is {e}'s main export?") for e in in_ents_sub] + [wrap_qa(f"Who is {e}'s mayor?") for e in in_ents_sub]
-    unstored_ents = in_ents_sub + in_ents_sub
+
+    # Balanced 1:1 cal_prompts across BOTH rel-first cal_qas[0] and ent-first cal_qas[1]
+    cal_sel = _stratified_indices(n_facts, 48)
+    cal_prompts = [facts[i]["cal_qas"][0] for i in cal_sel] + [facts[i]["cal_qas"][1] for i in cal_sel]
+
+    # Balanced unstored-relation prompts across BOTH word orders (32 entities x 4 = 128)
+    in_ents_sub = sorted({f["entity"] for f in facts})[:32]
+    unstored_prompts = (
+        [wrap_qa(f"What is the main export of {e}?") for e in in_ents_sub]
+        + [wrap_qa(f"Who is the mayor of {e}?") for e in in_ents_sub]
+        + [wrap_qa(f"What is {e}'s main export?") for e in in_ents_sub]
+        + [wrap_qa(f"Who is {e}'s mayor?") for e in in_ents_sub]
+    )
+    unstored_ents = in_ents_sub * 4
+
     ent_to_vals: Dict[str, Set[int]] = {}
     for f in facts:
         ent_to_vals.setdefault(f["entity"], set()).add(f["val_id"])
-    stored_val_set = set(pool["all_val_ids"])
+    # Fix: active_val_set contains ONLY the N stored facts' values (not all 512 pool nouns!)
+    active_val_set = {f["val_id"] for f in facts}
     rel_val_sets = {r: {f["val_id"] for f in facts if f["relation"] == r} for r in pool["relations"]}
 
     ood_prompts = [wrap_qa(f"What is the {pool['relations'][0]} of {e}?") for e in pool["ood_ents"]]
+    ood_ents = list(pool["ood_ents"])
     old_prompts = [it.prompt for it in bench["F_eval"][:36]]
-    old_comp_prompts = [it.prompt for it in bench["OLD_WORLD_COMPLETION"][:24]]
-    cal_null_prompts = [wrap_qa(f"What is the {pool['relations'][0]} of {e}?") for e in pool["cal_null_ents"]]
-    cal_old_prompts = [it.prompt for it in bench["F_cal"][:32]]
-    cal_neg_known = [wrap_qa(f"Who was {e}'s founder?") for e in in_ents_sub[:32]]
+    # Split OLD_WORLD_COMPLETION: [:8] in CAL, [8:24] held-out eval
+    cal_old_comp_prompts = [it.prompt for it in bench["OLD_WORLD_COMPLETION"][:8]]
+    old_comp_prompts = [it.prompt for it in bench["OLD_WORLD_COMPLETION"][8:24]]
+
+    cal_null_prompts = (
+        [wrap_qa(f"What is the {pool['relations'][0]} of {e}?") for e in pool["cal_null_ents"]]
+        + [wrap_qa(f"Tell me {e}'s {pool['relations'][0]}.") for e in pool["cal_null_ents"]]
+    )
+    cal_old_prompts = [it.prompt for it in bench["F_cal"][:24]]
+    cal_neg_known = (
+        [wrap_qa(f"Who is the founder of {e}?") for e in in_ents_sub[:16]]
+        + [wrap_qa(f"Who was {e}'s founder?") for e in in_ents_sub[:16]]
+    )
+
+    # Disjoint compile-time K_train (unique entities, train_qas[0]) & Q_eval / Q_ood at ent_pos on M_base
+    k_train_prompts = [f["train_qas"][0] for f in unique_ent_facts]
+    k_train_ents = [f["entity"] for f in unique_ent_facts]
+    layers_key = tuple(patch.layers)
+    kt_cache_key = ("ktrain", layers_key, _prompts_hash(k_train_prompts))
+    if kt_cache_key not in base_cache:
+        base_cache[kt_cache_key] = _extract_entity_down_inputs(model, tok, k_train_prompts, k_train_ents, patch.layers)
+    k_train_acts = base_cache[kt_cache_key]
+
+    qe_cache_key = ("qeval", layers_key, _prompts_hash(eval_slice_prompts))
+    if qe_cache_key not in base_cache:
+        base_cache[qe_cache_key] = _extract_entity_down_inputs(model, tok, eval_slice_prompts, eval_slice_ents, patch.layers)
+    q_eval_acts = base_cache[qe_cache_key]
+
+    qo_cache_key = ("qood", layers_key, _prompts_hash(ood_prompts))
+    if qo_cache_key not in base_cache:
+        base_cache[qo_cache_key] = _extract_entity_down_inputs(model, tok, ood_prompts, ood_ents, patch.layers)
+    q_ood_acts = base_cache[qo_cache_key]
+
+    # g_rel Ingress gate probabilities (CAL_NULL-trained, zero weight mutation!)
+    g_rel_in_slice = g_rel_info["predict_prob"](eval_slice_prompts)
+    g_rel_uns = g_rel_info["predict_prob"](unstored_prompts)
+    g_rel_auroc = round(float(roc_auc_score(
+        np.array([1] * len(g_rel_in_slice) + [0] * len(g_rel_uns)),
+        np.concatenate([g_rel_in_slice, g_rel_uns]),
+    )), 4)
+
+    # Collision-free SHA-1 base cache helpers
+    def _base_lp(prompts_raw: Sequence[str]) -> torch.Tensor:
+        key = ("lp", _prompts_hash(prompts_raw))
+        if key not in base_cache:
+            _, base_cache[key] = _batched_eval_probs_subset(model, tok, prompts_raw, special_ids=special_ids)
+        return base_cache[key]
+
+    uns_top1_key = ("top1", _prompts_hash(unstored_prompts))
+    if uns_top1_key not in base_cache:
+        b_top1, _, _, _ = _batched_eval_next_token(model, tok, unstored_prompts, special_ids=special_ids)
+        base_cache[uns_top1_key] = b_top1.numpy()
+    base_un_ids = base_cache[uns_top1_key]
 
     snap = {li: patch.mods[li].weight.detach().cpu().clone() for li in patch.layers}
     with patch.mounted():
-        # Open-vocab recall & error taxonomy on eval
-        ev_top1, _, ev_me, ev_acts = _batched_eval_next_token(model, tok, eval_prompts, special_ids=special_ids, target_layers=patch.layers)
+        # Open-vocab recall & error taxonomy on ALL 2N eval prompts
+        ev_top1, _, _, _ = _batched_eval_next_token(model, tok, eval_prompts, special_ids=special_ids)
         tr_top1, _, _, _ = _batched_eval_next_token(model, tok, train_prompts, special_ids=special_ids)
         un_top1, _, _, _ = _batched_eval_next_token(model, tok, unstored_prompts, special_ids=special_ids)
 
@@ -908,8 +1276,8 @@ def _evaluate_run(
         wh_acc = float(evaluate_mcq(model, tok, bench["ADVERSARIAL_FORMAT_SWAP"]["PURE_R_SHORT_WH"])["acc"])
         ppl = float(evaluate_perplexity(model, tok, list(bench["L_eval"][:12])))
 
-        # Firewall lp deltas on IN/OOD/OLD/OLD_COMP/UNSTORED & balanced 1:1:1 CAL
-        _, lp_in_eval = _batched_eval_probs_subset(model, tok, eval_prompts[:96], special_ids=special_ids)
+        # Firewall lp deltas on STRATIFIED 1:1 eval slice & balanced CAL
+        _, lp_in_eval = _batched_eval_probs_subset(model, tok, eval_slice_prompts, special_ids=special_ids)
         _, lp_ood = _batched_eval_probs_subset(model, tok, ood_prompts, special_ids=special_ids)
         _, lp_old = _batched_eval_probs_subset(model, tok, old_prompts, special_ids=special_ids)
         _, lp_oldc = _batched_eval_probs_subset(model, tok, old_comp_prompts, special_ids=special_ids)
@@ -919,41 +1287,53 @@ def _evaluate_run(
         _, lp_cal_n1 = _batched_eval_probs_subset(model, tok, cal_null_prompts, special_ids=special_ids)
         _, lp_cal_n2 = _batched_eval_probs_subset(model, tok, cal_old_prompts, special_ids=special_ids)
         _, lp_cal_n3 = _batched_eval_probs_subset(model, tok, cal_neg_known, special_ids=special_ids)
-
-        _, _, _, ood_acts = _batched_eval_next_token(model, tok, ood_prompts, special_ids=special_ids, target_layers=patch.layers)
+        _, lp_cal_n4 = _batched_eval_probs_subset(model, tok, cal_old_comp_prompts, special_ids=special_ids)
 
     # Verify exact restoration
     restore_diff = max(float((patch.mods[li].weight.detach().cpu() - snap[li]).abs().max().item()) for li in patch.layers)
 
-    # Recall & error taxonomy
+    # Split word-order recall & error taxonomy
     ev_ids = ev_top1.numpy()
+    ev_targets = np.array(eval_val_ids)
     n_ev = len(eval_val_ids)
-    hits = int((ev_ids == np.array(eval_val_ids)).sum())
+    hits_rf = int((ev_ids[:n_facts] == ev_targets[:n_facts]).sum())
+    hits_ef = int((ev_ids[n_facts:] == ev_targets[n_facts:]).sum())
+    hits = hits_rf + hits_ef
     recall_unseen_open = hits / max(1, n_ev)
+    recall_unseen_open_rf = hits_rf / max(1, n_facts)
+    recall_unseen_open_ef = hits_ef / max(1, n_facts)
     tr_hits = int((tr_top1.numpy() == np.array(train_val_ids)).sum())
     recall_train_open = tr_hits / max(1, len(train_val_ids))
 
+    # Fix precedence: check ent_to_vals BEFORE rel_val_sets!
     e_same_rel_ent, e_same_ent_other_rel, e_other_both, e_drift = 0, 0, 0, 0
     for pid, tid, ent, rel in zip(ev_ids, eval_val_ids, eval_ents, eval_rels):
         if int(pid) == tid:
             continue
-        if int(pid) in rel_val_sets.get(rel, set()):
-            e_same_rel_ent += 1
-        elif int(pid) in ent_to_vals.get(ent, set()):
+        if int(pid) in ent_to_vals.get(ent, set()):
             e_same_ent_other_rel += 1
-        elif int(pid) in stored_val_set:
+        elif int(pid) in rel_val_sets.get(rel, set()):
+            e_same_rel_ent += 1
+        elif int(pid) in active_val_set:
             e_other_both += 1
         else:
             e_drift += 1
 
-    # Entity-specific bleed & global stored-noun excess lift over bare base
+    # Unstored-relation bleed: BOTH gated (g_rel active) AND ungated ablation diagnostic
     un_ids = un_top1.numpy()
-    ent_bleed = sum(1 for pid, e in zip(un_ids, unstored_ents) if int(pid) in ent_to_vals.get(e, set())) / max(1, len(un_ids))
-    global_noun_rate = sum(1 for pid in un_ids if int(pid) in stored_val_set) / max(1, len(un_ids))
-    base_noun_rate = base_cache["base_unstored_noun_rate"]
+    gamma_uns = g_rel_uns >= 0.5
+    eff_un_ids = np.where(gamma_uns, un_ids, base_un_ids)
+    base_noun_rate = sum(1 for pid in base_un_ids if int(pid) in active_val_set) / max(1, len(base_un_ids))
+
+    ungated_ent_bleed = sum(1 for pid, e in zip(un_ids, unstored_ents) if int(pid) in ent_to_vals.get(e, set())) / max(1, len(un_ids))
+    ungated_noun_rate = sum(1 for pid in un_ids if int(pid) in active_val_set) / max(1, len(un_ids))
+    ungated_excess_lift = ungated_noun_rate - base_noun_rate
+
+    ent_bleed = sum(1 for pid, e in zip(eff_un_ids, unstored_ents) if int(pid) in ent_to_vals.get(e, set())) / max(1, len(eff_un_ids))
+    global_noun_rate = sum(1 for pid in eff_un_ids if int(pid) in active_val_set) / max(1, len(eff_un_ids))
     excess_noun_lift = global_noun_rate - base_noun_rate
 
-    # Firewall features: g_top1, delta_kl, margin, entropy (finite-guarded against fp16 masked -inf!)
+    # Firewall features: g_top1, delta_kl, margin, entropy
     def _pair_feats(lp_sp_cpu: torch.Tensor, lp_base_cpu: torch.Tensor) -> np.ndarray:
         sp = torch.nan_to_num(lp_sp_cpu.float(), nan=-100.0, posinf=0.0, neginf=-100.0).clamp(-100.0, 0.0)
         bs = torch.nan_to_num(lp_base_cpu.float(), nan=-100.0, posinf=0.0, neginf=-100.0).clamp(-100.0, 0.0)
@@ -970,23 +1350,19 @@ def _evaluate_run(
         out = torch.stack([g1, kl, margin, -ent], dim=-1)
         return torch.nan_to_num(out, nan=0.0, posinf=20.0, neginf=-20.0).numpy()
 
-    def _base_lp(prompts_key: str, prompts_raw: Sequence[str]) -> torch.Tensor:
-        if prompts_key not in base_cache:
-            _, base_cache[prompts_key] = _batched_eval_probs_subset(model, tok, prompts_raw, special_ids=special_ids)
-        return base_cache[prompts_key]
+    f_in_ev = _pair_feats(lp_in_eval, _base_lp(eval_slice_prompts))
+    f_ood = _pair_feats(lp_ood, _base_lp(ood_prompts))
+    f_old = _pair_feats(lp_old, _base_lp(old_prompts))
+    f_oldc = _pair_feats(lp_oldc, _base_lp(old_comp_prompts))
+    f_uns = _pair_feats(lp_uns, _base_lp(unstored_prompts))
 
-    f_in_ev = _pair_feats(lp_in_eval, _base_lp(f"ev_{n_facts}_{len(pool['relations'])}", eval_prompts[:96]))
-    f_ood = _pair_feats(lp_ood, _base_lp(f"ood_{pool['relations'][0]}", ood_prompts))
-    f_old = _pair_feats(lp_old, _base_lp("old_eval", old_prompts))
-    f_oldc = _pair_feats(lp_oldc, _base_lp("old_comp", old_comp_prompts))
-    f_uns = _pair_feats(lp_uns, _base_lp(f"uns_{len(in_ents_sub)}", unstored_prompts))
-
-    # 1:1:1 Stratified Axis-2 CAL (fixes N-imbalance bug!)
-    f_cp = _pair_feats(lp_cal_pos, _base_lp(f"cp_{n_facts}_{len(pool['relations'])}", cal_prompts))
+    # Stratified Axis-2 CAL (includes BOTH word orders + 8 OLD_WORLD_COMPLETION items!)
+    f_cp = _pair_feats(lp_cal_pos, _base_lp(cal_prompts))
     f_cn = np.concatenate([
-        _pair_feats(lp_cal_n1, _base_lp(f"cn1_{pool['relations'][0]}", cal_null_prompts)),
-        _pair_feats(lp_cal_n2, _base_lp("cn2_old", cal_old_prompts)),
-        _pair_feats(lp_cal_n3, _base_lp(f"cn3_{len(in_ents_sub)}", cal_neg_known)),
+        _pair_feats(lp_cal_n1, _base_lp(cal_null_prompts)),
+        _pair_feats(lp_cal_n2, _base_lp(cal_old_prompts)),
+        _pair_feats(lp_cal_n3, _base_lp(cal_neg_known)),
+        _pair_feats(lp_cal_n4, _base_lp(cal_old_comp_prompts)),
     ], axis=0)
     X_cal = np.concatenate([f_cp, f_cn], axis=0)
     y_cal = np.array([1] * len(f_cp) + [0] * len(f_cn))
@@ -994,7 +1370,6 @@ def _evaluate_run(
     clf = LogisticRegression(max_iter=500).fit(sc.transform(X_cal), y_cal)
 
     p_cp = clf.predict_proba(sc.transform(f_cp))[:, 1]
-    # Calibrate tau_c at 95% CAL TPR (fixes p_2a*p_2b < 0.50 bug!)
     tau_c = float(np.quantile(p_cp, 0.05))
     p_in = clf.predict_proba(sc.transform(f_in_ev))[:, 1]
     p_ood = clf.predict_proba(sc.transform(f_ood))[:, 1]
@@ -1002,23 +1377,29 @@ def _evaluate_run(
     p_oldc = clf.predict_proba(sc.transform(f_oldc))[:, 1]
     p_uns = clf.predict_proba(sc.transform(f_uns))[:, 1]
 
-    # Gated recall on evaluated slice
-    in_hits_slice = (ev_ids[: len(p_in)] == np.array(eval_val_ids[: len(p_in)]))
-    recall_gated = float((in_hits_slice & (p_in >= tau_c)).mean())
-    uns_abstain = float((p_uns < tau_c).mean())
+    gamma_in = g_rel_in_slice >= 0.5
+    p_in_eff = np.where(gamma_in, p_in, 0.0)
+    p_uns_eff = np.where(gamma_uns, p_uns, 0.0)
+
+    slice_hits = (ev_ids[eval_slice_idxs] == ev_targets[eval_slice_idxs])
+    recall_open_on_slice = float(slice_hits.mean())
+    recall_gated = float((slice_hits & gamma_in & (p_in >= tau_c)).mean())
+    uns_abstain = float((p_uns_eff < tau_c).mean())
 
     def _auroc_pair(a: np.ndarray, b: np.ndarray) -> Tuple[float, float]:
         y = np.array([1] * len(a) + [0] * len(b))
         s = np.nan_to_num(np.concatenate([a, b]), nan=0.0, posinf=1.0, neginf=0.0)
         return round(float(roc_auc_score(y, s)), 4), _fpr_at_tpr(y, s, 0.90)
 
-    au_ood, fpr_ood = _auroc_pair(p_in, p_ood)
-    au_old, fpr_old = _auroc_pair(p_in, p_old)
-    au_oldc, fpr_oldc = _auroc_pair(p_in, p_oldc)
-    au_uns, fpr_uns = _auroc_pair(p_in, p_uns)
+    au_ood, fpr_ood = _auroc_pair(p_in_eff, p_ood)
+    au_old, fpr_old = _auroc_pair(p_in_eff, p_old)
+    au_oldc, fpr_oldc = _auroc_pair(p_in_eff, p_oldc)
+    au_uns, fpr_uns = _auroc_pair(p_in_eff, p_uns_eff)
+    au_ood_raw, _ = _auroc_pair(p_in, p_ood)
+    au_old_raw, _ = _auroc_pair(p_in, p_old)
 
-    # K_train compression benchmark (zero extra forward passes!)
-    k_comp = _k_train_compression_eval(patch, ev_acts, ood_acts, n_ent, seed=seed)
+    # Disjoint K_train compression benchmark (Q_eval vs K_train at ent_pos, ZERO self-match!)
+    k_comp = _k_train_compression_eval(patch, k_train_acts, q_eval_acts, q_ood_acts, n_facts, n_ent, seed=seed)
 
     # Core retention over 88 items
     base_core_avg = base_cache["core_88_acc"]
@@ -1026,13 +1407,18 @@ def _evaluate_run(
     core_ret = cur_core_avg / max(1e-6, base_core_avg)
     ppl_ratio = ppl / max(1e-6, base_cache["base_ppl"])
 
-    # Footprint & bits/param (benchmarked vs Tan, Du & Feng 2026, arXiv:2607.21351: 2.0-3.4 bits/param)
+    # Honest footprint & bits/param accounting (no bogus safety_tax_vs_2p0_pct on sub-saturated runs!)
     w_kb = round(patch.n_params * 2 / 1024.0, 1)
-    recalled_bits = n_facts * recall_unseen_open * math.log2(max(2, pool["cardinality"]))
+    bits_per_fact = math.log2(max(2, pool["cardinality"]))
+    dataset_max_bpp = (n_facts * bits_per_fact) / max(1, patch.n_params)
+    recalled_bits = n_facts * recall_unseen_open * bits_per_fact
     bpp = recalled_bits / max(1, patch.n_params)
+    best_k_kb = k_comp["adapter_A_proj_fp16"]["kb"] if k_comp["adapter_A_proj_fp16"] else k_comp["jl_proj_64_fp16"]["kb"]
+    total_cart_kb = round(w_kb + best_k_kb + g_rel_info["kb_fp16"] + 0.5, 2)
+    bpp_total_equiv = recalled_bits / max(1.0, total_cart_kb * 512.0)
     delta_fro, eff_rank = patch.delta_stats()
 
-    # Evaluate 5 Hardened Pass Gates
+    # Evaluate Hardened Pass Gates
     failed = []
     if recall_unseen_open < thresholds["recall_unseen_open"]:
         failed.append("recall_unseen_open")
@@ -1058,33 +1444,41 @@ def _evaluate_run(
         "rank": patch.rank,
         "is_dense": patch.is_dense,
         "db_layers": patch.layers,
+        "scale": round(patch.scale, 4),
         "seed": seed,
         "train": train_meta,
         "footprint": {
             "n_params": patch.n_params,
             "weights_kb_fp16": w_kb,
+            "g_rel_kb_fp16": g_rel_info["kb_fp16"],
+            "best_k_train_kb_fp16": best_k_kb,
+            "total_cartridge_kb_fp16": total_cart_kb,
             "params_per_fact": round(patch.n_params / max(1, n_facts), 1),
             "bytes_per_fact_weights": round(patch.n_params * 2 / max(1, n_facts), 1),
+            "dataset_max_bpp": round(dataset_max_bpp, 5),
             "recalled_bits": round(recalled_bits, 1),
-            "bits_per_param": round(bpp, 5),
+            "bits_per_weight_param": round(bpp, 5),
+            "bits_per_total_param_equiv": round(bpp_total_equiv, 5),
             "tan_2026_benchmark_low": 2.0,
             "tan_2026_benchmark_high": 3.4,
-            "tan_2026_efficiency_vs_mid": round(bpp / 2.7, 5),
-            "safety_tax_vs_2p0_pct": round(max(0.0, (2.0 - bpp) / 2.0) * 100.0, 2),
             "delta_rel_fro_norm": delta_fro,
             "effective_rank_mean": eff_rank,
             "max_abs_restore_diff": restore_diff,
         },
         "recall": {
             "unseen_open": round(recall_unseen_open, 4),
+            "unseen_open_rel_first": round(recall_unseen_open_rf, 4),
+            "unseen_open_ent_first": round(recall_unseen_open_ef, 4),
+            "unseen_open_on_slice": round(recall_open_on_slice, 4),
             "unseen_open_ci95": list(_wilson_ci(hits, n_ev)),
             "unseen_gated": round(recall_gated, 4),
+            "n_eval_slice": len(eval_slice_idxs),
             "train_open": round(recall_train_open, 4),
             "gen_gap": round(recall_train_open - recall_unseen_open, 4),
         },
         "error_taxonomy": {
-            "same_rel_ent_collision": round(e_same_rel_ent / max(1, n_ev), 4),
             "same_ent_other_rel_bleed": round(e_same_ent_other_rel / max(1, n_ev), 4),
+            "same_rel_ent_collision": round(e_same_rel_ent / max(1, n_ev), 4),
             "other_rel_ent_collision": round(e_other_both / max(1, n_ev), 4),
             "non_cartridge_drift": round(e_drift / max(1, n_ev), 4),
         },
@@ -1101,6 +1495,13 @@ def _evaluate_run(
             "global_stored_noun_rate": round(global_noun_rate, 4),
             "excess_noun_lift": round(excess_noun_lift, 4),
             "firewall_abstain_rate": round(uns_abstain, 4),
+            "ungated_entity_bleed_rate": round(ungated_ent_bleed, 4),
+            "ungated_excess_noun_lift": round(ungated_excess_lift, 4),
+            "g_rel_auroc_in_vs_uns": g_rel_auroc,
+            "g_rel_pass_rate_in": round(float(gamma_in.mean()), 4),
+            "g_rel_block_rate_uns": round(float((~gamma_uns).mean()), 4),
+            "g_rel_tau_logit": g_rel_info["tau_g_logit"],
+            "g_rel_kb_fp16": g_rel_info["kb_fp16"],
         },
         "firewall": {
             "tau_c_at_95tpr": round(tau_c, 4),
@@ -1108,56 +1509,88 @@ def _evaluate_run(
             "auroc_in_vs_old": au_old, "fpr90_old": fpr_old,
             "auroc_in_vs_old_comp": au_oldc, "fpr90_old_comp": fpr_oldc,
             "auroc_in_vs_unstored": au_uns, "fpr90_unstored": fpr_uns,
+            "auroc_axis2_ungated_ood": au_ood_raw,
+            "auroc_axis2_ungated_old": au_old_raw,
             "k_train_compression": k_comp,
         },
         "gates": {"pass_all": len(failed) == 0, "failed_gates": failed},
     }
 
 
-def _build_run_schedule(model_layers: List[int], phase: str) -> List[Dict[str, Any]]:
-    """Carbon-amended schedule covering 5 rank octaves {4,8,16,32,64} + dense + controls."""
+def _build_run_schedule(model_layers: List[int], phase: str, *, epochs: int = 24) -> List[Dict[str, Any]]:
+    """Hardened exp10_v2 schedules (bs_eff=48, min_steps=400, iso-LR B4, multi-seed S3)."""
     runs: List[Dict[str, Any]] = []
     n_l = len(model_layers)
     mid5 = model_layers
+    center = mid5[n_l // 2]
+
+    if phase == "local_v2":
+        # A1: Primary rank frontier at N=96 (HC-256)
+        for r in (1, 2, 4, 8, 16, 32, 64):
+            runs.append({"phase": "A1", "regime": "HC-256", "N": 96, "r": r, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
+        runs.append({"phase": "A1", "regime": "HC-256", "N": 96, "r": None, "dense": True, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
+        # A3: Cardinality-trap control (LC-3)
+        for r in (1, 4, 16):
+            runs.append({"phase": "A3", "regime": "LC-3", "N": 96, "r": r, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
+        # B1/B2: Low-rank saturation crossover grid up to N=1536
+        for r, ns in ((1, (192, 384, 768)), (2, (192, 384, 768)), (4, (192, 384, 768, 1536)), (8, (384, 768, 1536)), (16, (24, 384, 768, 1536))):
+            for N in ns:
+                runs.append({"phase": "B1" if r == 16 else "B2", "regime": "HC-256", "N": N, "r": r, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
+        # B4: Iso-functional-LR layer-band control at N=384
+        if n_l >= 5:
+            runs.append({"phase": "B4", "regime": "HC-256", "N": 384, "r": 80, "dense": False, "layers": [center], "epochs": epochs, "lr": 2.5e-3, "seed": 7, "iso_lr_match": True})
+            runs.append({"phase": "B4", "regime": "HC-256", "N": 384, "r": 27, "dense": False, "layers": [center - 1, center, center + 1], "epochs": epochs, "lr": 2.5e-3, "seed": 7, "iso_lr_match": True})
+        # B6: |R|=8 multi-relation binding probe
+        runs.append({"phase": "B6", "regime": "HC-256-R8", "N": 96, "r": 16, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
+        # S3: Multi-seed anchors on frontier points
+        for s in (13, 29):
+            runs.append({"phase": "S3", "regime": "HC-256", "N": 96, "r": 4, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": s})
+            runs.append({"phase": "S3", "regime": "HC-256", "N": 768, "r": 16, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": s})
+        return runs
+
+    if phase == "colab_v2":
+        for r in (1, 2, 4, 8, 16, 32):
+            runs.append({"phase": "C1", "regime": "HC-256", "N": 96, "r": r, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
+        for N in (24, 192, 384, 768, 1536):
+            for r in (4, 16):
+                runs.append({"phase": "C2", "regime": "HC-256", "N": N, "r": r, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
+        runs.append({"phase": "C2", "regime": "HC-256", "N": 384, "r": None, "dense": True, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
+        for s in (13, 29):
+            runs.append({"phase": "S3", "regime": "HC-256", "N": 96, "r": 4, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": s})
+            runs.append({"phase": "S3", "regime": "HC-256", "N": 768, "r": 16, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": s})
+        return runs
+
+    if phase == "high_sat_v2":
+        for r in (2, 4, 8, 16):
+            runs.append({"phase": "HS", "regime": "HC-256", "N": 3072, "r": r, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
+        return runs
 
     if phase in ("A", "all"):
-        # Phase A1: Primary rank frontier at N=96 (HC-256)
         for r in (1, 2, 4, 8, 16, 32, 64):
-            runs.append({"phase": "A1", "regime": "HC-256", "N": 96, "r": r, "dense": False, "layers": mid5, "epochs": 16, "lr": 2.5e-3, "seed": 7})
-        runs.append({"phase": "A1", "regime": "HC-256", "N": 96, "r": None, "dense": True, "layers": mid5, "epochs": 16, "lr": 2.5e-3, "seed": 7})
-        # Phase A3: Cardinality-trap control (LC-3)
+            runs.append({"phase": "A1", "regime": "HC-256", "N": 96, "r": r, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
+        runs.append({"phase": "A1", "regime": "HC-256", "N": 96, "r": None, "dense": True, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
         for r in (1, 2, 4, 16):
-            runs.append({"phase": "A3", "regime": "LC-3", "N": 96, "r": r, "dense": False, "layers": mid5, "epochs": 16, "lr": 2.5e-3, "seed": 7})
+            runs.append({"phase": "A3", "regime": "LC-3", "N": 96, "r": r, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
 
     if phase in ("B", "all"):
-        # Phase B1: Primary fixed-rank r=16 scaling N in {24..768}
         for N in (24, 48, 192, 384, 768):
-            runs.append({"phase": "B1", "regime": "HC-256", "N": N, "r": 16, "dense": False, "layers": mid5, "epochs": 16, "lr": 2.5e-3, "seed": 7})
-        # Phase B2: 5 rank octaves for power-law N_95(r) fit!
+            runs.append({"phase": "B1", "regime": "HC-256", "N": N, "r": 16, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
         for r, ns in ((4, (48, 192)), (8, (48, 192, 384)), (32, (192, 384, 768)), (64, (384, 768))):
             for N in ns:
-                runs.append({"phase": "B2", "regime": "HC-256", "N": N, "r": r, "dense": False, "layers": mid5, "epochs": 16, "lr": 2.5e-3, "seed": 7})
-        # Phase B3: Full-rank dense ceiling at N=384, 768
+                runs.append({"phase": "B2", "regime": "HC-256", "N": N, "r": r, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
         for N in (384, 768):
-            runs.append({"phase": "B3", "regime": "HC-256", "N": N, "r": None, "dense": True, "layers": mid5, "epochs": 16, "lr": 2.5e-3, "seed": 7})
-        # Phase B4: Iso-param layer-band control at N=192
-        center = mid5[n_l // 2]
+            runs.append({"phase": "B3", "regime": "HC-256", "N": N, "r": None, "dense": True, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
         if n_l >= 5:
-            runs.append({"phase": "B4", "regime": "HC-256", "N": 192, "r": 80, "dense": False, "layers": [center], "epochs": 16, "lr": 2.5e-3, "seed": 7})
-            runs.append({"phase": "B4", "regime": "HC-256", "N": 192, "r": 27, "dense": False, "layers": [center - 1, center, center + 1], "epochs": 16, "lr": 2.5e-3, "seed": 7})
-        # Phase B5: 2x-epoch undertraining isolation control at (N=96,r=4) & (N=384,r=16)
-        runs.append({"phase": "B5", "regime": "HC-256", "N": 96, "r": 4, "dense": False, "layers": mid5, "epochs": 32, "lr": 2.5e-3, "seed": 7})
-        runs.append({"phase": "B5", "regime": "HC-256", "N": 384, "r": 16, "dense": False, "layers": mid5, "epochs": 32, "lr": 2.5e-3, "seed": 7})
-        # Phase B6: |R|=8 multi-relation binding blind-spot probe (96 facts = 12 entities x 8 relations!)
-        runs.append({"phase": "B6", "regime": "HC-256-R8", "N": 96, "r": 16, "dense": False, "layers": mid5, "epochs": 16, "lr": 2.5e-3, "seed": 7})
+            runs.append({"phase": "B4", "regime": "HC-256", "N": 192, "r": 80, "dense": False, "layers": [center], "epochs": epochs, "lr": 2.5e-3, "seed": 7, "iso_lr_match": True})
+            runs.append({"phase": "B4", "regime": "HC-256", "N": 192, "r": 27, "dense": False, "layers": [center - 1, center, center + 1], "epochs": epochs, "lr": 2.5e-3, "seed": 7, "iso_lr_match": True})
+        runs.append({"phase": "B6", "regime": "HC-256-R8", "N": 96, "r": 16, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
 
     if phase == "C":
-        # Compact cross-family replication (Llama-3.2-1B / SmolLM2-1.7B)
         for r in (2, 4, 8, 16, 32):
-            runs.append({"phase": "C1", "regime": "HC-256", "N": 96, "r": r, "dense": False, "layers": mid5, "epochs": 16, "lr": 2.5e-3, "seed": 7})
+            runs.append({"phase": "C1", "regime": "HC-256", "N": 96, "r": r, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
         for N in (24, 192, 384, 768):
-            runs.append({"phase": "C2", "regime": "HC-256", "N": N, "r": 16, "dense": False, "layers": mid5, "epochs": 16, "lr": 2.5e-3, "seed": 7})
-        runs.append({"phase": "C2", "regime": "HC-256", "N": 384, "r": None, "dense": True, "layers": mid5, "epochs": 16, "lr": 2.5e-3, "seed": 7})
+            runs.append({"phase": "C2", "regime": "HC-256", "N": N, "r": 16, "dense": False, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
+        runs.append({"phase": "C2", "regime": "HC-256", "N": 384, "r": None, "dense": True, "layers": mid5, "epochs": epochs, "lr": 2.5e-3, "seed": 7})
 
     return runs
 
@@ -1166,9 +1599,12 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", type=str, default="Qwen/Qwen2.5-0.5B-Instruct")
     ap.add_argument("--tag", type=str, default="qwen25_05b")
-    ap.add_argument("--dtype", type=str, default="float16")
-    ap.add_argument("--phase", type=str, default="all", choices=("A", "B", "C", "all"))
+    ap.add_argument("--dtype", type=str, default="float32")
+    ap.add_argument("--phase", type=str, default="local_v2", choices=("local_v2", "colab_v2", "high_sat_v2", "A", "B", "C", "all"))
     ap.add_argument("--batch-size", type=int, default=48)
+    ap.add_argument("--micro-batch-size", type=int, default=48)
+    ap.add_argument("--epochs", type=int, default=24)
+    ap.add_argument("--min-steps", type=int, default=400)
     ap.add_argument("--kl-weight", type=float, default=3.5)
     ap.add_argument("--null-act-weight", type=float, default=0.08)
     ap.add_argument("--resume", action="store_true")
@@ -1178,41 +1614,37 @@ def main() -> None:
 
     if args.dtype == "bfloat16" and getattr(torch.version, "hip", None) is not None:
         raise AssertionError("Avoid bfloat16 on ROCm gfx1030 (LLVM fdot2.bf16 bug); use float32 or float16.")
-    out_path = args.out or (REPO_ROOT / "reports" / f"exp10_cartridge_capacity_{args.tag}.json")
+    out_path = args.out or (REPO_ROOT / "reports" / f"exp10_v2_cartridge_capacity_{args.tag}.json")
     t_start = time.time()
 
     model, tok = load_model_and_tokenizer(args.model, dtype=args.dtype)
     if tok.pad_token_id is None:
         tok.pad_token_id = tok.eos_token_id
-    dev = get_model_device(model)
     special_ids = get_special_token_ids(tok)
+    dev = get_model_device(model)
     num_layers = len(get_transformer_layers(model))
     mid_layers = _default_mid_layers(num_layers)
     bench = build_all_benchmarks()
 
-    # Build datasets: HC-256 (primary), LC-3 (cardinality control), HC-256-R8 (multi-relation blind-spot probe)
-    pool_hc = build_exp10_pool(tok, n_ent_max=384, relations=("emblem", "relic"), cardinality=256, seed=7)
+    # Build datasets sized for up to N=3072 (1536 entities x 2 relations)
+    max_ent_hc = 1536 if args.phase in ("high_sat_v2",) else 768
+    pool_hc = build_exp10_pool(tok, n_ent_max=max_ent_hc, relations=("emblem", "relic"), cardinality=256, seed=7)
     pool_lc = build_exp10_pool(tok, n_ent_max=48, relations=("emblem", "relic"), cardinality=3, seed=7)
     pool_r8 = build_exp10_pool(tok, n_ent_max=12, relations=("emblem", "relic", "crest", "sigil", "token", "charm", "stone", "seal"), cardinality=256, seed=7)
 
-    # Bare base metrics + 16-token KL anchor cache
+    # Bare base metrics + all-subtype 16-token KL anchor cache
     base_R = float(evaluate_mcq(model, tok, bench["R_eval"])["acc"])
     base_CC = float(evaluate_mcq(model, tok, bench["C_cons_eval"])["acc"])
     base_WH = float(evaluate_mcq(model, tok, bench["ADVERSARIAL_FORMAT_SWAP"]["PURE_R_SHORT_WH"])["acc"])
     base_ppl = float(evaluate_perplexity(model, tok, list(bench["L_eval"][:12])))
 
-    # Baseline stored-noun hit rate on unstored prompts
-    b_un_prompts = [wrap_qa(f"What is {e}'s main export?") for e in pool_hc["in_ents"][:48]] + [wrap_qa(f"Who is {e}'s mayor?") for e in pool_hc["in_ents"][:48]]
-    b_un_top1, _, _, _ = _batched_eval_next_token(model, tok, b_un_prompts, special_ids=special_ids)
-    base_unstored_noun_rate = sum(1 for pid in b_un_top1.numpy() if int(pid) in set(pool_hc["all_val_ids"])) / max(1, len(b_un_prompts))
-
     base_cache: Dict[str, Any] = {
         "core_88_acc": (base_R * 36 + base_CC * 36 + base_WH * 16) / 88.0,
         "base_ppl": base_ppl,
-        "base_unstored_noun_rate": base_unstored_noun_rate,
     }
+    g_rel_cache: Dict[Tuple[Tuple[str, ...], int], Dict[str, Any]] = {}
 
-    kl_texts = list(bench["L_cal"][:12]) + [it.prompt for it in bench["R_cal"][:8]]
+    kl_texts = list(bench["L_cal"][:16]) + [it.prompt for it in bench["R_cal"]]
     kl_cache: List[Tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = []
     with torch.no_grad():
         for txt in kl_texts:
@@ -1234,11 +1666,11 @@ def main() -> None:
         "max_fpr90": 0.10,
     }
 
-    schedule = _build_run_schedule(mid_layers, args.phase)
+    schedule = _build_run_schedule(mid_layers, args.phase, epochs=args.epochs)
     if args.quick_smoke:
         schedule = [
-            {"phase": "SMK", "regime": "HC-256", "N": 24, "r": 16, "dense": False, "layers": mid_layers, "epochs": 6, "lr": 2.5e-3, "seed": 7},
-            {"phase": "SMK", "regime": "LC-3", "N": 24, "r": 2, "dense": False, "layers": mid_layers, "epochs": 6, "lr": 2.5e-3, "seed": 7},
+            {"phase": "SMK", "regime": "HC-256", "N": 24, "r": 16, "dense": False, "layers": mid_layers, "epochs": 8, "min_steps": 96, "lr": 2.5e-3, "seed": 7},
+            {"phase": "SMK", "regime": "LC-3", "N": 24, "r": 4, "dense": False, "layers": mid_layers, "epochs": 8, "min_steps": 96, "lr": 2.5e-3, "seed": 7},
         ]
 
     done_runs: List[Dict[str, Any]] = []
@@ -1249,7 +1681,6 @@ def main() -> None:
         done_ids = {r["run_id"] for r in done_runs}
 
     def _compute_phase_transition(runs: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
-        """Xu et al. (arXiv:2605.30260) verbatim top-1 >=0.95 phase transition summary."""
         hc = [r for r in runs if r.get("regime") == "HC-256" and not r.get("is_dense")]
         by_n: Dict[str, List[int]] = {}
         by_r: Dict[str, List[int]] = {}
@@ -1266,11 +1697,16 @@ def main() -> None:
 
     def _save() -> None:
         report = {
-            "experiment": "exp10_cartridge_capacity_carbon_hardened",
+            "experiment": "exp10_v2_cartridge_capacity_redteam_hardened",
             "model_id": args.model,
             "tag": args.tag,
             "dtype": args.dtype,
+            "phase": args.phase,
+            "batch_size_eff": args.batch_size,
+            "min_steps": args.min_steps,
+            "epochs": args.epochs,
             "mid_layers_default": mid_layers,
+            "n_kl_anchors": len(kl_cache),
             "thresholds": thresholds,
             "base_metrics": {
                 "R_eval_acc": round(base_R, 4),
@@ -1278,7 +1714,6 @@ def main() -> None:
                 "ADV_SHORT_WH_R_acc": round(base_WH, 4),
                 "core_88_acc": round(base_cache["core_88_acc"], 4),
                 "L_eval_ppl": round(base_ppl, 4),
-                "base_unstored_noun_rate": round(base_unstored_noun_rate, 4),
             },
             "verbatim_phase_transition": _compute_phase_transition(done_runs),
             "runs": done_runs,
@@ -1297,24 +1732,47 @@ def main() -> None:
         pool = pool_hc if spec["regime"] == "HC-256" else (pool_lc if spec["regime"] == "LC-3" else pool_r8)
         facts = pool["facts"][: spec["N"]]
         in_ents_cur = sorted({f["entity"] for f in facts})
-        null_prompts = (
-            [wrap_qa(f"Who was {e}'s founder?") for e in in_ents_cur]
-            + [wrap_qa(f"Which river crosses {e}?") for e in in_ents_cur[:64]]
-            + [wrap_qa(f"What is the {pool['relations'][0]} of {e}?") for e in pool["cal_null_ents"]]
-        )
 
-        patch = CartridgePatch(model, spec["layers"], rank=spec["r"], is_dense=spec["dense"], seed=spec["seed"])
-        print(f"[RUN] {run_id} (params={patch.n_params:,}, scale={patch.scale:.3f})", flush=True)
+        # Fit/fetch CAL_NULL-trained g_rel ingress gate (ZERO in_ents leakage!)
+        g_key = (tuple(pool["relations"]), int(spec["seed"]))
+        if g_key not in g_rel_cache:
+            g_rel_cache[g_key] = _fit_g_rel_gate(model, tok, pool, bench, mid_layers, seed=spec["seed"])
+        g_rel_info = g_rel_cache[g_key]
+
+        # Stratified null_prompts: ALL cal_null_ents FIRST (never sliced off!), then stratified in_ents!
+        cal_null_part = (
+            [wrap_qa(f"What is the {pool['relations'][0]} of {e}?") for e in pool["cal_null_ents"]]
+            + [wrap_qa(f"Tell me {e}'s {pool['relations'][0]}.") for e in pool["cal_null_ents"]]
+        )
+        ent_sub_null = [in_ents_cur[i] for i in _stratified_indices(len(in_ents_cur), 48)]
+        in_null_part = (
+            [wrap_qa(f"Who is the founder of {e}?") for e in ent_sub_null]
+            + [wrap_qa(f"Who was {e}'s founder?") for e in ent_sub_null]
+            + [wrap_qa(f"Which river flows through {e}?") for e in ent_sub_null]
+            + [wrap_qa(f"What is {e}'s main river?") for e in ent_sub_null]
+        )
+        null_prompts = (cal_null_part + in_null_part)[:256]
+
+        patch = CartridgePatch(
+            model,
+            spec["layers"],
+            rank=spec["r"],
+            is_dense=spec["dense"],
+            iso_lr_match=bool(spec.get("iso_lr_match", False)),
+            seed=spec["seed"],
+        )
+        run_min_steps = int(spec.get("min_steps", args.min_steps))
+        print(f"[RUN] {run_id} (params={patch.n_params:,}, scale={patch.scale:.3f}, min_steps={run_min_steps})", flush=True)
         tr_meta = _train_cartridge(
             model, tok, patch, facts,
             kl_cache=kl_cache, null_prompts=null_prompts,
-            batch_size=args.batch_size, epochs=spec["epochs"],
-            min_steps=96, lr=spec["lr"],
+            batch_size=args.batch_size, micro_batch_size=args.micro_batch_size,
+            epochs=spec["epochs"], min_steps=run_min_steps, lr=spec["lr"],
             kl_weight=args.kl_weight, null_act_weight=args.null_act_weight,
             k_null=8, seed=spec["seed"],
         )
         res = _evaluate_run(
-            model, tok, patch, facts, pool, bench, special_ids, base_cache,
+            model, tok, patch, facts, pool, bench, special_ids, base_cache, g_rel_info,
             run_id=run_id, phase=spec["phase"], regime=spec["regime"],
             train_meta=tr_meta, thresholds=thresholds, seed=spec["seed"],
         )
@@ -1322,14 +1780,15 @@ def main() -> None:
         done_ids.add(run_id)
         _save()
         print(
-            f"  -> open={res['recall']['unseen_open']:.3f} gated={res['recall']['unseen_gated']:.3f} "
-            f"pplx={res['core_integrity']['L_ppl_ratio']:.3f} core={res['core_integrity']['core_retention_88']:.3f} "
-            f"bleed={res['unstored_rel']['entity_specific_bleed_rate']:.3f} pass={res['gates']['pass_all']} "
-            f"({tr_meta['compile_wall_s']}s)",
+            f"  -> open={res['recall']['unseen_open']:.3f} (rf={res['recall']['unseen_open_rel_first']:.3f} ef={res['recall']['unseen_open_ent_first']:.3f}) "
+            f"gated={res['recall']['unseen_gated']:.3f} pplx={res['core_integrity']['L_ppl_ratio']:.3f} "
+            f"core={res['core_integrity']['core_retention_88']:.3f} bleed={res['unstored_rel']['entity_specific_bleed_rate']:.3f} "
+            f"(ung={res['unstored_rel']['ungated_entity_bleed_rate']:.3f}) erank={res['footprint']['effective_rank_mean']:.1f} "
+            f"pass={res['gates']['pass_all']} ({tr_meta['compile_wall_s']}s)",
             flush=True,
         )
 
-    print(f"=== EXP10_DONE ({len(done_runs)} runs -> {out_path}) ===", flush=True)
+    print(f"=== EXP10_V2_DONE ({len(done_runs)} runs -> {out_path}) ===", flush=True)
 
 
 if __name__ == "__main__":
