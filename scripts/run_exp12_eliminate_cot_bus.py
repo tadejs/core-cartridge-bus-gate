@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 import time
 from pathlib import Path
@@ -38,6 +39,11 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from ccbg.benchmarks import (  # noqa: E402
+    _BANNER_A,
+    _BANNER_B,
+    _LEAGUE_A,
+    _LEAGUE_B,
+    MCQItem,
     build_all_benchmarks,
     build_cot_bus_prompt,
     evaluate_mcq,
@@ -517,6 +523,44 @@ def _score_mcq_choices_timed(
     return correct_flags, ms_per_q
 
 
+def _get_2pass_bus_candidates() -> Tuple[List[str], List[str]]:
+    """Return canonical World A + World B candidate lists from ccbg.benchmarks."""
+    return list(_LEAGUE_A) + list(_LEAGUE_B), list(_BANNER_A) + list(_BANNER_B)
+
+
+@torch.no_grad()
+def _greedy_decode_short(
+    model: nn.Module,
+    tok: Any,
+    prompt: str,
+    *,
+    max_new_tokens: int = 8,
+) -> str:
+    """Deterministic greedy decode via forward argmax loop (model- and toy-compatible)."""
+    dev = get_model_device(model)
+    ids = torch.tensor(
+        [tok.encode(prompt, add_special_tokens=True)],
+        dtype=torch.long,
+        device=dev,
+    )
+    gen_ids: List[int] = []
+    eos_id = getattr(tok, "eos_token_id", None)
+    for _ in range(max_new_tokens):
+        try:
+            logits = model(input_ids=ids, use_cache=False).logits[0, -1, :]
+        except TypeError:
+            logits = model(input_ids=ids).logits[0, -1, :]
+        nxt = int(torch.argmax(logits).item())
+        if eos_id is not None and nxt == eos_id:
+            break
+        gen_ids.append(nxt)
+        ids = torch.cat([ids, torch.tensor([[nxt]], dtype=torch.long, device=dev)], dim=1)
+        piece = tok.decode([nxt], skip_special_tokens=True)
+        if "\n" in piece:
+            break
+    return tok.decode(gen_ids, skip_special_tokens=True).strip()
+
+
 @torch.no_grad()
 def _eval_cot_bus_2pass_bidir(
     model: nn.Module,
@@ -526,10 +570,15 @@ def _eval_cot_bus_2pass_bidir(
     world_a: Dict[str, Any],
     world_b: Dict[str, Any],
 ) -> Tuple[float, float]:
-    """2-pass CoT-BUS bidir flip: Pass 1 reads atomic fact with cartridge; Pass 2 runs bare Core."""
+    """2-pass CoT-BUS bidir flip: 6-way candidate log-prob Pass 1 + oracle-template MCQ Pass 2.
+
+    Note: Pass 1 scores the canonical 6-way candidate sets imported from ``ccbg.benchmarks``
+    (World A + World B) via ``F.log_softmax``, and Pass 2 runs oracle-template ``evaluate_mcq``
+    on the bare Core. This is NOT free-form greedy decoding; use
+    ``_eval_cot_bus_2pass_greedy_bidir`` for true free-form greedy Pass-1 + Pass-2 evaluation.
+    """
     t0 = time.time()
-    leagues = ["Boreal", "Austral", "Solstice", "Horizon", "Meridian", "Zenith"]
-    banners = ["crimson", "amber", "cobalt", "emerald", "indigo", "ochre"]
+    leagues, banners = _get_2pass_bus_candidates()
 
     def _read_pass1(cart: DBCartridge, world: Dict[str, Any]) -> List[str]:
         retrieved: List[str] = []
@@ -553,8 +602,6 @@ def _eval_cot_bus_2pass_bidir(
     ret_a = _read_pass1(cart_a, world_a)
     ret_b = _read_pass1(cart_b, world_b)
 
-    from ccbg.benchmarks import MCQItem
-
     def _make_bus_items(world: Dict[str, Any], vals: Sequence[str]) -> List[MCQItem]:
         out: List[MCQItem] = []
         for f, cp, v in zip(world["facts"], world["comp_eval"], vals):
@@ -573,6 +620,42 @@ def _eval_cot_bus_2pass_bidir(
     ev_a = evaluate_mcq(model, tok, _make_bus_items(world_a, ret_a))
     ev_b = evaluate_mcq(model, tok, _make_bus_items(world_b, ret_b))
     flips = sum(1 for ia, ib in zip(ev_a["items"], ev_b["items"]) if ia["correct"] and ib["correct"])
+    ms_per_q = (time.time() - t0) * 1000.0 / max(1, 2 * len(world_a["comp_eval"]))
+    return round(flips / max(1, len(world_a["comp_eval"])), 4), round(ms_per_q, 2)
+
+
+@torch.no_grad()
+def _eval_cot_bus_2pass_greedy_bidir(
+    model: nn.Module,
+    tok: Any,
+    cart_a: DBCartridge,
+    cart_b: DBCartridge,
+    world_a: Dict[str, Any],
+    world_b: Dict[str, Any],
+    *,
+    max_new_tokens: int = 8,
+) -> Tuple[float, float]:
+    """True free-form greedy 2-pass CoT-BUS bidir flip (Pass 1 mounted, Pass 2 bare Core)."""
+    t0 = time.time()
+
+    def _run_world(cart: DBCartridge, world: Dict[str, Any]) -> List[bool]:
+        retrieved: List[str] = []
+        with transplant_db(model, cart, scale=1.0):
+            for f in world["facts"]:
+                raw_v = _greedy_decode_short(model, tok, f.eval_prompt, max_new_tokens=max_new_tokens)
+                toks_v = re.sub(r"[^\w\s]", " ", raw_v).split()
+                retrieved.append(toks_v[0] if toks_v else "")
+        hits: List[bool] = []
+        for f, cp, v in zip(world["facts"], world["comp_eval"], retrieved):
+            bus_p = build_cot_bus_prompt(f.entity, f.relation, retrieved_value=v)
+            raw_out = _greedy_decode_short(model, tok, bus_p, max_new_tokens=max_new_tokens).lower()
+            tokens_clean = re.sub(r"[^\w\s]", " ", raw_out).split()[:3]
+            hits.append(bool(cp.target.lower() in tokens_clean))
+        return hits
+
+    hits_a = _run_world(cart_a, world_a)
+    hits_b = _run_world(cart_b, world_b)
+    flips = sum(1 for a, b in zip(hits_a, hits_b) if a and b)
     ms_per_q = (time.time() - t0) * 1000.0 / max(1, 2 * len(world_a["comp_eval"]))
     return round(flips / max(1, len(world_a["comp_eval"])), 4), round(ms_per_q, 2)
 
@@ -632,8 +715,11 @@ def _evaluate_arm(
 
     cot_bus_flip = None
     cot_bus_ms = None
+    cot_bus_greedy_flip = None
+    cot_bus_greedy_ms = None
     if compute_cot_bus:
         cot_bus_flip, cot_bus_ms = _eval_cot_bus_2pass_bidir(model, tok, cart_a, cart_b, wa, wb)
+        cot_bus_greedy_flip, cot_bus_greedy_ms = _eval_cot_bus_2pass_greedy_bidir(model, tok, cart_a, cart_b, wa, wb)
 
     restore_diff = max(_check_restore_diff(model, cart_a), _check_restore_diff(model, cart_b))
     ppl_rx_a = ppl_a / max(1e-6, base_ppl)
@@ -657,8 +743,10 @@ def _evaluate_arm(
         "one_pass_comp_acc_B": round(float(ev_comp_b["acc"]), 4),
         "one_pass_comp_bidir_flip": round(bidir_rate, 4),
         "cot_bus_2pass_bidir_flip": cot_bus_flip,
+        "cot_bus_2pass_greedy_flip": cot_bus_greedy_flip,
         "one_pass_ms_per_query": round(ms_1pass, 2),
         "cot_bus_ms_per_query": cot_bus_ms,
+        "cot_bus_greedy_ms_per_query": cot_bus_greedy_ms,
         "L_ppl_ratio_A": round(ppl_rx_a, 4),
         "L_ppl_ratio_B": round(ppl_rx_b, 4),
         "R_eval_A": round(r_a, 4),
@@ -758,12 +846,14 @@ def main() -> None:
                 "OLD_WORLD_acc": round(base_OLD, 4),
             },
             "bridge_leakage_check": "PASS (zero overlap between tribute/crest and coin/metal targets/rules)",
+            "cot_bus_2pass_protocol": "6-way candidate log-prob Pass 1 + oracle-template MCQ Pass 2 (companion greedy metric in cot_bus_2pass_greedy_flip)",
             "arms": results,
             "summary": {
                 "any_arm_eliminates_cot_bus": any_elim_cur,
                 "best_1pass_arm": best_arm_cur,
                 "best_1pass_bidir_flip": results[best_arm_cur]["one_pass_comp_bidir_flip"] if best_arm_cur else None,
                 "m0_cot_bus_2pass_bidir_flip": results["M0"]["cot_bus_2pass_bidir_flip"] if "M0" in results else None,
+                "m0_cot_bus_2pass_greedy_flip": results["M0"]["cot_bus_2pass_greedy_flip"] if "M0" in results else None,
             },
             "elapsed_s": round(time.time() - t_start, 2),
         }

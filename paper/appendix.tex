@@ -154,7 +154,7 @@ Table~\ref{tab:app_specs} summarizes the seven evaluated checkpoints, profiled m
 \begin{table}[h]
   \centering
   \small
-  \caption{\textbf{Full \texttt{exp12} deep-MLP and Q--V multi-hop ablation across all six dense models.} \texttt{1P} = 1-pass bidirectional flip on unseen \texttt{coin/metal} rules; \texttt{2P} = \texttt{M0} 2-pass greedy Bus flip; parentheses report World A / World B $\text{ppl}\times$.}
+  \caption{\textbf{Full \texttt{exp12} deep-MLP and Q--V multi-hop ablation across all six dense models.} \texttt{1P} = 1-pass bidirectional flip on unseen \texttt{coin/metal} rules (unaffected by the 2-pass helper bug); \texttt{2P} = legacy \texttt{M0} 2-pass Bus flip evaluated via \textbf{6-way candidate log-prob Pass 1 + oracle-template MCQ Pass 2} (not free-form greedy decoding) with a World-B candidate typo (\texttt{"Horizon"}/\texttt{"indigo"} instead of \texttt{"Equinox"}/\texttt{"violet"}, affecting $8/24$ World-B items); fixed in code alongside a companion free-form greedy evaluator pending re-run. Parentheses report World A / World B $\text{ppl}\times$.}
   \label{tab:app_exp12}
   \begin{tabular}{@{}lccccc@{}}
     \toprule

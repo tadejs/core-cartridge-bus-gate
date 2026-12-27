@@ -872,7 +872,10 @@ def build_value_masked_kl_mlp_db(
         try:
             return model(input_ids=in_ids, attention_mask=amask, use_cache=False, logits_to_keep=keep_tail).logits.float()
         except TypeError:
-            return model(input_ids=in_ids, attention_mask=amask, use_cache=False).logits[:, -keep_tail:, :].float()
+            try:
+                return model(input_ids=in_ids, attention_mask=amask, use_cache=False).logits[:, -keep_tail:, :].float()
+            except TypeError:
+                return model(input_ids=in_ids, attention_mask=amask).logits[:, -keep_tail:, :].float()
 
     losses: List[float] = []
     try:

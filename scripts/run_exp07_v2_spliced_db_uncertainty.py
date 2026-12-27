@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 import time
 from pathlib import Path
@@ -50,6 +51,7 @@ from ccbg.benchmarks import (
     build_cot_bus_comp_items,
     build_partial_world_facts,
     evaluate_hotswap,
+    evaluate_hotswap_gated,
     evaluate_mcq,
     evaluate_perplexity,
     score_choices_logprob,
@@ -184,7 +186,8 @@ def eval_zero_oracle_cot_bus_world(
         s1_ok = (not abstained) and (v_pred.strip().lower() == fact.value.strip().lower())
         step1_exact_hits += int(s1_ok)
         out_low = str(res.get("output", "")).strip().lower()
-        s2_greedy_ok = (not abstained) and (cp.target.lower() in out_low.split()[:3])
+        tokens_clean = re.sub(r"[^\w\s]", " ", out_low).split()[:3]
+        s2_greedy_ok = (not abstained) and (cp.target.lower() in tokens_clean)
         step2_greedy_hits += int(s2_greedy_ok)
 
         # Build clean Step-2 bus prompt using ONLY Zero-Oracle parsed prompt + greedily retrieved v_pred
@@ -219,13 +222,25 @@ def eval_zero_oracle_cot_bus_world(
     # Step 2 MCQ scored strictly on clean M_core (cartridge detached!)
     ev_mcq = evaluate_mcq(spliced.core_model, tok, step2_mcq_items)
     n = max(1, len(comp_eval))
+    step2_mcq_gated_hits = 0
+    n_answered = 0
+    for i, item in enumerate(ev_mcq["items"]):
+        abstained_i = bool(per_item_logs[i]["abstained"])
+        item["abstained"] = abstained_i
+        item["pass1_answered"] = not abstained_i
+        if not abstained_i:
+            n_answered += 1
+            step2_mcq_gated_hits += int(bool(item["correct"]))
+    step2_mcq_cond = (step2_mcq_gated_hits / n_answered) if n_answered > 0 else 0.0
     return {
         "n": len(comp_eval),
         "parsed_rate": round(parsed_hits / n, 4),
         "answered_rate": round(answered_hits / n, 4),
         "step1_greedy_exact_acc": round(step1_exact_hits / n, 4),
         "step2_greedy_acc": round(step2_greedy_hits / n, 4),
-        "step2_mcq_acc": round(float(ev_mcq["acc"]), 4),
+        "step2_mcq_acc": round(step2_mcq_gated_hits / n, 4),
+        "step2_mcq_acc_conditional_answered": round(step2_mcq_cond, 4),
+        "step2_mcq_acc_unfiltered": round(float(ev_mcq["acc"]), 4),
         "items": ev_mcq["items"],
         "trace": per_item_logs[:4],
     }
@@ -696,7 +711,8 @@ def main() -> None:
 
     zo_cot_a = eval_zero_oracle_cot_bus_world(spliced_a, tok, wA)
     zo_cot_b = eval_zero_oracle_cot_bus_world(spliced_b, tok, wB)
-    flip_zo = evaluate_hotswap(zo_cot_a, zo_cot_b, wA["comp_eval"])
+    flip_zo = evaluate_hotswap_gated(zo_cot_a, zo_cot_b, wA["comp_eval"])
+    flip_zo_unfiltered_legacy = evaluate_hotswap(zo_cot_a, zo_cot_b, wA["comp_eval"])
 
     mcq_cot_a = eval_cot_bus_mcq_world(model, tok, cart_a, wA)
     mcq_cot_b = eval_cot_bus_mcq_world(model, tok, cart_b, wB)
@@ -1039,6 +1055,7 @@ def main() -> None:
             "zero_oracle_cot_bus_A": {k: v for k, v in zo_cot_a.items() if k != "items"},
             "zero_oracle_cot_bus_B": {k: v for k, v in zo_cot_b.items() if k != "items"},
             "zero_oracle_cot_bus_flip": flip_zo,
+            "zero_oracle_cot_bus_flip_unfiltered_legacy": flip_zo_unfiltered_legacy,
             "mcq_cot_bus_A": round(float(mcq_cot_a["acc"]), 4),
             "mcq_cot_bus_B": round(float(mcq_cot_b["acc"]), 4),
             "mcq_cot_bus_flip": flip_mcq,

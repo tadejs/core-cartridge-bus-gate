@@ -12,7 +12,7 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from ccbg.benchmarks import build_all_benchmarks
+from ccbg.benchmarks import build_all_benchmarks, evaluate_hotswap, evaluate_hotswap_gated
 from ccbg.operators import build_value_masked_kl_mlp_db
 from ccbg.splice import build_spliced_model, fit_axis1_gate
 from tests.test_library_and_splice import _NewlineAndSpecialToyTokenizer, _ToyCausalLM
@@ -126,3 +126,108 @@ def test_exp07_v2_six_pools_global_ece_and_plot(tmp_path: Path) -> None:
     fig_path = tmp_path / "exp07_v2_test.png"
     mod.plot_exp07_v2(fake_out, "toy", fig_path)
     assert fig_path.exists() and fig_path.stat().st_size > 1000
+
+
+def test_exp07_v2_zero_oracle_punctuation_and_abstain_gating(monkeypatch) -> None:
+    mod = _load_exp07_v2_module()
+    bench = build_all_benchmarks()
+    wA = bench["W_synth"]["A"]
+    facts = wA["facts"][:3]
+    comp_eval = wA["comp_eval"][:3]
+    mini_w = {"facts": facts, "comp_eval": comp_eval}
+
+    # Item 0: answered, trailing period on target ("silver.")
+    # Item 1: answered, trailing comma on target ("brass,")
+    # Item 2: abstained, even though raw output contains target
+    fake_responses = [
+        {
+            "cot_bus_mode": "auto_zero_oracle",
+            "abstained": False,
+            "retrieved_fact": facts[0].value,
+            "output": f"{comp_eval[0].target}. The city of X",
+            "parsed_entity": facts[0].entity,
+            "parsed_relation": facts[0].relation,
+        },
+        {
+            "cot_bus_mode": "auto_zero_oracle",
+            "abstained": False,
+            "retrieved_fact": facts[1].value,
+            "output": f"{comp_eval[1].target}, yes!",
+            "parsed_entity": facts[1].entity,
+            "parsed_relation": facts[1].relation,
+        },
+        {
+            "cot_bus_mode": "auto_zero_oracle",
+            "abstained": True,
+            "retrieved_fact": "",
+            "output": f"{comp_eval[2].target}",
+            "parsed_entity": facts[2].entity,
+            "parsed_relation": facts[2].relation,
+        },
+    ]
+    call_idx = {"i": 0}
+
+    def _fake_query(*_args, **_kwargs):
+        out = fake_responses[call_idx["i"]]
+        call_idx["i"] += 1
+        return out
+
+    def _fake_eval_mcq(_model, _tok, items):
+        # Item 0: correct, Item 1: wrong, Item 2: "correct" (but Pass 1 abstained!)
+        flags = [True, False, True]
+        ev_items = [
+            {"id": it.item_id, "correct": flags[i], "target_lp": -0.1 if flags[i] else -2.0, "dist0_lp": -1.0}
+            for i, it in enumerate(items)
+        ]
+        return {"acc": sum(flags) / len(flags), "items": ev_items}
+
+    monkeypatch.setattr(mod, "query_with_uncertainty", _fake_query)
+    monkeypatch.setattr(mod, "evaluate_mcq", _fake_eval_mcq)
+    monkeypatch.setattr(mod, "parse_compositional_prompt", lambda _p: None)
+
+    class _DummySpliced:
+        core_model = None
+
+    zo = mod.eval_zero_oracle_cot_bus_world(_DummySpliced(), None, mini_w, max_new_tokens=6)
+    # Punctuation stripped on items 0 and 1; item 2 abstained -> 2/3 greedy hits
+    assert zo["step2_greedy_acc"] == round(2 / 3, 4)
+    # step2_mcq_acc gives 0 credit to abstained item 2 -> 1/3 total
+    assert zo["step2_mcq_acc"] == round(1 / 3, 4)
+    # Conditional accuracy among the 2 answered items -> 1/2
+    assert zo["step2_mcq_acc_conditional_answered"] == 0.5
+    # Unfiltered legacy MCQ acc would have been 2/3
+    assert zo["step2_mcq_acc_unfiltered"] == round(2 / 3, 4)
+    assert [it["abstained"] for it in zo["items"]] == [False, False, True]
+    assert [it["pass1_answered"] for it in zo["items"]] == [True, True, False]
+
+
+def test_evaluate_hotswap_gated_zeros_abstained_pairs() -> None:
+    bench = build_all_benchmarks()
+    comp = bench["W_synth"]["A"]["comp_eval"][:4]
+    # All 4 pairs have target_lp > dist0_lp, but only pair 0 is answered in BOTH worlds.
+    eval_a = {
+        "items": [
+            {"target_lp": -0.2, "dist0_lp": -1.0, "abstained": False},
+            {"target_lp": -0.2, "dist0_lp": -1.0, "abstained": True},
+            {"target_lp": -0.2, "dist0_lp": -1.0, "abstained": False},
+            {"target_lp": -0.2, "dist0_lp": -1.0, "abstained": True},
+        ]
+    }
+    eval_b = {
+        "items": [
+            {"target_lp": -0.3, "dist0_lp": -1.1, "abstained": False},
+            {"target_lp": -0.3, "dist0_lp": -1.1, "abstained": False},
+            {"target_lp": -0.3, "dist0_lp": -1.1, "abstained": True},
+            {"target_lp": -0.3, "dist0_lp": -1.1, "abstained": True},
+        ]
+    }
+    gated = evaluate_hotswap_gated(eval_a, eval_b, comp)
+    assert gated["clean_flip_rate"] == 0.25
+    assert gated["a_over_b_when_dbA"] == 0.5
+    assert gated["b_over_a_when_dbB"] == 0.5
+    assert gated["pass1_answered_both_rate"] == 0.25
+    assert gated["unfiltered_clean_flip_rate"] == 1.0
+
+    legacy = evaluate_hotswap(eval_a, eval_b, comp)
+    assert legacy["clean_flip_rate"] == 1.0
+    assert "pass1_answered_both_rate" not in legacy

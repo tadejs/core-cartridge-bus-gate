@@ -664,7 +664,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   </p>
 
   <div class="tbl-span">
-    <div class="tbl-caption"><b>Table 2: Cross-model CCBG performance across all seven checkpoints (<code>exp07_v2</code> for six dense models; <code>exp09</code> for stripped <code>Qwen4-3B Core</code>).</b> Dense models report <i>M</i><sub>core</sub> + DB (uncarved <i>M</i><sub>base</sub> + DB <code>IN_DB</code> answer rate in brackets). <code>2-Pass Bus</code> reports closed-set MCQ / zero-oracle auto flip.</div>
+    <div class="tbl-caption"><b>Table 2: Cross-model CCBG performance across all seven checkpoints (<code>exp07_v2</code> for six dense models; <code>exp09</code> for stripped <code>Qwen4-3B Core</code>).</b> Dense models report <i>M</i><sub>core</sub> + DB (uncarved <i>M</i><sub>base</sub> + DB <code>IN_DB</code> answer rate in brackets). <code>2-Pass Bus</code> reports closed-set MCQ / legacy unfiltered zero-oracle auto flip (see note below).</div>
     <table class="booktabs">
       <thead>
         <tr>
@@ -711,7 +711,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
       </tbody>
     </table>
     <div class="tbl-note">
-      <sup>*</sup><code>Qwen2.5-3B</code> ran under <code>step_budget=120</code>, <code>full_ep=2</code>, <code>part_ep=5</code> (vs. <code>80/10/20</code>), yielding lower partial-DB MCQ (0.917) and BidirFlip = 0.604. <sup>&dagger;</sup><code>Llama-3.1-8B</code> ran in <code>fp16</code> (<code>max_restore_diff</code> = 8.54 &times; 10<sup>&minus;4</sup> in-place vs. 0.0 via snapshot). <sup>&ddagger;</sup><code>exp09</code> evaluated Axis-2 provenance pre-<i>g</i><sub>rel</sub> (bare ppl = 898.9); <sup>&sect;</sup>mounted greedy recall on DB<sub>1</sub> / DB<sub>2</sub> (16.7% unmounted bleed pre-Gate).
+      <sup>*</sup><code>Qwen2.5-3B</code> ran under <code>step_budget=120</code>, <code>full_ep=2</code>, <code>part_ep=5</code> (vs. <code>80/10/20</code>), yielding lower partial-DB MCQ (0.917) and BidirFlip = 0.604. <sup>&dagger;</sup><code>Llama-3.1-8B</code> ran in <code>fp16</code> (<code>max_restore_diff</code> = 8.54 &times; 10<sup>&minus;4</sup> in-place vs. 0.0 via snapshot). <sup>&ddagger;</sup><code>exp09</code> evaluated Axis-2 provenance pre-<i>g</i><sub>rel</sub> (bare ppl = 898.9); <sup>&sect;</sup>mounted greedy recall on DB<sub>1</sub> / DB<sub>2</sub> (16.7% unmounted bleed pre-Gate). Note: committed <code>exp07_v2</code> JSONs computed <code>Auto</code> Bus flip without zeroing Pass-1 abstentions (e.g., 0.5B World-A <code>answered_rate</code> = 0.458 vs. 0.667 legacy flip) and without stripping trailing punctuation in <code>step2_greedy_acc</code> (0.167–0.500); both are fixed in code (<code>evaluate_hotswap_gated</code>) pending the unified re-run sweep.
     </div>
   </div>
 
@@ -816,7 +816,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     Three six-model ablations tested whether CCBG could eliminate the Bus, drop the bare Egress pass, or block unstored-relation bleed at Ingress (Figure 4; full tables in Appendix C).
   </p>
   <p>
-    <span class="para-lead">Decision 1 (<code>exp12</code>): Keep the two-pass Bus.</span> Across all six dense models (0.5B–8B), zero-rule mid-only <code>M0</code> scored 0.000–0.125 1-pass multi-hop flip, and splitting rank into deep MLPs (<code>M1</code>) scored 0.000–0.083. Adding disjoint <code>tribute/crest</code> bridge rules (<code>M2</code>) or ACE-style Q–V masking (<code>M3</code>) raised best 1-pass flip only to 0.083–0.542 (0.292 on 0.5B, 0.542 on 1B, 0.458 on 1.5B, 0.083 on 1.7B, 0.417 on 3B, and 0.458 on 8B), failing the 0.85 target on <b>6/6 models</b> while inflating <code>Llama-3.1-8B</code> perplexity to 1.82&times;–2.17&times; (<code>M1</code>/<code>M2</code>). Under <code>exp12</code>'s strict greedy decoding, 2-pass Bus (<code>M0</code>) outperformed every 1-pass arm on every model (0.500–0.792 greedy flip; versus 0.667–1.000 Pass-2 probability contrast and 1.000 MCQ flip in <code>exp07_v2</code>).
+    <span class="para-lead">Decision 1 (<code>exp12</code>): Keep the two-pass Bus.</span> Across all six dense models (0.5B–8B), zero-rule mid-only <code>M0</code> scored 0.000–0.125 1-pass multi-hop flip, and splitting rank into deep MLPs (<code>M1</code>) scored 0.000–0.083. Adding disjoint <code>tribute/crest</code> bridge rules (<code>M2</code>) or ACE-style Q–V masking (<code>M3</code>) raised best 1-pass flip only to 0.083–0.542 (0.292 on 0.5B, 0.542 on 1B, 0.458 on 1.5B, 0.083 on 1.7B, 0.417 on 3B, and 0.458 on 8B), failing the 0.85 target on <b>6/6 models</b> while inflating <code>Llama-3.1-8B</code> perplexity to 1.82&times;–2.17&times; (<code>M1</code>/<code>M2</code>). <i>Evaluation audit disclosure:</i> committed <code>exp12</code> JSONs report 0.500–0.792 for <code>M0</code> 2-pass Bus, which evaluated <b>6-way candidate log-prob Pass 1 + oracle-template MCQ Pass 2</b> (not free-form greedy decoding) and contained a hardcoded World-B candidate typo (<code>"Horizon"</code>/<code>"indigo"</code> instead of <code>"Equinox"</code>/<code>"violet"</code>, affecting 8/24 World-B items); both the typo and a companion free-form greedy 2-pass metric are fixed in code pending re-run, and the 1-pass falsification (0.000–0.542 &lt; 0.85) is unaffected. Likewise, committed <code>exp07_v2</code> <code>Auto</code> Bus flips (0.667–1.000) did not zero Pass-1 abstentions and <code>step2_greedy_acc</code> (0.167–0.500) did not strip trailing punctuation (both fixed in code via <code>evaluate_hotswap_gated</code> pending re-run; closed-set MCQ Bus flip remains 1.000).
   </p>
 
   <div class="fig-span">
@@ -1043,7 +1043,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
   </div>
 
   <div class="app-tbl">
-    <div class="tbl-caption"><b>Table C3: Full <code>exp12</code> deep-MLP and Q–V multi-hop ablation across all six dense models.</b> <code>1P</code> = 1-pass bidirectional flip on unseen <code>coin/metal</code> rules; <code>2P</code> = <code>M0</code> 2-pass greedy Bus flip; parentheses show World A / World B ppl&times;.</div>
+    <div class="tbl-caption"><b>Table C3: Full <code>exp12</code> deep-MLP and Q–V multi-hop ablation across all six dense models.</b> <code>1P</code> = 1-pass bidirectional flip on unseen <code>coin/metal</code> rules (unaffected by the 2-pass helper bug); <code>2P</code> = legacy <code>M0</code> 2-pass Bus flip evaluated via <b>6-way candidate log-prob Pass 1 + oracle-template MCQ Pass 2</b> (not free-form greedy decoding) with a World-B candidate typo (<code>"Horizon"</code>/<code>"indigo"</code> instead of <code>"Equinox"</code>/<code>"violet"</code>, affecting 8/24 World-B items); fixed in code alongside a companion free-form greedy evaluator pending re-run. Parentheses show World A / World B ppl&times;.</div>
     <table class="booktabs">
       <thead>
         <tr>
