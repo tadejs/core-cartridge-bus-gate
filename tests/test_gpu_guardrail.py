@@ -1,4 +1,4 @@
-"""Unit tests for desktop-GPU & VRAM safety guardrails in rcore.env."""
+"""Unit tests for desktop-GPU & VRAM safety guardrails in ccbg.env."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-import rcore.env as env
+import ccbg.env as env
 
 
 def _make_fake_drm(tmp_path: Path, connected_cards: dict[str, tuple[str, str]]) -> Path:

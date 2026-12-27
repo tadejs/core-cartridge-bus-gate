@@ -33,16 +33,16 @@ from sklearn.metrics import roc_auc_score
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import (
+from ccbg.benchmarks import (
     build_all_benchmarks,
     evaluate_hotswap,
     evaluate_mcq,
     evaluate_perplexity,
     generate_greedy,
 )
-from rcore.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, load_model_and_tokenizer
-from rcore.hooks import collect_prompt_activations, compute_down_pullback_gram, scale_sublayers
-from rcore.operators import (
+from ccbg.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, load_model_and_tokenizer
+from ccbg.hooks import collect_prompt_activations, compute_down_pullback_gram, scale_sublayers
+from ccbg.operators import (
     abstain_or_answer,
     build_kv_ridge_db,
     build_mlp_db_cartridge,

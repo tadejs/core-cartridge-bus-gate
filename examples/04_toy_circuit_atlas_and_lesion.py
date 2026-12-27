@@ -19,11 +19,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from examples._toy_model import load_demo_model
-from rcore.benchmarks import build_all_benchmarks
-from rcore.cli import _slice_mini_bench
-from rcore.env import get_model_dims
-from rcore.hooks import scale_sublayers
-from rcore.library import (
+from ccbg.benchmarks import build_all_benchmarks
+from ccbg.cli import _slice_mini_bench
+from ccbg.env import get_model_dims
+from ccbg.hooks import scale_sublayers
+from ccbg.library import (
     ForwardOnlyModelWrapper,
     build_circuit_library,
     build_diag_items,

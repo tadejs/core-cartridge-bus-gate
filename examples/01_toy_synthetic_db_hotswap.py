@@ -21,9 +21,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from examples._toy_model import load_demo_model
-from rcore.benchmarks import build_all_benchmarks, evaluate_hotswap, evaluate_mcq
-from rcore.env import get_model_dims
-from rcore.operators import (
+from ccbg.benchmarks import build_all_benchmarks, evaluate_hotswap, evaluate_mcq
+from ccbg.env import get_model_dims
+from ccbg.operators import (
     build_value_masked_kl_mlp_db,
     snapshot_mlp_down_weights,
     transplant_db,

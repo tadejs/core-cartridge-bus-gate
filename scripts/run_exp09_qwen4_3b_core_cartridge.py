@@ -44,14 +44,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from rcore.benchmarks import (  # noqa: E402
+from ccbg.benchmarks import (  # noqa: E402
     AtomicFact,
     build_all_benchmarks,
     build_cot_bus_prompt,
     build_known_ent_cal_neg_anchors,
     wrap_qa,
 )
-from rcore.env import enforce_gpu_memory_guardrail  # noqa: E402
+from ccbg.env import enforce_gpu_memory_guardrail  # noqa: E402
 
 DEFAULT_CALE_DIR = Path("/mnt/storage/tadej/reasoning-core-cache/Cale_Experimentation")
 DEFAULT_CORE_CKPT = Path(

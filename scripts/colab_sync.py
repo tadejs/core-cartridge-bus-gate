@@ -6,7 +6,7 @@ backends) to manage `MyDrive/reasoning-core-colab/`:
 
     MyDrive/reasoning-core-colab/
         run_reasoning_core_colab.ipynb
-        base/code.tar.gz                      # lightweight rcore/ + scripts/ + pyproject.toml only
+        base/code.tar.gz                      # lightweight ccbg/ + scripts/ + pyproject.toml only
         jobs/{pending,backfill,running,done,failed}/<job_id>.json
         runs/<run_name>/
             job.json, status.json, summary.json, runner.log
@@ -69,7 +69,7 @@ JOB_STATES = ("pending", "running", "done", "failed", "backfill")
 RUN_LOG_FILES = ("job.json", "status.json", "summary.json", "runner.log")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
-CODE_INCLUDE_DIRS = ("rcore", "scripts")
+CODE_INCLUDE_DIRS = ("ccbg", "scripts")
 CODE_INCLUDE_FILES = ("pyproject.toml",)
 EXCLUDED_DIR_NAMES = frozenset({
     "__pycache__",
@@ -124,7 +124,7 @@ EXPERIMENTS: dict[str, dict[str, Any]] = {
     },
     "exp08": {
         "script": "scripts/run_exp08_micro_jev.py",
-        "supports_device_flag": False,  # uses RCORE_DEVICE env var via rcore.env
+        "supports_device_flag": False,  # uses RCORE_DEVICE env var via ccbg.env
         "supports_dtype_flag": False,   # always float32 inside script
         "supports_threads_flag": True,
         "default_dtype": "float32",
@@ -260,7 +260,7 @@ def pack_code_tarball(
     *,
     repo_root: Path = REPO_ROOT,
 ) -> dict[str, Any]:
-    """Pack ONLY lightweight code (`rcore/`, `scripts/`, `pyproject.toml`) into a `.tar.gz`.
+    """Pack ONLY lightweight code (`ccbg/`, `scripts/`, `pyproject.toml`) into a `.tar.gz`.
 
     Never packs model weights, reports, caches, or virtualenvs.
     """
@@ -1406,7 +1406,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_setup.add_argument("--check", action="store_true", help="Read-only connectivity check (do not create folders)")
     p_setup.add_argument("--token", default="", help="JSON token for rclone setup (rclone backend only)")
 
-    p_pack = sub.add_parser("pack", help="Pack lightweight rcore/ + scripts/ code tarball locally")
+    p_pack = sub.add_parser("pack", help="Pack lightweight ccbg/ + scripts/ code tarball locally")
     p_pack.add_argument("--out", required=True, help="Output .tar.gz path")
     p_pack.add_argument("--repo-root", default="", help="Override repository root (mostly for tests)")
 

@@ -1,4 +1,4 @@
-"""Reasoning Core + Facts Database (BLB) research, interpretability & splicing toolkit."""
+"""Core–Cartridge–Bus–Gate (CCBG) research, interpretability & splicing toolkit."""
 
 from .benchmarks import (
     AtomicFact,

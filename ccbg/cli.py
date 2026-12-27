@@ -1,4 +1,4 @@
-"""User-facing BLB Reasoning Core CLI & high-level Python toolkit API (`python -m rcore` / `rcore`).
+"""User-facing Core–Cartridge–Bus–Gate (CCBG) CLI & Python toolkit API (`python -m ccbg` / `ccbg`).
 
 Subcommands:
   - atlas       : Build and save a ModelAtlas + CircuitLibrary (Battery A).
@@ -200,7 +200,7 @@ def save_cartridge(
         if isinstance(meta.get(k), dict):
             meta[k] = {int(li): torch.as_tensor(v).detach().cpu() for li, v in meta[k].items()}
     payload = {
-        "format_version": "rcore_cartridge_v1",
+        "format_version": "ccbg_cartridge_v1",
         "name": cartridge.name,
         "method": cartridge.method,
         "layers": [int(li) for li in cartridge.layers],
@@ -553,7 +553,7 @@ def _parse_cot_bus_arg(val: str) -> Union[bool, str]:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        prog="rcore",
+        prog="ccbg",
         description="Backbone-Library-Bus (BLB) Reasoning Core + Facts DB CLI",
     )
     sub = ap.add_subparsers(dest="command", required=True)

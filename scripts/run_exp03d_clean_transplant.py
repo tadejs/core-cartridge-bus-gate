@@ -22,7 +22,7 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import (
+from ccbg.benchmarks import (
     MCQItem,
     build_all_benchmarks,
     evaluate_hotswap,
@@ -31,9 +31,9 @@ from rcore.benchmarks import (
     generate_greedy,
     score_choices_logprob,
 )
-from rcore.env import REPORTS_DIR, load_model_and_tokenizer
-from rcore.hooks import compute_down_pullback_gram, scale_sublayers
-from rcore.operators import carve_core, combine_profiles, score_channels, transplant_db
+from ccbg.env import REPORTS_DIR, load_model_and_tokenizer
+from ccbg.hooks import compute_down_pullback_gram, scale_sublayers
+from ccbg.operators import carve_core, combine_profiles, score_channels, transplant_db
 from scripts.run_exp03b_transplant_fix import build_value_masked_kl_mlp_db
 
 

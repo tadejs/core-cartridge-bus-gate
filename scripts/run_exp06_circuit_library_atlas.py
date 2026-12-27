@@ -31,10 +31,10 @@ from sklearn.metrics import roc_auc_score
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import build_all_benchmarks
-from rcore.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, get_transformer_layers, load_model_and_tokenizer
-from rcore.hooks import scale_sublayers
-from rcore.library import (
+from ccbg.benchmarks import build_all_benchmarks
+from ccbg.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, get_transformer_layers, load_model_and_tokenizer
+from ccbg.hooks import scale_sublayers
+from ccbg.library import (
     ALL_BOOK_NAMES,
     MACRO5_GROUPS,
     QA_BOOK_NAMES,
@@ -46,7 +46,7 @@ from rcore.library import (
     diagnose_model_lesion,
     discover_atlas_and_library,
 )
-from rcore.operators import restore_mlp_down_weights, snapshot_mlp_down_weights
+from ccbg.operators import restore_mlp_down_weights, snapshot_mlp_down_weights
 
 
 def _iou(a: Sequence[int], b: Sequence[int]) -> float:
@@ -237,7 +237,7 @@ def main() -> None:
 
     # ---- Test A3: Forward-Only Blind Lesion Diagnosis ----
     # Measure healthy EVAL baseline margins once (used as healthy reference for EVAL diag_items)
-    from rcore.library import _evaluate_suite_margins_and_accs
+    from ccbg.library import _evaluate_suite_margins_and_accs
     fw_healthy = ForwardOnlyModelWrapper(model)
     healthy_eval_margins, _ = _evaluate_suite_margins_and_accs(fw_healthy, tok, eval_diag, book_names=ALL_BOOK_NAMES)
 

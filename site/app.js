@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Core-Cartridge-Bus (CCB) Theory Static Web Explainer (Zero Dependencies)
+   Core-Cartridge-Bus-Gate (CCBG) Theory Static Web Explainer (Zero Dependencies)
    Loads verified numbers from ./data/metrics.json and hydrates all labs.
    ========================================================================== */
 (function () {
@@ -30,13 +30,13 @@
     },
     ex2: {
       file: "examples/02_toy_uncertainty_abstention.py",
-      desc: "Runs the 6-Pool Cartridge-Provenance Firewall (U = q_DB * (1 - Gate2A * Gate2B)) with calibration-split g_top1_floor, EOS masking, format-balanced PCA Axis1Gate, and real scale=0.0 bare forward scoring.",
+      desc: "Runs the 6-Pool Gate (U = q_DB * (1 - Gate2A * Gate2B)) with calibration-split g_top1_floor, EOS masking, format-balanced PCA query router (q_DB), and real scale=0.0 bare forward scoring.",
       toyCmd: "python examples/02_toy_uncertainty_abstention.py --toy",
       realCmd: "python examples/02_toy_uncertainty_abstention.py --model Qwen/Qwen2.5-0.5B-Instruct",
     },
     ex3: {
       file: "examples/03_toy_cot_bus_multihop.py",
-      desc: "Compares direct 1-pass latent multi-hop composition against Zero-Oracle CoT-BUS (cot_bus='auto': prompt-only entity/relation parsing, Pass 1 Cartridge read, Pass 2 frozen Core scale=0) + OOD abstention.",
+      desc: "Compares direct 1-pass latent multi-hop composition against Zero-Oracle 2-Pass Bus (cot_bus='auto': prompt-only entity/relation parsing, Pass 1 Cartridge read, Pass 2 frozen Core scale=0) + OOD abstention.",
       toyCmd: "python examples/03_toy_cot_bus_multihop.py --toy",
       realCmd: "python examples/03_toy_cot_bus_multihop.py --model Qwen/Qwen2.5-0.5B-Instruct",
     },
@@ -65,6 +65,98 @@
   function fmtSci(num) {
     if (num === null || num === undefined) return "—";
     return Number(num).toExponential(2);
+  }
+
+  /* ---------- Zero-Dependency Syntax Highlighter ---------- */
+
+  const PY_KEYWORDS = new Set([
+    "import", "from", "as", "with", "assert", "and", "or", "not", "in", "is",
+    "True", "False", "None", "def", "return", "for", "if", "else", "elif", "class",
+  ]);
+  const BASH_CMDS = new Set(["python", "python3", "pytest", "git", "cd", "ls", "pip"]);
+
+  function highlightCode(rawText, lang) {
+    const src = String(rawText || "");
+    let re;
+    if (lang === "python") {
+      re = /(#[^\n]*|"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b(?=\s*\()|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
+    } else if (lang === "turtle") {
+      re = /(#[^\n]*|@[a-zA-Z]+|<[^>\s]*>|"(?:\\.|[^"\\])*"|:[A-Za-z0-9_-]+)/g;
+    } else if (lang === "bash") {
+      re = /(#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:^|[\s])(--?[A-Za-z][A-Za-z0-9_-]*)|\\$|\b[A-Za-z_][A-Za-z0-9_-]*\b)/gm;
+    } else {
+      return esc(src);
+    }
+
+    let out = "";
+    let lastIndex = 0;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      if (m.index > lastIndex) {
+        out += esc(src.slice(lastIndex, m.index));
+      }
+      const tok = m[0];
+      if (lang === "python") {
+        if (tok.startsWith("#")) {
+          out += `<span class="tok-com">${esc(tok)}</span>`;
+        } else if (tok.startsWith('"') || tok.startsWith("'")) {
+          out += `<span class="tok-str">${esc(tok)}</span>`;
+        } else if (/^\d/.test(tok)) {
+          out += `<span class="tok-num">${esc(tok)}</span>`;
+        } else if (PY_KEYWORDS.has(tok)) {
+          out += `<span class="tok-kw">${esc(tok)}</span>`;
+        } else if (/^[A-Za-z_]/.test(tok) && src.slice(re.lastIndex).match(/^\s*\(/)) {
+          out += `<span class="tok-fn">${esc(tok)}</span>`;
+        } else {
+          out += esc(tok);
+        }
+      } else if (lang === "turtle") {
+        if (tok.startsWith("#")) {
+          out += `<span class="tok-com">${esc(tok)}</span>`;
+        } else if (tok.startsWith("@")) {
+          out += `<span class="tok-kw">${esc(tok)}</span>`;
+        } else if (tok.startsWith("<")) {
+          out += `<span class="tok-iri">${esc(tok)}</span>`;
+        } else if (tok.startsWith('"')) {
+          out += `<span class="tok-str">${esc(tok)}</span>`;
+        } else if (tok.startsWith(":")) {
+          out += `<span class="tok-prefix">${esc(tok)}</span>`;
+        } else {
+          out += esc(tok);
+        }
+      } else if (lang === "bash") {
+        if (tok.startsWith("#")) {
+          out += `<span class="tok-com">${esc(tok)}</span>`;
+        } else if (tok.startsWith('"') || tok.startsWith("'")) {
+          out += `<span class="tok-str">${esc(tok)}</span>`;
+        } else if (m[2]) {
+          const lead = tok.slice(0, tok.length - m[2].length);
+          out += `${esc(lead)}<span class="tok-flag">${esc(m[2])}</span>`;
+        } else if (tok === "\\") {
+          out += `<span class="tok-op">${esc(tok)}</span>`;
+        } else if (BASH_CMDS.has(tok)) {
+          out += `<span class="tok-kw">${esc(tok)}</span>`;
+        } else {
+          out += esc(tok);
+        }
+      }
+      lastIndex = re.lastIndex;
+    }
+    if (lastIndex < src.length) {
+      out += esc(src.slice(lastIndex));
+    }
+    return out;
+  }
+
+  function highlightAllCodeBlocks(scope) {
+    if (!scope || !scope.querySelectorAll) return;
+    scope.querySelectorAll('pre > code[class*="lang-"]').forEach((el) => {
+      if (el.dataset.highlighted === "1") return;
+      const clsMatch = el.className.match(/\blang-(python|turtle|bash)\b/);
+      if (!clsMatch) return;
+      el.innerHTML = highlightCode(el.textContent, clsMatch[1]);
+      el.dataset.highlighted = "1";
+    });
   }
 
   /* ---------- Theme Toggle & Reading Progress ---------- */
@@ -155,7 +247,7 @@
   /* ---------- Hydration: Meta, Formalisms, Red-Team & Pending v2 ---------- */
 
   function renderMetaAndFormalisms(m) {
-    const statusText = "4 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B";
+    const statusText = "5 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B · Qwen4-3B Core";
     const pillText = document.getElementById("global-status-text");
     const footerStatus = document.getElementById("footer-status-text");
     if (pillText) pillText.textContent = statusText;
@@ -222,7 +314,7 @@
         extra: null,
       },
       {
-        badge: "Pretrained Fact · Blocked by Firewall",
+        badge: "Pretrained Fact · Blocked by Gate",
         badgeClass: "tag-warn",
         item: t.OLD_WORLD[0],
         extra: null,
@@ -399,7 +491,7 @@
           </table>
         </div>
         <p style="font-size:0.84rem;color:var(--ink-muted);margin-top:0.85rem;">
-          Every single-signal baseline fails at least one regime: <strong>MSP/Entropy</strong> breaks <code>PURE_R</code> (<code>0.39–0.58</code>), <strong>Raw &Delta;_KL</strong> leaks templates on <code>OOD_SYNTH</code> (<code>0.33–0.42</code>) and breaks <code>PURE_R</code> (<code>0.00</code>), and <strong>Axis-1 q_DB alone</strong> cannot distinguish mounted vs. unmounted DB facts. Only the <strong>multiplicative Provenance Firewall</strong> passes all four pools simultaneously (<code>AUROC = 1.000 / 1.000</code>, <code>ECE = ${fmt(modelB.four_pool_full_gate.ece_calibrated, 4)}</code>).
+          Every single-signal baseline fails at least one regime: <strong>MSP/Entropy</strong> breaks <code>PURE_R</code> (<code>0.39–0.58</code>), <strong>Raw &Delta;_KL</strong> leaks templates on <code>OOD_SYNTH</code> (<code>0.33–0.42</code>) and breaks <code>PURE_R</code> (<code>0.00</code>), and <strong>Query Router <code>q_DB</code> alone</strong> cannot distinguish mounted vs. unmounted DB facts. Only the <strong>multiplicative Gate</strong> passes all four pools simultaneously (<code>AUROC = 1.000 / 1.000</code>, <code>ECE = ${fmt(modelB.four_pool_full_gate.ece_calibrated, 4)}</code>).
         </p>`;
       return;
     }
@@ -503,7 +595,7 @@
             </div>
           </div>
           <div class="pool-bars">
-            ${renderBar("q_DB (Axis 1)", s.mean_q_DB, "var(--c-backbone)")}
+            ${renderBar("q_DB (Query Router)", s.mean_q_DB, "var(--c-backbone)")}
             ${renderBar("Gate 2A (Prov)", s.mean_gate2a, "var(--c-db)")}
             ${renderBar("Gate 2B (Sharp)", s.mean_gate2b, "var(--c-library)")}
             ${renderBar("c_DB = 2A x 2B", s.mean_c_DB, "var(--c-bus)")}
@@ -661,7 +753,7 @@
           <div class="k-val" style="color:${cur.is_lesioned ? "var(--c-fail)" : "var(--c-pass)"};">${cur.is_lesioned ? `LESION (${cur.pred_module.toUpperCase()})` : "HEALTHY (0% FA)"}</div>
         </div>
         <div class="kpi-box">
-          <div class="k-label">CCB Gain-Drop IoU</div>
+          <div class="k-label">CCBG Gain-Drop IoU</div>
           <div class="k-val" style="color:var(--c-pass);">${fmt(cur.iou_gain_drop, 3)} (Mean: ${fmt(a3.spatial_mean_iou_gain, 3)})</div>
         </div>
         <div class="kpi-box">
@@ -685,7 +777,7 @@
           <div class="layer-row-label" style="color:var(--c-db);">True MLP</div>
           ${cellHtml("true_mlp")}
 
-          <div class="layer-row-label" style="color:var(--c-pass);">CCB Gain</div>
+          <div class="layer-row-label" style="color:var(--c-pass);">CCBG Gain</div>
           ${cellHtml("gain")}
 
           <div class="layer-row-label" style="color:var(--c-warn);">Raw Diff</div>
@@ -695,7 +787,7 @@
 
       <div class="legend-row">
         <span><span class="legend-swatch" style="background:var(--c-fail);"></span>Injected Fault (hidden from wrapper)</span>
-        <span><span class="legend-swatch" style="background:var(--c-pass);"></span>CCB Gain-Drop Prediction (exact IoU = 1.000)</span>
+        <span><span class="legend-swatch" style="background:var(--c-pass);"></span>CCBG Gain-Drop Prediction (exact IoU = 1.000)</span>
         <span><span class="legend-swatch" style="background:var(--c-backbone);"></span>Raw Residual Diff (true hit)</span>
         <span><span class="legend-swatch" style="background:var(--c-warn);"></span>Raw Residual Diff downstream false-positive leak (!)</span>
       </div>`;
@@ -828,13 +920,14 @@
           <span>bash · instant &lt;2s CPU mode or real LLM</span>
           <button class="copy-btn" type="button" data-copy="${esc(copyPayload)}">Copy</button>
         </div>
-        <pre><code># Instant &lt;2s zero-download CPU run:
+        <pre><code class="lang-bash"># Instant &lt;2s zero-download CPU run:
 ${esc(item.toyCmd)}
 
 # Full HuggingFace model run:
 ${esc(item.realCmd)}</code></pre>
       </div>`;
     bindCopyButtons(box);
+    highlightAllCodeBlocks(box);
   }
 
   /* ---------- Wire Controls & Boot ---------- */
@@ -1022,11 +1115,361 @@ ${esc(item.realCmd)}</code></pre>
     }
   }
 
+  /* ---------- Interactive Animated Query-Answering Sequence ---------- */
+
+  function initQuerySeqSim() {
+    const root = document.getElementById("query-seq-sim");
+    if (!root) return;
+
+    const scenarios = {
+      multihop: {
+        prompt: "“Boreal cities use silver coins. What coins does Varia use?”",
+        steps: [
+          {
+            pill: "1 · Ingress",
+            nodes: ["query", "ingress"],
+            edges: ["q_to_ing"],
+            gammaText: "γ = ? (pending)",
+            gammaOn: false,
+            outText: "…",
+            outTone: "pending",
+            telemetry: ["Stage 1: Ingress", "g_rel = 0.99", "relation: league ∈ DB", "γ → 1"],
+            caption: "Step 1 of 5: Stage 1 Ingress (g_rel) checks the prompt in one pass and matches the stored league relation, allowing the parallel Cartridge branch to turn on (γ = 1).",
+          },
+          {
+            pill: "2 · Pass 1 (ON)",
+            nodes: ["ingress", "core_cart"],
+            edges: ["ing_to_cc"],
+            gammaText: "γ = 1 (ON)",
+            gammaOn: true,
+            outText: "“Boreal” (draft)",
+            outTone: "bus",
+            telemetry: ["Pass 1", "γ = 1 (parallel ON)", "draft fact: Boreal", "W_down(x)+B(A(x))"],
+            caption: "Step 2 of 5: Pass 1 runs the Core plus the parallel Cartridge branch (γ = 1) on the extracted atomic lookup (“Which league is Varia in?”) and retrieves “Boreal”.",
+          },
+          {
+            pill: "3 · Egress Gate",
+            nodes: ["core_cart", "egress"],
+            edges: ["cc_to_eg"],
+            gammaText: "γ = 1 → bare 0",
+            gammaOn: true,
+            outText: "Verified ✓",
+            outTone: "pass",
+            telemetry: ["Stage 2: Egress", "q_DB = 0.98", "s_key = 0.92 (K_train)", "c_DB = 0.96 ≥ τ_c"],
+            caption: "Step 3 of 5: Stage 2 Egress verifies provenance by comparing γ = 1 against a bare γ = 0 pass, checking K_train key match (s_key) and output sharpness.",
+          },
+          {
+            pill: "4 · Bus (γ ← 0)",
+            nodes: ["egress", "bus"],
+            edges: ["eg_to_bus"],
+            gammaText: "γ = 0 (OFF)",
+            gammaOn: false,
+            outText: "…",
+            outTone: "bus",
+            telemetry: ["Bus Handoff", "γ ← 0 (no weight copy)", "injected: Boreal", "bleed: 0%"],
+            caption: "Step 4 of 5: The Bus injects “Fact: Varia’s league is Boreal.” into the prompt and flips γ ← 0. On a parallel branch, zeroing γ replaces unmounting with zero fp16 drift.",
+          },
+          {
+            pill: "5 · Pass 2 (OFF)",
+            nodes: ["bus", "pass2", "output"],
+            edges: ["bus_to_p2", "p2_to_out"],
+            gammaText: "γ = 0 (OFF)",
+            gammaOn: false,
+            outText: "“silver”",
+            outTone: "pass",
+            telemetry: ["Pass 2", "γ = 0 (frozen Core)", "output: silver", "source: cot_bus"],
+            caption: "Step 5 of 5: Pass 2 runs the untouched frozen Core (γ = 0) on the fact + rule prompt and outputs “silver” with no entity-keyed bleed from “Varia”.",
+          },
+        ],
+      },
+      unstored: {
+        prompt: "“Who is Varia’s mayor?”",
+        steps: [
+          {
+            pill: "1 · Ingress",
+            nodes: ["query", "ingress"],
+            edges: ["q_to_ing"],
+            gammaText: "γ = 0 (OFF)",
+            gammaOn: false,
+            outText: "…",
+            outTone: "pending",
+            telemetry: ["Stage 1: Ingress", "g_rel = 0.01", "mayor ∉ {league, banner}", "γ → 0"],
+            caption: "Step 1 of 3: Stage 1 Ingress recognizes that “mayor” is not in the cartridge’s schema, even though “Varia” is a known entity.",
+          },
+          {
+            pill: "2 · Pre-Write Skip",
+            nodes: ["ingress", "output"],
+            edges: ["ing_skip_out"],
+            gammaText: "γ = 0 (SKIPPED)",
+            gammaOn: false,
+            outText: "I don’t know",
+            outTone: "fail",
+            telemetry: ["Off-Schema Skip", "2nd pass: SKIPPED", "ΔKL = 0.000", "γ = 0 pre-write"],
+            caption: "Step 2 of 3: Setting γ = 0 pre-write prevents any entity-keyed bleed and skips the 2nd counterfactual pass completely (ΔKL = 0.000).",
+          },
+          {
+            pill: "3 · Output",
+            nodes: ["output"],
+            edges: ["ing_skip_out"],
+            gammaText: "γ = 0 (OFF)",
+            gammaOn: false,
+            outText: "I don’t know",
+            outTone: "fail",
+            telemetry: ["Final Output", "abstained = True", "reason: off_schema", "cost: 1 pass"],
+            caption: "Step 3 of 3: The Gate returns “I don’t know” cleanly in one pass—never leaking Varia’s league or banner onto an unstored relation.",
+          },
+        ],
+      },
+      unseen: {
+        prompt: "“Which league is Zelvar in?”",
+        steps: [
+          {
+            pill: "1 · Ingress",
+            nodes: ["query", "ingress"],
+            edges: ["q_to_ing"],
+            gammaText: "γ = ? (pending)",
+            gammaOn: false,
+            outText: "…",
+            outTone: "pending",
+            telemetry: ["Stage 1: Ingress", "g_rel = 0.97", "relation: league ∈ DB", "γ → 1"],
+            caption: "Step 1 of 4: Because “league” is in the cartridge schema, Stage 1 Ingress opens the parallel Cartridge branch (γ = 1) to check the entity.",
+          },
+          {
+            pill: "2 · Pass 1 (ON)",
+            nodes: ["ingress", "core_cart"],
+            edges: ["ing_to_cc"],
+            gammaText: "γ = 1 (ON)",
+            gammaOn: true,
+            outText: "low-conf guess",
+            outTone: "warn",
+            telemetry: ["Pass 1", "γ = 1", "entity: Zelvar (unseen)", "margin: weak"],
+            caption: "Step 2 of 4: Pass 1 runs, but “Zelvar” was never compiled into B·A, producing weak logits and an activation vector far from K_train.",
+          },
+          {
+            pill: "3 · Egress Block",
+            nodes: ["core_cart", "egress"],
+            edges: ["cc_to_eg"],
+            gammaText: "γ = 1 vs bare 0",
+            gammaOn: true,
+            outText: "Blocked ✕",
+            outTone: "fail",
+            telemetry: ["Stage 2: Egress", "s_key = 0.14 (low)", "g_top1 ≈ 0", "c_DB = 0.01 < τ_c"],
+            caption: "Step 3 of 4: Stage 2 Egress detects low K_train similarity and weak bare-vs-mounted shift (c_DB = 0.01 < τ_c), rejecting the guess.",
+          },
+          {
+            pill: "4 · Output",
+            nodes: ["egress", "output"],
+            edges: ["eg_to_out"],
+            gammaText: "γ = 0 (restored)",
+            gammaOn: false,
+            outText: "I don’t know",
+            outTone: "fail",
+            telemetry: ["Final Output", "abstained = True", "reason: unseen_entity", "γ = 0"],
+            caption: "Step 4 of 4: The Gate suppresses the hallucination and returns “I don’t know” (no Bus Pass 2 needed).",
+          },
+        ],
+      },
+    };
+
+    const toneMap = {
+      pass: { fill: "var(--c-pass-bg)", stroke: "var(--c-pass)", text: "var(--c-pass)" },
+      fail: { fill: "var(--c-fail-bg)", stroke: "var(--c-fail)", text: "var(--c-fail)" },
+      bus: { fill: "var(--c-bus-bg)", stroke: "var(--c-bus)", text: "var(--c-bus)" },
+      warn: { fill: "var(--c-warn-bg)", stroke: "var(--c-warn)", text: "var(--c-warn)" },
+      pending: { fill: "var(--surface)", stroke: "var(--border-strong)", text: "var(--ink-soft)" },
+    };
+
+    let curSc = "multihop";
+    let curIdx = 0;
+    let playing = true;
+    let rafId = null;
+    let stepStartTs = 0;
+    const STEP_MS = 2600;
+
+    const promptEl = document.getElementById("qseq-prompt-display");
+    const stepsEl = document.getElementById("qseq-steps");
+    const gammaEl = document.getElementById("qseq-gamma-badge");
+    const outRect = document.getElementById("qseq-out-rect");
+    const outSvg = document.getElementById("qseq-out-svg");
+    const telEl = document.getElementById("qseq-telemetry");
+    const capEl = document.getElementById("qseq-caption");
+    const playBtn = document.getElementById("qseq-play-btn");
+    const progEl = document.getElementById("qseq-progress-fill");
+    const packetEl = document.getElementById("qseq-packet");
+
+    const renderStepPills = () => {
+      const steps = scenarios[curSc].steps;
+      stepsEl.innerHTML = steps
+        .map((s, idx) => `<button type="button" class="qseq-step-pill${idx === curIdx ? " active" : ""}" data-qstep="${idx}">${esc(s.pill)}</button>`)
+        .join("");
+    };
+
+    let activePathEls = [];
+
+    const positionPacket = (frac) => {
+      if (!packetEl) return;
+      if (!activePathEls.length) {
+        packetEl.setAttribute("opacity", "0");
+        return;
+      }
+      const totalEdges = activePathEls.length;
+      const scaled = Math.min(0.999, Math.max(0, frac)) * totalEdges;
+      const edgeIdx = Math.min(totalEdges - 1, Math.floor(scaled));
+      const localFrac = scaled - edgeIdx;
+      const pathEl = activePathEls[edgeIdx];
+      if (!pathEl || typeof pathEl.getTotalLength !== "function") {
+        packetEl.setAttribute("opacity", "0");
+        return;
+      }
+      try {
+        const len = pathEl.getTotalLength();
+        const pt = pathEl.getPointAtLength(len * localFrac);
+        packetEl.setAttribute("transform", `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+        packetEl.setAttribute("opacity", "1");
+      } catch (_e) {
+        packetEl.setAttribute("opacity", "0");
+      }
+    };
+
+    const applyState = () => {
+      const sc = scenarios[curSc];
+      const st = sc.steps[curIdx];
+      if (promptEl) promptEl.textContent = sc.prompt;
+      renderStepPills();
+
+      const activeNodes = new Set(st.nodes);
+      const activeEdges = new Set(st.edges);
+      root.querySelectorAll(".qseq-node").forEach((n) => {
+        const hit = activeNodes.has(n.getAttribute("data-qnode"));
+        n.classList.toggle("is-active", hit);
+        n.classList.toggle("is-dim", !hit);
+      });
+      activePathEls = [];
+      root.querySelectorAll(".qseq-edge").forEach((e) => {
+        const key = e.getAttribute("data-qedge");
+        const hit = activeEdges.has(key);
+        e.classList.toggle("is-active", hit);
+        e.classList.toggle("is-dim", !hit);
+      });
+      st.edges.forEach((key) => {
+        const el = root.querySelector(`.qseq-edge[data-qedge="${key}"]`);
+        if (el) activePathEls.push(el);
+      });
+
+      if (gammaEl) {
+        gammaEl.textContent = st.gammaText;
+        gammaEl.setAttribute("fill", st.gammaOn ? "var(--c-db)" : "var(--c-backbone)");
+      }
+      const tm = toneMap[st.outTone] || toneMap.pending;
+      if (outRect) {
+        outRect.setAttribute("fill", tm.fill);
+        outRect.setAttribute("stroke", tm.stroke);
+      }
+      if (outSvg) {
+        outSvg.textContent = st.outText;
+        outSvg.setAttribute("fill", tm.text);
+      }
+      if (telEl) {
+        telEl.innerHTML = st.telemetry.map((t) => `<span class="metric-pill">${esc(t)}</span>`).join("");
+      }
+      if (capEl) capEl.textContent = st.caption;
+      stepStartTs = performance.now();
+      positionPacket(0.5);
+      if (progEl) progEl.style.width = playing ? "0%" : `${(((curIdx + 1) / sc.steps.length) * 100).toFixed(1)}%`;
+    };
+
+    const stopLoop = () => {
+      playing = false;
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (playBtn) playBtn.textContent = "Play";
+      const sc = scenarios[curSc];
+      if (progEl) progEl.style.width = `${(((curIdx + 1) / sc.steps.length) * 100).toFixed(1)}%`;
+      positionPacket(0.5);
+    };
+
+    const tick = (now) => {
+      if (!playing) return;
+      const elapsed = now - stepStartTs;
+      const frac = Math.min(1, elapsed / STEP_MS);
+      const sc = scenarios[curSc];
+      const overallPct = ((curIdx + frac) / sc.steps.length) * 100;
+      if (progEl) progEl.style.width = `${overallPct.toFixed(1)}%`;
+      positionPacket(frac);
+      if (elapsed >= STEP_MS) {
+        curIdx = (curIdx + 1) % sc.steps.length;
+        applyState();
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const startLoop = () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      playing = true;
+      stepStartTs = performance.now();
+      if (playBtn) playBtn.textContent = "Pause";
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const scSwitch = document.getElementById("qseq-scenario-switch");
+    if (scSwitch) {
+      scSwitch.addEventListener("click", (ev) => {
+        const btn = ev.target.closest(".seg-btn[data-qscenario]");
+        if (!btn) return;
+        scSwitch.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        curSc = btn.getAttribute("data-qscenario");
+        curIdx = 0;
+        applyState();
+      });
+    }
+    if (stepsEl) {
+      stepsEl.addEventListener("click", (ev) => {
+        const btn = ev.target.closest(".qseq-step-pill[data-qstep]");
+        if (!btn) return;
+        stopLoop();
+        curIdx = Number(btn.getAttribute("data-qstep"));
+        applyState();
+      });
+    }
+    const prevBtn = document.getElementById("qseq-prev-btn");
+    const nextBtn = document.getElementById("qseq-next-btn");
+    if (prevBtn) {
+      prevBtn.addEventListener("click", () => {
+        stopLoop();
+        const len = scenarios[curSc].steps.length;
+        curIdx = (curIdx - 1 + len) % len;
+        applyState();
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener("click", () => {
+        stopLoop();
+        const len = scenarios[curSc].steps.length;
+        curIdx = (curIdx + 1) % len;
+        applyState();
+      });
+    }
+    if (playBtn) {
+      playBtn.addEventListener("click", () => {
+        if (playing) stopLoop();
+        else startLoop();
+      });
+    }
+
+    applyState();
+    startLoop();
+  }
+
   async function boot() {
     initChrome();
     wireControls();
     initLightbox();
     initCompileSim();
+    initQuerySeqSim();
+    highlightAllCodeBlocks(document);
     renderToyTab();
     renderMath();
 

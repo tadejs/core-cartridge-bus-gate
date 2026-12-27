@@ -3,35 +3,59 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Interactive Labs &amp; Proof Guide — Core–Cartridge–Bus (CCB)</title>
-  <meta name="description" content="Experiment-by-experiment proof, methodology, null/falsification signatures, and negative-results ledger for Core–Cartridge–Bus (CCB)." />
+  <title>Interactive Labs &amp; Proof Guide — Core–Cartridge–Bus–Gate (CCBG)</title>
+  <meta name="description" content="Experiment-by-experiment proof, methodology, null/falsification signatures, and negative-results ledger for Core–Cartridge–Bus–Gate (CCBG)." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <!-- Sticky Top Navigation -->
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="index.html">
-        <span class="brand-mark">CCB</span>
-        <span>Core–Cartridge–Bus</span>
+        <span class="brand-logo" aria-hidden="true">
+          <svg class="logo-light" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 10H45L52 17V47H12V10Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.8" stroke-linejoin="miter"/>
+            <line x1="17" y1="15.5" x2="39" y2="15.5" stroke="var(--ink)" stroke-width="2"/>
+            <line x1="17" y1="19.5" x2="39" y2="19.5" stroke="var(--ink)" stroke-width="2"/>
+            <line x1="17" y1="23.5" x2="39" y2="23.5" stroke="var(--ink)" stroke-width="2"/>
+            <circle cx="46" cy="15.5" r="2.3" fill="var(--c-warn)"/>
+            <rect x="18" y="29" width="28" height="13" rx="1.5" fill="var(--surface-subtle)" stroke="var(--c-backbone)" stroke-width="2.2"/>
+            <rect x="20" y="47" width="3.5" height="7" fill="var(--ink)"/>
+            <rect x="26.5" y="47" width="3.5" height="7" fill="var(--ink)"/>
+            <rect x="33" y="47" width="3.5" height="7" fill="var(--ink)"/>
+            <rect x="39.5" y="47" width="3.5" height="7" fill="var(--ink)"/>
+          </svg>
+          <svg class="logo-dark" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M11 10H53V45H47L45 54H19L17 45H11V10Z" fill="var(--pcb-board)" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="miter"/>
+            <rect x="21" y="17" width="22" height="16" rx="1.5" fill="var(--surface-subtle)" stroke="var(--ink)" stroke-width="2.2"/>
+            <circle cx="24.8" cy="20.8" r="1.7" fill="var(--c-db)"/>
+            <path d="M25 33V41L22.5 44V52" stroke="var(--c-library)" stroke-width="2.1"/>
+            <path d="M29.5 33V52" stroke="var(--c-library)" stroke-width="2.1"/>
+            <path d="M34.5 33V52" stroke="var(--c-library)" stroke-width="2.1"/>
+            <path d="M39 33V41L41.5 44V52" stroke="var(--c-library)" stroke-width="2.1"/>
+            <rect x="21" y="48" width="3.2" height="6" fill="var(--c-db)"/>
+            <rect x="28" y="48" width="3.2" height="6" fill="var(--c-db)"/>
+            <rect x="33" y="48" width="3.2" height="6" fill="var(--c-db)"/>
+            <rect x="40" y="48" width="3.2" height="6" fill="var(--c-db)"/>
+            <circle cx="47.5" cy="17.5" r="2.7" stroke="var(--c-db)" stroke-width="2" fill="none"/>
+          </svg>
+        </span>
+        <span class="brand-wordmark">CCBG</span>
       </a>
       <nav class="nav-links" aria-label="Labs navigation">
         <a href="index.html">&larr; Main Explainer</a>
         <a href="#lab-toggle">Lab 1: Memory Swap</a>
-        <a href="#lab-firewall">Lab 2: Firewall</a>
+        <a href="#lab-firewall">Lab 2: Gate</a>
         <a href="#lab-diagnostics">Lab 3: Fault Localizer</a>
         <a href="#extra-findings">Lab 4: 8-D Subspace</a>
         <a href="#ablations">Ablations &amp; Negatives</a>
       </nav>
       <div class="topbar-actions">
-        <span class="status-pill verified" id="global-status-pill">
-          <span id="global-status-text">4 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B</span>
-        </span>
         <button class="theme-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">Dark</button>
       </div>
     </div>
@@ -85,7 +109,7 @@
           </div>
         </div>
 
-        <p class="lab-how"><strong>How to use this widget:</strong> Click stages 1–4 in order (interactive view displays saved <code>v1</code> 24-query split). Green = answered from mounted cartridge; red = Firewall abstained; yellow = conservative borderline abstention.</p>
+        <p class="lab-how"><strong>How to use this widget:</strong> Click stages 1–4 in order (interactive view displays saved <code>v1</code> 24-query split). Green = answered from mounted cartridge; red = Gate abstained; yellow = conservative borderline abstention.</p>
 
         <div class="widget" id="widget-partial-db">
           <div class="widget-header">
@@ -116,19 +140,19 @@
     </section>
 
     <!-- ================================================================
-         LAB 2: PROVENANCE FIREWALL & THRESHOLD EXPLORER
+         LAB 2: GATE & THRESHOLD EXPLORER
          ================================================================ -->
     <section class="section" id="lab-firewall">
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Lab 2 of 4 · Selective Abstention</div>
-          <h2>Provenance Firewall Explorer (<code>exp07</code> / <code>exp07_v2</code>)</h2>
+          <h2>Gate Explorer (<code>exp07</code> / <code>exp07_v2</code>)</h2>
         </div>
 
         <div class="proof-grid">
           <div class="proof-cell setup">
             <strong class="proof-title">Setup &amp; Methodology</strong>
-            <p>6 disjoint pools (<code>N = 224</code>) + <code>OLD_WORLD_COMPLETION</code> (<code>24</code>): mounted facts (48 unseen), unseen nonces (48), pretrained QA/completions (36/24), pure math/logic (36), known entity + unstored relation (<code>export/mayor</code>, 24), and format-swapped math/OOD (16+16). Combines <strong>Axis 1</strong> (<code>q_DB</code>, format-balanced PCA+LogReg) &times; <strong>Axis 2</strong> (<code>Gate 2A</code> bare-vs-spliced shift &times; <code>Gate 2B</code> sharpness, EOS-masked).</p>
+            <p>6 disjoint pools (<code>N = 224</code>) + <code>OLD_WORLD_COMPLETION</code> (<code>24</code>): mounted facts (48 unseen), unseen nonces (48), pretrained QA/completions (36/24), pure math/logic (36), known entity + unstored relation (<code>export/mayor</code>, 24), and format-swapped math/OOD (16+16). Combines the <strong>Query Router</strong> (<code>q_DB</code>, format-balanced PCA+LogReg) &times; <strong>Provenance Check</strong> (<code>Gate 2A</code> bare-vs-spliced shift &times; <code>Gate 2B</code> sharpness, EOS-masked).</p>
           </div>
           <div class="proof-cell proves">
             <strong class="proof-title">What This Actually Proves</strong>
@@ -169,14 +193,14 @@
           <div class="slider-row" id="gate-sliders">
             <div class="slider-control">
               <label for="slider-tau-q">
-                <span>Axis-1 Threshold <code>&tau;_q</code> (needs DB if <code>q_DB &ge; &tau;_q</code>)</span>
+                <span>Query Router Threshold <code>&tau;_q</code> (needs DB if <code>q_DB &ge; &tau;_q</code>)</span>
                 <code id="val-tau-q">0.50</code>
               </label>
               <input id="slider-tau-q" type="range" min="0.05" max="0.95" step="0.05" value="0.50" />
             </div>
             <div class="slider-control">
               <label for="slider-tau-c">
-                <span>Axis-2 Threshold <code>&tau;_c</code> (verified if <code>c_DB &ge; &tau;_c</code>)</span>
+                <span>Provenance Threshold <code>&tau;_c</code> (verified if <code>c_DB &ge; &tau;_c</code>)</span>
                 <code id="val-tau-c">0.50</code>
               </label>
               <input id="slider-tau-c" type="range" min="0.05" max="0.95" step="0.05" value="0.50" />
@@ -216,7 +240,7 @@
           </div>
         </div>
 
-        <p class="lab-how"><strong>How to use this widget:</strong> Pick any fault button to compare red injected layers (<code>X</code>), green CCB Gain-Drop (<code>OK</code>), and yellow raw diff leaks (<code>!</code>), or switch to <strong>Attention Purity Scan</strong> for layer-wise damping.</p>
+        <p class="lab-how"><strong>How to use this widget:</strong> Pick any fault button to compare red injected layers (<code>X</code>), green CCBG Gain-Drop (<code>OK</code>), and yellow raw diff leaks (<code>!</code>), or switch to <strong>Attention Purity Scan</strong> for layer-wise damping.</p>
 
         <div class="widget" id="widget-lesion-localizer">
           <div class="widget-header">
@@ -254,7 +278,7 @@
             </thead>
             <tbody>
               <tr>
-                <td><strong>CCB Gain-Drop IoU</strong> (input-normalized)</td>
+                <td><strong>CCBG Gain-Drop IoU</strong> (input-normalized)</td>
                 <td class="num"><strong>0.990</strong></td>
                 <td class="num"><strong>0.879</strong></td>
                 <td class="num"><strong>0.928</strong></td>
@@ -366,7 +390,7 @@
           <div class="step-kicker">Full Scientific Ledger</div>
           <h2>Theory Ablations &amp; Negative Results</h2>
           <p class="lead">
-            Every falsified or constrained claim that forced a concrete design change in Core–Cartridge–Bus (CCB) v3.
+            Every falsified or constrained claim that forced a concrete design change in Core–Cartridge–Bus–Gate (CCBG) v3.
           </p>
         </div>
 
@@ -378,7 +402,7 @@
                 <th style="width:21%;">Expected If True</th>
                 <th style="width:25%;">Actual Measured Result</th>
                 <th style="width:12%;">Verdict</th>
-                <th style="width:22%;">Effect on CCB Theory</th>
+                <th style="width:22%;">Effect on CCBG Theory</th>
               </tr>
             </thead>
             <tbody>
@@ -394,14 +418,14 @@
                 <td>9 disjoint MLP circuits (<code>ddi_top1 &ge; 0.75</code>); activation resonance picks causal units.</td>
                 <td><code>ddi_top1 = 0.111</code> (0.5B/1B), <code>0.22–0.33</code> (1.7B/8B). Random 10% masks match <code>A^act</code> (<code>0.954 vs 0.954</code>).</td>
                 <td><span class="tag tag-fail">FALSIFIED</span></td>
-                <td>Renamed BLB &rarr; CCB v3; downgraded Fine-9 books to macro-regime Atlas.</td>
+                <td>Renamed BLB &rarr; CCBG v3; downgraded Fine-9 books to macro-regime Atlas.</td>
               </tr>
               <tr>
                 <td><strong>Late-Layer Carving as &ldquo;Total Erasure&rdquo;</strong></td>
                 <td>Carving <code>L14–22</code> wipes pretrained trivia (<code>F &lt; 0.50</code>) with no cartridge loss.</td>
                 <td>Retains <code>86.1%–97.2%</code> <code>F</code> &amp; <code>75%–100%</code> <code>OLD_COMP</code>; cuts Qwen 0.5B unseen ans <code>0.896 &rarr; 0.438</code>.</td>
                 <td><span class="tag tag-warn">CONSTRAINED</span></td>
-                <td>Moves world-fact blocking to Gate 2A Firewall; prefers <code>M_base</code> at &le;0.5B.</td>
+                <td>Moves world-fact blocking to Gate 2A; prefers <code>M_base</code> at &le;0.5B.</td>
               </tr>
               <tr>
                 <td><strong><code>keep_proj</code> vs. <code>diff_erase</code> &amp; Small-N Ridge</strong></td>
@@ -420,16 +444,16 @@
               <tr>
                 <td><strong>1-Pass Latent Multi-Hop Over Cartridges</strong></td>
                 <td>100% atomic recall composes with prompt rules in one pass (<code>FLIP &ge; 0.80</code>).</td>
-                <td>1-pass fails (<code>FLIP = 0.08–0.21</code>); 2-pass <code>CoT-BUS</code> hits <code>1.000</code> MCQ (<code>0.67–1.00</code> auto).</td>
+                <td>1-pass fails (<code>FLIP = 0.08–0.21</code>); 2-pass Bus hits <code>1.000</code> MCQ (<code>0.67–1.00</code> auto).</td>
                 <td><span class="tag tag-fail">1-PASS FAILS</span></td>
-                <td>Mandates 2-pass explicit token Bus (<code>CoT-BUS</code>, Pass 2 <code>scale=0</code>).</td>
+                <td>Mandates 2-pass explicit token Bus (Pass 2 <code>scale=0</code>).</td>
               </tr>
               <tr>
                 <td><strong>Red-Team Bugs #1–#4 (Unpatched v2)</strong></td>
                 <td>Unpatched v2 holds on unseen paraphrases, unstored relations, format swaps &amp; EOS logits.</td>
                 <td>#1 unseen drop <code>0.96&rarr;0.50–0.71</code>; #2 leak <code>4.2–8.3%</code>; #3 verbose Y/N <code>0%</code> abst; #4 EOS hijacked <code>g_top1</code>.</td>
                 <td><span class="tag tag-pass">FIXED v3</span></td>
-                <td>Added 3-way splits, negative anchors, format-balanced PCA Axis-1 &amp; EOS masking.</td>
+                <td>Added 3-way splits, negative anchors, format-balanced PCA query router &amp; EOS masking.</td>
               </tr>
               <tr>
                 <td><strong>Llama-3.1-8B Healthy-Null Behav Drift</strong></td>
@@ -437,6 +461,27 @@
                 <td>Spatial <code>max_gain_drop = 0.0000 / 0.0022 &lt; 0.12</code>, but <code>EVAL</code> margin drift <code>0.652 &gt; p75 0.378</code>.</td>
                 <td><span class="tag tag-warn">FLAGGED</span></td>
                 <td>Gate spatial fault alarms on <code>max_gain_drop &gt; &tau;_gain</code> alone.</td>
+              </tr>
+              <tr>
+                <td><strong>Steel-Man KB-Hardened LoRA (<code>exp11</code>)</strong></td>
+                <td>SFT <code>&ldquo;I don&rsquo;t know&rdquo;</code> on all disjoint <code>CAL</code> negatives matches CCBG abstention.</td>
+                <td><code>0.000</code> <code>OOD_SYNTH</code> abstain (hallucinates <em>&ldquo;Austral&rdquo;</em> for <em>Zelvar</em>), <code>0.000</code> toggle flip, <code>1.231&times;</code> ppl, corrupts <em>&ldquo;14 + 9&rdquo; &rarr; &ldquo;13&rdquo;</em>.</td>
+                <td><span class="tag tag-fail">FALSIFIED</span></td>
+                <td>SFT learns surface predicate triggers; counterfactual provenance is required.</td>
+              </tr>
+              <tr>
+                <td><strong>Eliminating the Bus via Deep MLPs / Q–V (<code>exp12</code>)</strong></td>
+                <td>Deep band + disjoint bridge rules (<code>tribute/crest</code>) hit <code>&ge; 0.85</code> 1-pass flip on unseen rules.</td>
+                <td><code>M1</code> atomic deep = <code>0.000</code>; <code>M2</code> bridge = <code>0.292</code> (0.5B, <code>+11–13%</code> ppl) / <code>0.083</code> (1.7B); <code>M3</code> Q–V = <code>0.000 / 0.042</code>.</td>
+                <td><span class="tag tag-fail">1-PASS FAILS</span></td>
+                <td>Keep explicit 2-pass Bus for unseen-rule multi-hop composition.</td>
+              </tr>
+              <tr>
+                <td><strong>Pure Single-Pass CAC Gate (<code>exp13</code>)</strong></td>
+                <td>1-pass residual abstention direction replaces 2-pass counterfactual check across models.</td>
+                <td><code>3.10&times;</code> faster on 0.5B (<code>0.896</code> OOD, <code>0.815</code> typed F1), <strong>but drops to <code>0.438</code> OOD on <code>SmolLM2-1.7B</code></strong> (vs. 2-pass <code>0.979</code>).</td>
+                <td><span class="tag tag-warn">CONSTRAINED</span></td>
+                <td>Keep 2-pass counterfactual egress; use 1-pass <code>g_rel</code> ingress to skip it off-schema.</td>
               </tr>
             </tbody>
           </table>
@@ -448,9 +493,9 @@
   <footer class="site-footer">
     <div class="container footer-grid">
       <div>
-        <strong>Core–Cartridge–Bus (CCB) — Interactive Labs &amp; Proof Guide</strong><br />
+        <strong>Core–Cartridge–Bus–Gate (CCBG) — Interactive Labs &amp; Proof Guide</strong><br />
         Data source: <a href="data/metrics.json"><code>site/data/metrics.json</code></a> &middot; Full doc: <code>docs/10_EXPERIMENT_PROOF_GUIDE.md</code><br />
-        <span id="footer-status-text">4 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B</span>
+        <span id="footer-status-text">5 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B · Qwen4-3B Core</span>
       </div>
       <div>
         <a href="index.html">&larr; Main Explainer</a> &middot;
@@ -462,6 +507,6 @@
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
-  <script defer src="app.js"></script>
+  <script defer src="app.js?v=5"></script>
 </body>
 </html>

@@ -10,14 +10,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import (
+from ccbg.benchmarks import (
     audit_zero_overlap,
     build_all_benchmarks,
     evaluate_mcq,
     evaluate_perplexity,
     generate_greedy,
 )
-from rcore.env import REPORTS_DIR, get_model_dims, load_model_and_tokenizer
+from ccbg.env import REPORTS_DIR, get_model_dims, load_model_and_tokenizer
 
 CANDIDATES = [
     ("Qwen2.5-0.5B-Instruct", "Qwen/Qwen2.5-0.5B-Instruct"),

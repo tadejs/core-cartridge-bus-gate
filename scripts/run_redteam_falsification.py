@@ -27,7 +27,7 @@ from scipy.stats import spearmanr
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import (
+from ccbg.benchmarks import (
     MCQItem,
     _LEAGUE_A,
     _LEAGUE_B,
@@ -38,9 +38,9 @@ from rcore.benchmarks import (
     evaluate_mcq,
     wrap_qa,
 )
-from rcore.env import REPORTS_DIR, load_model_and_tokenizer
-from rcore.hooks import collect_prompt_activations
-from rcore.library import (
+from ccbg.env import REPORTS_DIR, load_model_and_tokenizer
+from ccbg.hooks import collect_prompt_activations
+from ccbg.library import (
     ALL_BOOK_NAMES,
     QA_BOOK_NAMES,
     CircuitLibrary,
@@ -51,14 +51,14 @@ from rcore.library import (
     attribute_prompt_circuits,
     build_diag_items,
 )
-from rcore.operators import (
+from ccbg.operators import (
     build_value_masked_kl_mlp_db,
     carve_core,
     combine_profiles,
     score_channels,
     transplant_db,
 )
-from rcore.splice import build_spliced_model, cache_core_outputs, fit_axis1_gate
+from ccbg.splice import build_spliced_model, cache_core_outputs, fit_axis1_gate
 
 
 def build_unseen_in_db_paraphrases(world_dict: Dict[str, Any]) -> List[MCQItem]:

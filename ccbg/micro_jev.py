@@ -656,7 +656,7 @@ def apply_micro_jev_pruning(
 
     - `keep_ratio <= 0.0` (`bare_0pct`): zeros down_proj on all `layers`.
     - `keep_ratio >= 1.0`: no-op.
-    - `0.0 < keep_ratio < 1.0`: delegates to `rcore.operators.carve_core`.
+    - `0.0 < keep_ratio < 1.0`: delegates to `ccbg.operators.carve_core`.
     """
     all_layers = get_transformer_layers(model)
     idxs = list(layers)

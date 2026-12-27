@@ -77,10 +77,10 @@ def test_metrics_json_schema_and_verified_alignment() -> None:
     ):
         assert key in data, f"metrics.json missing required top-level key: {key}"
 
-    # Verify CCB v3 verified status & provenance note
+    # Verify CCBG v3 verified status & provenance note
     assert data["meta"]["status"] == "verified_v3"
-    assert "Core–Cartridge–Bus" in data["meta"]["title"]
-    assert "CCB v3" in data["meta"]["status_label"]
+    assert "Core–Cartridge–Bus–Gate" in data["meta"]["title"]
+    assert "CCBG v3" in data["meta"]["status_label"]
     assert "BLB" in data["meta"].get("provenance_note", "")
 
     pending_ids = {slot["id"] for slot in data["pending_v2_validations"]}
@@ -207,6 +207,6 @@ def test_zero_broken_local_links_and_progressive_structure() -> None:
         assert re.search(pattern, js_text), f"app.js missing toy example 0{idx} reference"
         assert list((ROOT / "examples").glob(f"0{idx}_toy_*.py")), f"Repo missing toy example 0{idx}"
 
-    # Check all 5 rcore CLI subcommands are documented in Try It Yourself
+    # Check all 5 ccbg CLI subcommands are documented in Try It Yourself
     for subcmd in ("atlas", "diagnose", "compile-db", "query", "swap"):
-        assert f"python -m rcore {subcmd}" in index_text, f"Missing rcore CLI subcommand in index.html: {subcmd}"
+        assert f"python -m ccbg {subcmd}" in index_text, f"Missing ccbg CLI subcommand in index.html: {subcmd}"

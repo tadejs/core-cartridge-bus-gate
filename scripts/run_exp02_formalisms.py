@@ -37,10 +37,10 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import build_all_benchmarks, evaluate_mcq, evaluate_perplexity, generate_greedy
-from rcore.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, get_transformer_layers, load_model_and_tokenizer
-from rcore.hooks import collect_prompt_activations, compute_down_pullback_gram
-from rcore.operators import (
+from ccbg.benchmarks import build_all_benchmarks, evaluate_mcq, evaluate_perplexity, generate_greedy
+from ccbg.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, get_transformer_layers, load_model_and_tokenizer
+from ccbg.hooks import collect_prompt_activations, compute_down_pullback_gram
+from ccbg.operators import (
     carve_core,
     combine_profiles,
     compute_contrastive_subspace,

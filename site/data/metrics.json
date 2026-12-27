@@ -1,10 +1,10 @@
 {
   "meta": {
-    "title": "Core\u2013Cartridge\u2013Bus (CCB) Theory of Pretrained Transformers",
+    "title": "Core\u2013Cartridge\u2013Bus\u2013Gate (CCBG) Theory of Pretrained Transformers",
     "subtitle": "Can you separate how an LLM reasons from what it memorized\u2014and hot-swap its facts with honest uncertainty?",
-    "edition": "CCB v3 Final Synthesis (2 Families Verified; 3rd Family Running)",
+    "edition": "CCBG v3 Final Synthesis (2 Families Verified; 3rd Family Running)",
     "status": "verified_v3",
-    "status_label": "Verified CCB v3 \u00b7 Qwen2.5-0.5B & SmolLM2-1.7B",
+    "status_label": "Verified CCBG v3 \u00b7 Qwen2.5-0.5B & SmolLM2-1.7B",
     "date": "2026-12-26",
     "models_verified": [
       {

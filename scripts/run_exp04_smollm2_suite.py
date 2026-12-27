@@ -26,13 +26,13 @@ from sklearn.metrics import roc_auc_score
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.atlas import (
+from ccbg.atlas import (
     analyze_channel_entropy_h0,
     analyze_geometry_and_probes,
     compute_subtype_overlap_matrix,
     run_causal_window_scan,
 )
-from rcore.benchmarks import (
+from ccbg.benchmarks import (
     build_all_benchmarks,
     evaluate_hotswap,
     evaluate_mcq,
@@ -40,9 +40,9 @@ from rcore.benchmarks import (
     generate_greedy,
     score_choices_logprob,
 )
-from rcore.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, get_transformer_layers, load_model_and_tokenizer
-from rcore.hooks import add_residual_steering, collect_prompt_activations, compute_down_pullback_gram, scale_sublayers
-from rcore.operators import (
+from ccbg.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, get_transformer_layers, load_model_and_tokenizer
+from ccbg.hooks import add_residual_steering, collect_prompt_activations, compute_down_pullback_gram, scale_sublayers
+from ccbg.operators import (
     abstain_or_answer,
     carve_core,
     combine_profiles,

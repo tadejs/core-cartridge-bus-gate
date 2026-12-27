@@ -1,4 +1,4 @@
-"""Unit tests for portable rcore.env cache/device handling and multi-machine onboarding assets."""
+"""Unit tests for portable ccbg.env cache/device handling and multi-machine onboarding assets."""
 from __future__ import annotations
 
 import os
@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.env import configure_cpu_env, resolve_cache_root, resolve_hf_home
+from ccbg.env import configure_cpu_env, resolve_cache_root, resolve_hf_home
 
 
 def test_env_respects_custom_cache_and_hf_home(monkeypatch, tmp_path: Path) -> None:

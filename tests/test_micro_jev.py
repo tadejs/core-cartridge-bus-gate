@@ -1,4 +1,4 @@
-"""Unit tests for rcore.micro_jev (zero-overlap audit, donor bias calibration, pruning parity)."""
+"""Unit tests for ccbg.micro_jev (zero-overlap audit, donor bias calibration, pruning parity)."""
 from __future__ import annotations
 
 import sys
@@ -12,7 +12,7 @@ import torch.nn as nn
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.micro_jev import (
+from ccbg.micro_jev import (
     MicroJevItem,
     MicroJevTask,
     apply_micro_jev_pruning,
@@ -21,7 +21,7 @@ from rcore.micro_jev import (
     evaluate_micro_jev_task,
     resolve_label_token_ids,
 )
-from rcore.operators import restore_mlp_down_weights, snapshot_mlp_down_weights
+from ccbg.operators import restore_mlp_down_weights, snapshot_mlp_down_weights
 
 
 class _MockTokenizer:

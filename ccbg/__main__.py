@@ -1,4 +1,4 @@
-"""Module entrypoint for `python -m rcore`."""
+"""Module entrypoint for `python -m ccbg`."""
 from __future__ import annotations
 
 from .cli import main

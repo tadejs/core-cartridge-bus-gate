@@ -34,8 +34,8 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import build_all_benchmarks, evaluate_perplexity
-from rcore.env import (
+from ccbg.benchmarks import build_all_benchmarks, evaluate_perplexity
+from ccbg.env import (
     FIGURES_DIR,
     REPORTS_DIR,
     get_model_device,
@@ -43,8 +43,8 @@ from rcore.env import (
     get_transformer_layers,
     load_model_and_tokenizer,
 )
-from rcore.hooks import compute_down_pullback_gram
-from rcore.micro_jev import (
+from ccbg.hooks import compute_down_pullback_gram
+from ccbg.micro_jev import (
     apply_micro_jev_pruning,
     audit_micro_jev_overlap,
     build_micro_jev_tasks,
@@ -52,7 +52,7 @@ from rcore.micro_jev import (
     resolve_label_token_ids,
     score_micro_jev_channels,
 )
-from rcore.operators import restore_mlp_down_weights, score_channels, snapshot_mlp_down_weights
+from ccbg.operators import restore_mlp_down_weights, score_channels, snapshot_mlp_down_weights
 
 
 TASK_ORDER = ("jev_shell", "jev_router", "jev_db_gate", "jev_bug")

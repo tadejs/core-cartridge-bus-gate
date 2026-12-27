@@ -1,4 +1,4 @@
-"""Unit tests for rcore toolkit (zero-overlap, hooks, algebra, subspaces, transplant parity)."""
+"""Unit tests for ccbg toolkit (zero-overlap, hooks, algebra, subspaces, transplant parity)."""
 from __future__ import annotations
 
 import sys
@@ -11,10 +11,10 @@ import torch.nn as nn
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.atlas import compute_channel_entropy, effective_rank
-from rcore.benchmarks import audit_zero_overlap, build_all_benchmarks, detect_repetition_loop
-from rcore.hooks import ActivationCache, split_1d_3d_energy
-from rcore.operators import (
+from ccbg.atlas import compute_channel_entropy, effective_rank
+from ccbg.benchmarks import audit_zero_overlap, build_all_benchmarks, detect_repetition_loop
+from ccbg.hooks import ActivationCache, split_1d_3d_energy
+from ccbg.operators import (
     DBCartridge,
     carve_core,
     combine_profiles,

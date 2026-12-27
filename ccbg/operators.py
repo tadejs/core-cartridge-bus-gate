@@ -51,7 +51,7 @@ from .hooks import (
 def snapshot_mlp_down_weights(model: Any, layers: Optional[Sequence[int]] = None) -> Dict[int, torch.Tensor]:
     all_layers = get_transformer_layers(model)
     idxs = list(range(len(all_layers))) if layers is None else list(layers)
-    return {li: all_layers[li].mlp.down_proj.weight.detach().clone() for li in idxs}
+    return {li: all_layers[li].mlp.down_proj.weight.detach().cpu().clone() for li in idxs}
 
 
 def restore_mlp_down_weights(model: Any, snap: Dict[int, torch.Tensor]) -> None:
@@ -870,9 +870,9 @@ def build_value_masked_kl_mlp_db(
 
     def _forward_logits_tail(in_ids: torch.Tensor, amask: torch.Tensor, keep_tail: int) -> torch.Tensor:
         try:
-            return model(input_ids=in_ids, attention_mask=amask, logits_to_keep=keep_tail).logits.float()
+            return model(input_ids=in_ids, attention_mask=amask, use_cache=False, logits_to_keep=keep_tail).logits.float()
         except TypeError:
-            return model(input_ids=in_ids, attention_mask=amask).logits[:, -keep_tail:, :].float()
+            return model(input_ids=in_ids, attention_mask=amask, use_cache=False).logits[:, -keep_tail:, :].float()
 
     losses: List[float] = []
     try:
@@ -907,7 +907,9 @@ def build_value_masked_kl_mlp_db(
                     labs[:, -keep_ce:].to(logits_dev).reshape(-1),
                     ignore_index=-100,
                 )
-                loss = ce
+                ep_loss += float(ce.item())
+                ce.backward()
+                del logits_tail, ce
 
                 # Balanced single batched pass over (R_cal + L_cal) + CAL_NULL anchors (left-padded, 1 tail logit)
                 if anchors and (kl_weight > 0.0 or (null_act_weight > 0.0 and n_null_pool > 0)):
@@ -931,30 +933,36 @@ def build_value_masked_kl_mlp_db(
                     last_logits = _forward_logits_tail(a_in, a_mask, 1)[:, -1, :]
                     record_null_deltas = False
 
+                    aux_loss = torch.tensor(0.0, device=last_logits.device)
                     if kl_weight > 0.0:
                         a_probs = torch.stack([anchors[int(ai)][1] for ai in a_idxs], dim=0).to(last_logits.device)
                         lp = F.log_softmax(last_logits, dim=-1)
                         kl_tot = F.kl_div(lp, a_probs, reduction="batchmean")
-                        loss = loss + float(kl_weight) * kl_tot
+                        aux_loss = aux_loss + float(kl_weight) * kl_tot
 
                     if need_null_l2:
-                        null_l2 = torch.tensor(0.0, device=loss.device)
+                        null_l2 = torch.tensor(0.0, device=aux_loss.device)
                         for li in layers_sorted:
                             d_last = null_delta_buf[li][null_mask_pos, -1, :]
-                            null_l2 = null_l2 + (d_last ** 2).sum(dim=-1).mean().to(loss.device)
+                            null_l2 = null_l2 + (d_last ** 2).sum(dim=-1).mean().to(aux_loss.device)
                         null_l2 = null_l2 / max(1, len(layers_sorted))
-                        loss = loss + float(null_act_weight) * null_l2
+                        aux_loss = aux_loss + float(null_act_weight) * null_l2
 
-                loss.backward()
+                    aux_loss.backward()
+                    null_delta_buf.clear()
+                    del last_logits, aux_loss
+
                 _clip_grad_norm_multi_device(params, 1.0)
                 opt.step()
-                ep_loss += float(ce.item())
                 nb += 1
             losses.append(ep_loss / max(1, nb))
     finally:
         record_null_deltas = False
+        null_delta_buf.clear()
         for h in handles:
             h.remove()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
     deltas: Dict[int, torch.Tensor] = {}
     for li, (A, B) in adapters.items():

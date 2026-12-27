@@ -22,9 +22,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.atlas import probe_activation_atlas
-from rcore.benchmarks import audit_zero_overlap, build_all_benchmarks
-from rcore.env import FIGURES_DIR, REPORTS_DIR, load_model_and_tokenizer
+from ccbg.atlas import probe_activation_atlas
+from ccbg.benchmarks import audit_zero_overlap, build_all_benchmarks
+from ccbg.env import FIGURES_DIR, REPORTS_DIR, load_model_and_tokenizer
 
 
 def plot_atlas(atlas: dict, model_tag: str, out_path: Path) -> None:

@@ -43,7 +43,7 @@ from sklearn.preprocessing import StandardScaler
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import (
+from ccbg.benchmarks import (
     MCQItem,
     audit_zero_overlap,
     build_all_benchmarks,
@@ -54,9 +54,9 @@ from rcore.benchmarks import (
     evaluate_perplexity,
     score_choices_logprob,
 )
-from rcore.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, load_model_and_tokenizer
-from rcore.hooks import collect_prompt_activations
-from rcore.operators import (
+from ccbg.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, load_model_and_tokenizer
+from ccbg.hooks import collect_prompt_activations
+from ccbg.operators import (
     build_value_masked_kl_mlp_db,
     carve_core,
     combine_profiles,
@@ -64,7 +64,7 @@ from rcore.operators import (
     snapshot_mlp_down_weights,
     transplant_db,
 )
-from rcore.splice import (
+from ccbg.splice import (
     SplicedModel,
     _build_zero_oracle_bus_prompt,
     _make_logreg,
@@ -520,6 +520,7 @@ def main() -> None:
     # ONE unified step-matched hyperparameter configuration for BOTH full and partial DBs
     ap.add_argument("--target-steps", type=int, default=80)
     ap.add_argument("--batch-size", type=int, default=24)
+    ap.add_argument("--anchors-per-step", type=int, default=8)
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--lr", type=float, default=2.5e-3)
     ap.add_argument("--kl-weight", type=float, default=3.5)
@@ -581,7 +582,7 @@ def main() -> None:
     cart_a_base = build_value_masked_kl_mlp_db(
         model, tok, wA["facts"], mid_l, anchors,
         null_anchor_texts=full_null_anchors, null_act_weight=args.null_act_weight,
-        include_qa_paraphrases=True, supervise_stop_token=True, anchors_per_step=8,
+        include_qa_paraphrases=True, supervise_stop_token=True, anchors_per_step=args.anchors_per_step,
         core_acts=base_core_acts, core_nullspace_proj=use_core_nullspace, core_nullspace_k=args.core_nullspace_k,
         name="BLB_BASE_DB_A", rank=args.rank, epochs=full_epochs, lr=args.lr,
         kl_weight=args.kl_weight, batch_size=args.batch_size,
@@ -642,7 +643,7 @@ def main() -> None:
     cart_a = build_value_masked_kl_mlp_db(
         model, tok, wA["facts"], mid_l, anchors,
         null_anchor_texts=full_null_anchors, null_act_weight=args.null_act_weight,
-        include_qa_paraphrases=True, supervise_stop_token=True, anchors_per_step=8,
+        include_qa_paraphrases=True, supervise_stop_token=True, anchors_per_step=args.anchors_per_step,
         core_acts=core_acts, core_nullspace_proj=use_core_nullspace, core_nullspace_k=args.core_nullspace_k,
         name="BLB_V3_DB_A", rank=args.rank, epochs=full_epochs, lr=args.lr,
         kl_weight=args.kl_weight, batch_size=args.batch_size,
@@ -650,7 +651,7 @@ def main() -> None:
     cart_b = build_value_masked_kl_mlp_db(
         model, tok, wB["facts"], mid_l, anchors,
         null_anchor_texts=full_null_anchors, null_act_weight=args.null_act_weight,
-        include_qa_paraphrases=True, supervise_stop_token=True, anchors_per_step=8,
+        include_qa_paraphrases=True, supervise_stop_token=True, anchors_per_step=args.anchors_per_step,
         core_acts=core_acts, core_nullspace_proj=use_core_nullspace, core_nullspace_k=args.core_nullspace_k,
         name="BLB_V3_DB_B", rank=args.rank, epochs=full_epochs, lr=args.lr,
         kl_weight=args.kl_weight, batch_size=args.batch_size,
@@ -658,7 +659,7 @@ def main() -> None:
     cart_a_no_null = build_value_masked_kl_mlp_db(
         model, tok, wA["facts"], mid_l, anchors,
         null_anchor_texts=None, null_act_weight=0.0,
-        include_qa_paraphrases=True, supervise_stop_token=True, anchors_per_step=8,
+        include_qa_paraphrases=True, supervise_stop_token=True, anchors_per_step=args.anchors_per_step,
         name="BLB_V3_DB_A_no_null", rank=args.rank, epochs=full_epochs, lr=args.lr,
         kl_weight=args.kl_weight, batch_size=args.batch_size,
     )
@@ -813,7 +814,7 @@ def main() -> None:
     cart_p1 = build_value_masked_kl_mlp_db(
         model, tok, part1["facts"], mid_l, anchors,
         null_anchor_texts=p1_null, null_act_weight=args.null_act_weight,
-        include_qa_paraphrases=True, supervise_stop_token=True, anchors_per_step=8,
+        include_qa_paraphrases=True, supervise_stop_token=True, anchors_per_step=args.anchors_per_step,
         core_acts=core_acts, core_nullspace_proj=use_core_nullspace, core_nullspace_k=args.core_nullspace_k,
         name="DB_part1", rank=args.rank, epochs=part_epochs, lr=args.lr,
         kl_weight=args.kl_weight, batch_size=args.batch_size,
@@ -821,7 +822,7 @@ def main() -> None:
     cart_p2 = build_value_masked_kl_mlp_db(
         model, tok, part2["facts"], mid_l, anchors,
         null_anchor_texts=p2_null, null_act_weight=args.null_act_weight,
-        include_qa_paraphrases=True, supervise_stop_token=True, anchors_per_step=8,
+        include_qa_paraphrases=True, supervise_stop_token=True, anchors_per_step=args.anchors_per_step,
         core_acts=core_acts, core_nullspace_proj=use_core_nullspace, core_nullspace_k=args.core_nullspace_k,
         name="DB_part2", rank=args.rank, epochs=part_epochs, lr=args.lr,
         kl_weight=args.kl_weight, batch_size=args.batch_size,

@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "reasoning-core"
+name = "ccbg"
 version = "0.3.0"
-description = "Backbone-Library-Bus (BLB) Reasoning Core + Facts DB interpretability and splicing toolkit"
+description = "Core–Cartridge–Bus–Gate (CCBG) pluggable memory and interpretability toolkit for frozen language models"
 readme = "docs/README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -30,10 +30,10 @@ dev = [
 ]
 
 [project.scripts]
-rcore = "rcore.cli:main"
+ccbg = "ccbg.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["rcore*"]
+include = ["ccbg*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

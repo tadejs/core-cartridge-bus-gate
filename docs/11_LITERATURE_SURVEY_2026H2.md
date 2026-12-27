@@ -60,7 +60,7 @@
 
 ## 5. Reasoning Core Extraction, MoE Pruning & Knowledge Conflict
 
-* **Cale Contributors (2026) — `ParkingSoman/Cale_Experimentation` & `parkingsoman/Qwen4-35B-A3B-3B-Reasoning-Core-BF16`** (derived from `Qwen/Qwen4-35B-A3B`, Apache-2.0)
+* **Shonu Sengupta (`ParkingSoman` on GitHub, 2026) — `ParkingSoman/Cale_Experimentation` & `parkingsoman/Qwen4-35B-A3B-3B-Reasoning-Core-BF16`** (derived from `Qwen/Qwen4-35B-A3B`, Apache-2.0)
   * **Finding:** Zero-SGD geometric pruning extracts a `2.961B` pure-BF16 standalone reasoning core (36L, `PLE=OFF`) with `0/13` memorized trivia leaks and cold `26.2 tok/s` execution on Apple M5. Currently under live CCB cartridge evaluation in `exp09`.
 * **Pruning vs. Merging in MoEs & Reasoning Models:**
   * ***REAP the Experts*** (2025/2026) and ***SHAPE*** (2025/2026) find dropping low-utility experts outperforms expert merging for generative/reasoning tasks.

@@ -1,4 +1,4 @@
-"""Unit tests for Battery A (rcore/library.py) and Battery B (rcore/splice.py) + extensions."""
+"""Unit tests for Battery A (ccbg/library.py) and Battery B (ccbg/splice.py) + extensions."""
 from __future__ import annotations
 
 import sys
@@ -15,7 +15,7 @@ from sklearn.preprocessing import StandardScaler
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import (
+from ccbg.benchmarks import (
     AtomicFact,
     MCQItem,
     audit_zero_overlap,
@@ -24,8 +24,8 @@ from rcore.benchmarks import (
     build_cot_bus_prompt,
     build_partial_world_facts,
 )
-from rcore.hooks import scale_sublayers
-from rcore.library import (
+from ccbg.hooks import scale_sublayers
+from ccbg.library import (
     ALL_BOOK_NAMES,
     QA_BOOK_NAMES,
     CircuitLibrary,
@@ -40,14 +40,14 @@ from rcore.library import (
     compute_random_matched_filter_attribution,
     diagnose_model_lesion,
 )
-from rcore.operators import (
+from ccbg.operators import (
     DBCartridge,
     EpistemicSensor,
     abstain_or_answer,
     build_value_masked_kl_mlp_db,
     snapshot_mlp_down_weights,
 )
-from rcore.splice import (
+from ccbg.splice import (
     Axis1Gate,
     Axis2Gate,
     CoreOutputCache,
@@ -530,7 +530,7 @@ def _build_mini_bench(bench: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def test_exp06_v2_battery_a_fixes_and_portability(tmp_path: Path) -> None:
-    """Verify all Battery A v2 audit fixes in rcore/library.py & scripts/run_exp06_v2_circuit_library_atlas.py."""
+    """Verify all Battery A v2 audit fixes in ccbg/library.py & scripts/run_exp06_v2_circuit_library_atlas.py."""
     import subprocess
     from scipy.stats import spearmanr
 

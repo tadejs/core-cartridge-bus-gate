@@ -26,11 +26,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from examples._toy_model import load_demo_model
-from rcore.benchmarks import build_all_benchmarks
-from rcore.cli import _slice_mini_bench
-from rcore.env import get_model_dims
-from rcore.operators import build_value_masked_kl_mlp_db
-from rcore.splice import build_spliced_model, fit_axis1_gate
+from ccbg.benchmarks import build_all_benchmarks
+from ccbg.cli import _slice_mini_bench
+from ccbg.env import get_model_dims
+from ccbg.operators import build_value_masked_kl_mlp_db
+from ccbg.splice import build_spliced_model, fit_axis1_gate
 
 
 def main(argv: list[str] | None = None) -> dict:

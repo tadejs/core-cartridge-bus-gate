@@ -3,7 +3,7 @@
 
 Compares THREE honest LoRA baselines (pure-PyTorch LoRA hooks on q/k/v/o/gate/up/down_proj)
 against verified CCB (`exp07_v2`) on the EXACT same zero-overlap 3-way split
-(`Train ∩ Cal ∩ Eval = ∅`) from `rcore.benchmarks.build_all_benchmarks()`:
+(`Train ∩ Cal ∩ Eval = ∅`) from `ccbg.benchmarks.build_all_benchmarks()`:
 
   - Arm L1 (`lora_sft_standard`): textbook LoRA on positive World-A facts only
     (value-masked CE on answer + '\n', no refusal data, no KL anchor).
@@ -39,14 +39,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from rcore.benchmarks import (  # noqa: E402
+from ccbg.benchmarks import (  # noqa: E402
     AtomicFact,
     build_all_benchmarks,
     evaluate_mcq,
     evaluate_perplexity,
 )
-from rcore.env import get_model_device, get_transformer_layers, load_model_and_tokenizer  # noqa: E402
-from rcore.splice import get_special_token_ids  # noqa: E402
+from ccbg.env import get_model_device, get_transformer_layers, load_model_and_tokenizer  # noqa: E402
+from ccbg.splice import get_special_token_ids  # noqa: E402
 
 TARGET_PROJ_NAMES: Tuple[str, ...] = (
     "self_attn.q_proj",
@@ -487,7 +487,7 @@ def _build_positive_pairs(facts: Sequence[AtomicFact]) -> List[Tuple[str, str]]:
 
 
 def _build_negative_refusal_pairs(bench: Dict[str, Any], entities: Sequence[str]) -> List[Tuple[str, str]]:
-    from rcore.benchmarks import build_known_ent_cal_neg_anchors
+    from ccbg.benchmarks import build_known_ent_cal_neg_anchors
 
     pairs: List[Tuple[str, str]] = []
     for it in bench["F_nonce_cal"]:

@@ -33,8 +33,8 @@ from sklearn.metrics import roc_auc_score
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import build_all_benchmarks
-from rcore.env import (
+from ccbg.benchmarks import build_all_benchmarks
+from ccbg.env import (
     FIGURES_DIR,
     REPORTS_DIR,
     get_model_device,
@@ -42,8 +42,8 @@ from rcore.env import (
     get_transformer_layers,
     load_model_and_tokenizer,
 )
-from rcore.hooks import scale_sublayers
-from rcore.library import (
+from ccbg.hooks import scale_sublayers
+from ccbg.library import (
     ALL_BOOK_NAMES,
     MACRO5_GROUPS,
     QA_BOOK_NAMES,
@@ -63,7 +63,7 @@ from rcore.library import (
     compute_random_matched_filter_attribution,
     diagnose_model_lesion,
 )
-from rcore.operators import restore_mlp_down_weights, snapshot_mlp_down_weights
+from ccbg.operators import restore_mlp_down_weights, snapshot_mlp_down_weights
 
 
 def _iou(a: Sequence[int], b: Sequence[int]) -> float:

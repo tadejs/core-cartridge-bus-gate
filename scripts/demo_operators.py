@@ -13,9 +13,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import build_all_benchmarks, evaluate_mcq
-from rcore.env import get_model_dims, load_model_and_tokenizer
-from rcore.operators import (
+from ccbg.benchmarks import build_all_benchmarks, evaluate_mcq
+from ccbg.env import get_model_dims, load_model_and_tokenizer
+from ccbg.operators import (
     abstain_or_answer,
     carve_core,
     combine_profiles,

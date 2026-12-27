@@ -19,29 +19,29 @@ Every script supports two modes:
 
 ---
 
-## Matching `rcore` CLI One-Liners
+## Matching `ccbg` CLI One-Liners
 
-You can also run the same workflows directly via `python -m rcore` (or `rcore` after `pip install -e .`):
+You can also run the same workflows directly via `python -m ccbg` (or `ccbg` after `pip install -e .`):
 
 ```bash
 # 1. Build a ModelAtlas + CircuitLibrary
-python -m rcore atlas --model Qwen/Qwen2.5-0.5B-Instruct --out-dir reports/artifacts/my_atlas
+python -m ccbg atlas --model Qwen/Qwen2.5-0.5B-Instruct --out-dir reports/artifacts/my_atlas
 
 # 2. Run strict forward-only lesion diagnosis
-python -m rcore diagnose --model Qwen/Qwen2.5-0.5B-Instruct \
+python -m ccbg diagnose --model Qwen/Qwen2.5-0.5B-Instruct \
   --atlas reports/artifacts/my_atlas/atlas.json --library reports/artifacts/my_atlas/library.json
 
 # 3. Compile your own JSON or YAML facts into a reversible MLP DB cartridge
-python -m rcore compile-db --model Qwen/Qwen2.5-0.5B-Instruct \
+python -m ccbg compile-db --model Qwen/Qwen2.5-0.5B-Instruct \
   --facts my_facts.yaml --out my_world.pt --name my_world
 
 # 4. Query with Two-Axis Uncertainty & Zero-Oracle CoT-BUS
-python -m rcore query --model Qwen/Qwen2.5-0.5B-Instruct \
+python -m ccbg query --model Qwen/Qwen2.5-0.5B-Instruct \
   --cartridge my_world.pt --cot-bus auto \
   --prompt "Question: Which league is Varia in?\nAnswer:"
 
 # 5. Reversible hot-swap with <= 1e-6 weight restoration verification
-python -m rcore swap --model Qwen/Qwen2.5-0.5B-Instruct \
+python -m ccbg swap --model Qwen/Qwen2.5-0.5B-Instruct \
   --cart-a world_a.pt --cart-b world_b.pt \
   --prompt "Question: Which league is Varia in?\nAnswer:"
 ```

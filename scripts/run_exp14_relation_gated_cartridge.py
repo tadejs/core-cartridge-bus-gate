@@ -33,15 +33,15 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from rcore.benchmarks import (  # noqa: E402
+from ccbg.benchmarks import (  # noqa: E402
     build_all_benchmarks,
     evaluate_mcq,
     evaluate_perplexity,
     wrap_qa,
 )
-from rcore.env import get_model_device, get_transformer_layers, load_model_and_tokenizer  # noqa: E402
-from rcore.operators import DBCartridge, build_value_masked_kl_mlp_db, transplant_db  # noqa: E402
-from rcore.splice import compute_masked_margin_and_entropy, get_special_token_ids  # noqa: E402
+from ccbg.env import get_model_device, get_transformer_layers, load_model_and_tokenizer  # noqa: E402
+from ccbg.operators import DBCartridge, build_value_masked_kl_mlp_db, transplant_db  # noqa: E402
+from ccbg.splice import compute_masked_margin_and_entropy, get_special_token_ids  # noqa: E402
 
 
 _STORED_VALUES_A = ("Boreal", "Austral", "Solstice", "crimson", "amber", "cobalt")
@@ -213,6 +213,8 @@ def main() -> None:
     ap.add_argument("--out-dir", type=Path, default=REPO_ROOT / "reports")
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--epochs", type=int, default=14)
+    ap.add_argument("--batch-size", type=int, default=24)
+    ap.add_argument("--anchors-per-step", type=int, default=8)
     ap.add_argument("--lr", type=float, default=2.5e-3)
     ap.add_argument("--gate-temp", type=float, default=3.0)
     ap.add_argument("--seed", type=int, default=7)
@@ -256,13 +258,15 @@ def main() -> None:
     cart_pos = build_value_masked_kl_mlp_db(
         model, tok, wa["facts"], mid_band, anchor_texts,
         null_anchor_texts=None, null_act_weight=0.0,
-        name="exp14_pos_only", rank=args.rank, epochs=args.epochs, lr=args.lr, kl_weight=2.5, seed=args.seed,
+        name="exp14_pos_only", rank=args.rank, epochs=args.epochs, lr=args.lr, kl_weight=2.5,
+        batch_size=args.batch_size, anchors_per_step=args.anchors_per_step, seed=args.seed,
     )
     print("[EXP14] Training C_neg_anchored (standard CCB)...", flush=True)
     cart_neg = build_value_masked_kl_mlp_db(
         model, tok, wa["facts"], mid_band, anchor_texts,
         null_anchor_texts=null_anchors, null_act_weight=1.0,
-        name="exp14_neg_anchored", rank=args.rank, epochs=args.epochs, lr=args.lr, kl_weight=2.5, seed=args.seed,
+        name="exp14_neg_anchored", rank=args.rank, epochs=args.epochs, lr=args.lr, kl_weight=2.5,
+        batch_size=args.batch_size, anchors_per_step=args.anchors_per_step, seed=args.seed,
     )
 
     # Matched Relation-First vs Entity-First EVAL pools over the 12 IN_DB entities

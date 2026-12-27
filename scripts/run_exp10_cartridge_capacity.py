@@ -45,14 +45,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from rcore.benchmarks import (  # noqa: E402
+from ccbg.benchmarks import (  # noqa: E402
     build_all_benchmarks,
     evaluate_mcq,
     evaluate_perplexity,
     wrap_qa,
 )
-from rcore.env import get_model_device, get_transformer_layers, load_model_and_tokenizer  # noqa: E402
-from rcore.splice import get_special_token_ids  # noqa: E402
+from ccbg.env import get_model_device, get_transformer_layers, load_model_and_tokenizer  # noqa: E402
+from ccbg.splice import get_special_token_ids  # noqa: E402
 
 # Large pool of simple concrete single-token lowercase English nouns (civic/export words excluded!)
 _RAW_NOUN_CANDIDATES: Tuple[str, ...] = (
@@ -413,6 +413,7 @@ def _batched_eval_next_token(
     acts_all: Dict[int, List[torch.Tensor]] = {li: [] for li in target_layers}
 
     spec_t = torch.tensor([s for s in special_ids if s >= 0], dtype=torch.long, device=dev) if special_ids else None
+    warned_nonfinite = False
 
     for i0 in range(0, len(prompts), batch_size):
         chunk = prompts[i0 : i0 + batch_size]
@@ -432,6 +433,12 @@ def _batched_eval_next_token(
             for h in handles:
                 h.remove()
 
+        if not torch.isfinite(logits).all():
+            if not warned_nonfinite:
+                print("[WARN] Non-finite logits detected in _batched_eval_next_token; sanitizing.", flush=True)
+                warned_nonfinite = True
+            logits = torch.nan_to_num(logits, nan=0.0, posinf=1e4, neginf=-1e4)
+
         if spec_t is not None and spec_t.numel() > 0:
             valid_spec = spec_t[spec_t < logits.shape[-1]]
             logits.index_fill_(-1, valid_spec, -1e9)
@@ -444,7 +451,13 @@ def _batched_eval_next_token(
         p_top1_list.append(probs.gather(-1, top2.indices[:, :1]).squeeze(-1).cpu())
         ent_list.append(-(probs * lp).sum(dim=-1).cpu())
         for li in target_layers:
-            acts_all[li].append(batch_acts[li])
+            act = batch_acts[li]
+            if not torch.isfinite(act).all():
+                if not warned_nonfinite:
+                    print(f"[WARN] Non-finite activations detected on L{li} in _batched_eval_next_token; sanitizing.", flush=True)
+                    warned_nonfinite = True
+                act = torch.nan_to_num(act, nan=0.0, posinf=1e4, neginf=-1e4)
+            acts_all[li].append(act)
 
     cat_acts = {li: torch.cat(acts_all[li], dim=0) for li in target_layers}
     return (
@@ -475,9 +488,10 @@ def _batched_eval_probs_subset(
         lens = am.sum(dim=1) - 1
         b_idx = torch.arange(ids.shape[0], device=dev)
         lg = model(input_ids=ids, attention_mask=am, use_cache=False).logits[b_idx, lens, :].float()
+        lg = torch.nan_to_num(lg, nan=0.0, posinf=1e4, neginf=-1e4)
         if spec_t is not None and spec_t.numel() > 0:
             lg.index_fill_(-1, spec_t[spec_t < lg.shape[-1]], -1e9)
-        lp = F.log_softmax(lg, dim=-1).clamp_min(-100.0)
+        lp = torch.nan_to_num(F.log_softmax(lg, dim=-1), nan=-100.0, posinf=0.0, neginf=-100.0).clamp(-100.0, 0.0)
         all_lp.append(lp.half().cpu())
         all_top1.append(lp.argmax(dim=-1).cpu())
     return torch.cat(all_top1, dim=0), torch.cat(all_lp, dim=0)
@@ -746,18 +760,23 @@ def _k_train_compression_eval(
     """Compare 0-byte `no_K_train` through `raw_fp16`, `adapter_A_proj`, `jl_proj_64`, and `sign_1bit`."""
     n_facts = k_in[patch.layers[0]].shape[0]
     y = np.array([1] * n_facts + [0] * k_ood[patch.layers[0]].shape[0])
+    k_in_s = {li: torch.nan_to_num(k_in[li].float(), nan=0.0, posinf=1e4, neginf=-1e4) for li in patch.layers}
+    k_ood_s = {li: torch.nan_to_num(k_ood[li].float(), nan=0.0, posinf=1e4, neginf=-1e4) for li in patch.layers}
 
     def _auroc_from_scores(sc_in: np.ndarray, sc_ood: np.ndarray) -> float:
-        return round(float(roc_auc_score(y, np.concatenate([sc_in, sc_ood]))), 4)
+        scores = np.nan_to_num(np.concatenate([sc_in, sc_ood]), nan=0.0, posinf=1e4, neginf=-1e4)
+        if len(np.unique(y)) < 2 or float(np.ptp(scores)) == 0.0:
+            return 0.5
+        return round(float(roc_auc_score(y, scores)), 4)
 
     # 1. Raw fp16 (dedup by ent stride=2 when |R|==2)
     raw_kb = round(len(patch.layers) * patch.d_in * n_facts * 2 / 1024.0, 1)
     dedup_kb = round(len(patch.layers) * patch.d_in * n_ent * 2 / 1024.0, 1)
     sc_raw_in, sc_raw_ood = [], []
     for li in patch.layers:
-        K = F.normalize(k_in[li], dim=-1)
+        K = F.normalize(k_in_s[li], dim=-1)
         Q_in = K
-        Q_ood = F.normalize(k_ood[li], dim=-1)
+        Q_ood = F.normalize(k_ood_s[li], dim=-1)
         # Leave-one-out self match removed? Keep full max cos against stored keys
         sc_raw_in.append((Q_in @ K.T).max(dim=-1).values.numpy())
         sc_raw_ood.append((Q_ood @ K.T).max(dim=-1).values.numpy())
@@ -769,8 +788,8 @@ def _k_train_compression_eval(
     with torch.no_grad():
         for li in patch.layers:
             dw = patch.get_delta(li).float().cpu()
-            wn_in.append(F.linear(k_in[li], dw).norm(dim=-1).numpy())
-            wn_ood.append(F.linear(k_ood[li], dw).norm(dim=-1).numpy())
+            wn_in.append(F.linear(k_in_s[li], dw).norm(dim=-1).numpy())
+            wn_ood.append(F.linear(k_ood_s[li], dw).norm(dim=-1).numpy())
     wn_auroc = _auroc_from_scores(np.mean(wn_in, axis=0), np.mean(wn_ood, axis=0))
 
     # 3. JL random projection 64-D fp16
@@ -778,8 +797,8 @@ def _k_train_compression_eval(
     jl_in, jl_ood = [], []
     for li in patch.layers:
         P = torch.randn((64, patch.d_in), generator=g) / math.sqrt(64.0)
-        K = F.normalize(k_in[li] @ P.T, dim=-1)
-        Q_ood = F.normalize(k_ood[li] @ P.T, dim=-1)
+        K = F.normalize(k_in_s[li] @ P.T, dim=-1)
+        Q_ood = F.normalize(k_ood_s[li] @ P.T, dim=-1)
         jl_in.append((K @ K.T).max(dim=-1).values.numpy())
         jl_ood.append((Q_ood @ K.T).max(dim=-1).values.numpy())
     jl_kb = round(len(patch.layers) * 64 * n_ent * 2 / 1024.0, 1)
@@ -787,8 +806,8 @@ def _k_train_compression_eval(
     # 4. 1-bit sign quantization (Hamming / cosine of sign bits)
     sb_in, sb_ood = [], []
     for li in patch.layers:
-        K = torch.sign(k_in[li]).float()
-        Q_ood = torch.sign(k_ood[li]).float()
+        K = torch.sign(k_in_s[li]).float()
+        Q_ood = torch.sign(k_ood_s[li]).float()
         sb_in.append((K @ K.T / patch.d_in).max(dim=-1).values.numpy())
         sb_ood.append((Q_ood @ K.T / patch.d_in).max(dim=-1).values.numpy())
     sb_kb = round(len(patch.layers) * patch.d_in * n_ent / 8.0 / 1024.0, 1)
@@ -799,8 +818,8 @@ def _k_train_compression_eval(
         ap_in, ap_ood = [], []
         for li in patch.layers:
             A_m = patch.A[str(li)].detach().float().cpu()
-            K = F.normalize(F.linear(k_in[li], A_m), dim=-1)
-            Q_ood = F.normalize(F.linear(k_ood[li], A_m), dim=-1)
+            K = F.normalize(F.linear(k_in_s[li], A_m), dim=-1)
+            Q_ood = F.normalize(F.linear(k_ood_s[li], A_m), dim=-1)
             ap_in.append((K @ K.T).max(dim=-1).values.numpy())
             ap_ood.append((Q_ood @ K.T).max(dim=-1).values.numpy())
         a_info = {
@@ -983,7 +1002,7 @@ def _evaluate_run(
 
     def _auroc_pair(a: np.ndarray, b: np.ndarray) -> Tuple[float, float]:
         y = np.array([1] * len(a) + [0] * len(b))
-        s = np.concatenate([a, b])
+        s = np.nan_to_num(np.concatenate([a, b]), nan=0.0, posinf=1.0, neginf=0.0)
         return round(float(roc_auc_score(y, s)), 4), _fpr_at_tpr(y, s, 0.90)
 
     au_ood, fpr_ood = _auroc_pair(p_in, p_ood)
@@ -1150,7 +1169,8 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
 
-    assert args.dtype != "bfloat16", "Avoid bfloat16 on ROCm gfx1030 (LLVM fdot2.bf16 bug); use float16 or float32."
+    if args.dtype == "bfloat16" and getattr(torch.version, "hip", None) is not None:
+        raise AssertionError("Avoid bfloat16 on ROCm gfx1030 (LLVM fdot2.bf16 bug); use float32 or float16.")
     out_path = args.out or (REPO_ROOT / "reports" / f"exp10_cartridge_capacity_{args.tag}.json")
     t_start = time.time()
 

@@ -103,5 +103,61 @@
     "auroc_in_vs_fswap_pure_r": 0.9974,
     "auroc_in_vs_fswap_ood": 1.0
   },
-  "elapsed_s": 2357.13
+  "elapsed_s": 3503.51,
+  "dynamic_toggle": {
+    "n_db1_facts": 12,
+    "n_db2_facts": 12,
+    "bare_start": {
+      "db1": {
+        "n_queries": 24,
+        "mcq_acc": 0.125,
+        "greedy_acc": 0.0
+      },
+      "db2": {
+        "n_queries": 24,
+        "mcq_acc": 0.4167,
+        "greedy_acc": 0.0
+      }
+    },
+    "db1_mounted": {
+      "db1": {
+        "n_queries": 24,
+        "mcq_acc": 1.0,
+        "greedy_acc": 1.0
+      },
+      "db2": {
+        "n_queries": 24,
+        "mcq_acc": 0.1667,
+        "greedy_acc": 0.1667
+      },
+      "max_restore_diff": 0.006103515625,
+      "compile_s": 383.66
+    },
+    "db2_mounted": {
+      "db1": {
+        "n_queries": 24,
+        "mcq_acc": 0.1667,
+        "greedy_acc": 0.1667
+      },
+      "db2": {
+        "n_queries": 24,
+        "mcq_acc": 0.9167,
+        "greedy_acc": 0.9583
+      },
+      "max_restore_diff": 0.0062255859375,
+      "compile_s": 381.78
+    },
+    "bare_end_scale0": {
+      "db1": {
+        "n_queries": 24,
+        "mcq_acc": 0.125,
+        "greedy_acc": 0.0
+      },
+      "db2": {
+        "n_queries": 24,
+        "mcq_acc": 0.4167,
+        "greedy_acc": 0.0
+      }
+    }
+  }
 }

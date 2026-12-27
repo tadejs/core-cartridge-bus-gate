@@ -85,7 +85,7 @@ def test_pack_code_tarball_is_lightweight_and_excludes_weights_and_reports(tmp_p
         names = tf.getnames()
 
     assert "pyproject.toml" in names
-    assert "rcore/env.py" in names
+    assert "ccbg/env.py" in names
     assert "scripts/run_exp06_v2_circuit_library_atlas.py" in names
     assert "scripts/run_exp07_v2_spliced_db_uncertainty.py" in names
     assert "scripts/run_exp08_micro_jev.py" in names

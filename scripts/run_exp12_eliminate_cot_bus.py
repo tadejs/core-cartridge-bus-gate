@@ -37,21 +37,21 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from rcore.benchmarks import (  # noqa: E402
+from ccbg.benchmarks import (  # noqa: E402
     build_all_benchmarks,
     build_cot_bus_prompt,
     evaluate_mcq,
     evaluate_perplexity,
     wrap_ctx_qa,
 )
-from rcore.env import get_model_device, get_transformer_layers, load_model_and_tokenizer  # noqa: E402
-from rcore.operators import (  # noqa: E402
+from ccbg.env import get_model_device, get_transformer_layers, load_model_and_tokenizer  # noqa: E402
+from ccbg.operators import (  # noqa: E402
     DBCartridge,
     _clip_grad_norm_multi_device,
     build_value_masked_kl_mlp_db,
     transplant_db,
 )
-from rcore.splice import get_special_token_ids  # noqa: E402
+from ccbg.splice import get_special_token_ids  # noqa: E402
 
 
 # Strictly disjoint bridge rules for M2 & M3 (ZERO overlap with comp_eval coin/metal rules!)
@@ -225,10 +225,9 @@ def _compute_cal_qv_masks(
                 saved_acts[idx] = x
         handles.append(all_layers[li].mlp.down_proj.register_forward_hook(_fwd_hook))
 
-    # Temporarily enable requires_grad on input embeddings to guarantee autograd graph reaches down_proj inputs
+    # Use detached inputs_embeds with requires_grad=True instead of emb.weight.requires_grad_(True)
+    # to avoid allocating a huge unused [vocab_size, hidden_size] embedding gradient tensor.
     emb = model.get_input_embeddings()
-    orig_req = emb.weight.requires_grad
-    emb.weight.requires_grad_(True)
 
     leagues = list(_LEAGUE_TO_TRIBUTE.keys())
     banners = list(_BANNER_TO_CREST.keys())
@@ -262,7 +261,13 @@ def _compute_cal_qv_masks(
             ids = tok.encode(prompt, return_tensors="pt", add_special_tokens=True).to(dev)
             pos_id = tok.encode(pos_s, add_special_tokens=False)[0]
             neg_id = tok.encode(neg_s, add_special_tokens=False)[0]
-            logits = model(input_ids=ids, use_cache=False).logits[0, -1, :].float()
+            with torch.no_grad():
+                inputs_embeds = emb(ids)
+            inputs_embeds = inputs_embeds.detach().requires_grad_(True)
+            try:
+                logits = model(inputs_embeds=inputs_embeds, use_cache=False, logits_to_keep=1).logits[0, -1, :].float()
+            except TypeError:
+                logits = model(inputs_embeds=inputs_embeds, use_cache=False).logits[0, -1, :].float()
             margin = logits[pos_id] - logits[neg_id]
             margin.backward()
             for li in deep_layers:
@@ -271,11 +276,15 @@ def _compute_cal_qv_masks(
                     # Attribute at the final decision token across all channels
                     attr = (act.detach() * act.grad.detach()).abs().float()[0, -1, :].cpu().double()
                     scores[li] += attr
+            saved_acts.clear()
+            del inputs_embeds, logits, margin
     finally:
         model.zero_grad(set_to_none=True)
-        emb.weight.requires_grad_(orig_req)
+        saved_acts.clear()
         for h in handles:
             h.remove()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
     masks: Dict[int, torch.Tensor] = {}
     for li in deep_layers:
@@ -464,8 +473,11 @@ def _train_flexible_cartridge(
             losses.append(ep_ce / max(1, nb))
     finally:
         record_null_deltas = False
+        null_delta_buf.clear()
         for h in handles:
             h.remove()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
     deltas: Dict[int, torch.Tensor] = {}
     for li, (A, B, sc, m_t) in adapters.items():
@@ -541,7 +553,7 @@ def _eval_cot_bus_2pass_bidir(
     ret_a = _read_pass1(cart_a, world_a)
     ret_b = _read_pass1(cart_b, world_b)
 
-    from rcore.benchmarks import MCQItem
+    from ccbg.benchmarks import MCQItem
 
     def _make_bus_items(world: Dict[str, Any], vals: Sequence[str]) -> List[MCQItem]:
         out: List[MCQItem] = []
@@ -567,12 +579,12 @@ def _eval_cot_bus_2pass_bidir(
 
 def _check_restore_diff(model: nn.Module, cart: DBCartridge) -> float:
     all_layers = get_transformer_layers(model)
-    snaps = {li: all_layers[li].mlp.down_proj.weight.detach().clone() for li in cart.layers}
+    snaps = {li: all_layers[li].mlp.down_proj.weight.detach().cpu().clone() for li in cart.layers}
     with transplant_db(model, cart, scale=1.0):
         pass
     max_diff = 0.0
     for li, snap in snaps.items():
-        diff = float((all_layers[li].mlp.down_proj.weight - snap).abs().max().item())
+        diff = float((all_layers[li].mlp.down_proj.weight.detach().cpu() - snap).abs().max().item())
         if diff > max_diff:
             max_diff = diff
     return max_diff
@@ -667,6 +679,8 @@ def main() -> None:
     ap.add_argument("--device", type=str, default="cuda:0")
     ap.add_argument("--out-dir", type=Path, default=REPO_ROOT / "reports")
     ap.add_argument("--epochs", type=int, default=16)
+    ap.add_argument("--batch-size", type=int, default=24)
+    ap.add_argument("--anchors-per-step", type=int, default=8)
     ap.add_argument("--lr", type=float, default=2.5e-3)
     ap.add_argument("--kl-weight", type=float, default=2.5)
     ap.add_argument("--null-act-weight", type=float, default=0.08)
@@ -791,6 +805,7 @@ def main() -> None:
             name=f"exp12_{arm}_A", channel_masks=masks,
             epochs=args.epochs, lr=args.lr,
             kl_weight=args.kl_weight, null_act_weight=args.null_act_weight,
+            batch_size=args.batch_size, anchors_per_step=args.anchors_per_step,
             seed=args.seed,
         )
         cart_b, _, t_b = _train_flexible_cartridge(
@@ -798,6 +813,7 @@ def main() -> None:
             name=f"exp12_{arm}_B", channel_masks=masks,
             epochs=args.epochs, lr=args.lr,
             kl_weight=args.kl_weight, null_act_weight=args.null_act_weight,
+            batch_size=args.batch_size, anchors_per_step=args.anchors_per_step,
             seed=args.seed + 1,
         )
         metrics = _evaluate_arm(

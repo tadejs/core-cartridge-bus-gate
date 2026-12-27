@@ -3,27 +3,54 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Core–Cartridge–Bus: Pluggable Memory for Frozen Language Models</title>
-  <meta name="description" content="Core–Cartridge–Bus (CCB) keeps a pretrained language model frozen, attaches reversible fact cartridges to mid-layer MLP weights, handles multi-hop deduction on a two-pass token bus, and abstains cleanly when a fact is not mounted." />
+  <title>Core–Cartridge–Bus–Gate: Pluggable Memory for Frozen Language Models</title>
+  <meta name="description" content="Core–Cartridge–Bus–Gate (CCBG) keeps a pretrained language model frozen, attaches reversible fact cartridges to mid-layer MLP weights, handles multi-hop deduction on a two-pass token bus, and abstains cleanly when a fact is not mounted." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <!-- Sticky Top Navigation -->
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="#top">
-        <span class="brand-mark">CCB</span>
-        <span>Core–Cartridge–Bus</span>
+        <span class="brand-logo" aria-hidden="true">
+          <svg class="logo-light" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 10H45L52 17V47H12V10Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.8" stroke-linejoin="miter"/>
+            <line x1="17" y1="15.5" x2="39" y2="15.5" stroke="var(--ink)" stroke-width="2"/>
+            <line x1="17" y1="19.5" x2="39" y2="19.5" stroke="var(--ink)" stroke-width="2"/>
+            <line x1="17" y1="23.5" x2="39" y2="23.5" stroke="var(--ink)" stroke-width="2"/>
+            <circle cx="46" cy="15.5" r="2.3" fill="var(--c-warn)"/>
+            <rect x="18" y="29" width="28" height="13" rx="1.5" fill="var(--surface-subtle)" stroke="var(--c-backbone)" stroke-width="2.2"/>
+            <rect x="20" y="47" width="3.5" height="7" fill="var(--ink)"/>
+            <rect x="26.5" y="47" width="3.5" height="7" fill="var(--ink)"/>
+            <rect x="33" y="47" width="3.5" height="7" fill="var(--ink)"/>
+            <rect x="39.5" y="47" width="3.5" height="7" fill="var(--ink)"/>
+          </svg>
+          <svg class="logo-dark" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M11 10H53V45H47L45 54H19L17 45H11V10Z" fill="var(--pcb-board)" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="miter"/>
+            <rect x="21" y="17" width="22" height="16" rx="1.5" fill="var(--surface-subtle)" stroke="var(--ink)" stroke-width="2.2"/>
+            <circle cx="24.8" cy="20.8" r="1.7" fill="var(--c-db)"/>
+            <path d="M25 33V41L22.5 44V52" stroke="var(--c-library)" stroke-width="2.1"/>
+            <path d="M29.5 33V52" stroke="var(--c-library)" stroke-width="2.1"/>
+            <path d="M34.5 33V52" stroke="var(--c-library)" stroke-width="2.1"/>
+            <path d="M39 33V41L41.5 44V52" stroke="var(--c-library)" stroke-width="2.1"/>
+            <rect x="21" y="48" width="3.2" height="6" fill="var(--c-db)"/>
+            <rect x="28" y="48" width="3.2" height="6" fill="var(--c-db)"/>
+            <rect x="33" y="48" width="3.2" height="6" fill="var(--c-db)"/>
+            <rect x="40" y="48" width="3.2" height="6" fill="var(--c-db)"/>
+            <circle cx="47.5" cy="17.5" r="2.7" stroke="var(--c-db)" stroke-width="2" fill="none"/>
+          </svg>
+        </span>
+        <span class="brand-wordmark">CCBG</span>
       </a>
       <nav class="nav-links" aria-label="Primary sections">
         <a href="#intuition">Concepts</a>
         <a href="#build-cartridge">Build</a>
-        <a href="#examples">API &amp; Outputs</a>
+        <a href="#examples">Usage</a>
         <a href="#why">Compare</a>
         <a href="#experiments">Experiments</a>
         <a href="labs.html">Interactive Labs</a>
@@ -33,9 +60,6 @@
         <a href="#try-it">Try It</a>
       </nav>
       <div class="topbar-actions">
-        <span class="status-pill verified" id="global-status-pill">
-          <span id="global-status-text">4 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B</span>
-        </span>
         <button class="theme-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">Dark</button>
       </div>
     </div>
@@ -48,36 +72,29 @@
          ================================================================ -->
     <section class="hero">
       <div class="container">
-        <h1>Core–Cartridge–Bus: Pluggable Memory for Frozen Language Models</h1>
+        <h1>Core–Cartridge–Bus–Gate: Pluggable Memory for Frozen Language Models</h1>
         <p class="lead prose">
-          Keep a pretrained language model frozen as the reasoning <strong>Core</strong>, add reversible fact <strong>Cartridges</strong> into mid-layer MLP weights, and handle multi-hop questions across a two-pass token <strong>Bus</strong>. A runtime <strong>Provenance Firewall</strong> checks whether an answer came from the mounted cartridge so the model says <em>&ldquo;I don&rsquo;t know&rdquo;</em> when a fact is missing.
+          Keep a pretrained language model frozen as the reasoning <strong>Core</strong>, add reversible fact <strong>Cartridges</strong> into mid-layer MLP weights, and handle multi-hop questions across a two-pass token <strong>Bus</strong>. A runtime <strong>Gate</strong> checks whether each answer came from the mounted cartridge so the model says <em>&ldquo;I don&rsquo;t know&rdquo;</em> when a fact is missing.
         </p>
 
         <div class="hero-actions">
           <a class="btn btn-primary" href="#intuition">Four Building Blocks &rarr;</a>
-          <a class="btn btn-secondary" href="#build-cartridge">How a Cartridge Is Built</a>
-          <a class="btn btn-secondary" href="#examples">API &amp; Live Outputs</a>
+          <a class="btn btn-secondary" href="#build-cartridge">Profile &amp; Build</a>
+          <a class="btn btn-secondary" href="#examples">Usage</a>
           <a class="btn btn-secondary" href="labs.html">Interactive Labs</a>
         </div>
 
         <div class="code-card" style="margin: 1.5rem 0 0; max-width: 780px;">
-          <div class="code-head">
-            <span>python · pluggable memory API</span>
-            <button class="copy-btn" type="button" data-copy="import rcore&#10;&#10;core = rcore.Core.from_pretrained(&quot;Qwen/Qwen2.5-0.5B-Instruct&quot;)&#10;world_a = rcore.Cartridge.load(&quot;world_a.pt&quot;)&#10;&#10;with core.mount(world_a) as session:&#10;    hit = session.ask(&quot;Which league is Varia in?&quot;)   # -&gt; &quot;Boreal&quot; (source=&quot;cartridge&quot;)&#10;    unk = session.ask(&quot;Who is Varia's mayor?&quot;)       # -&gt; &quot;I don't know&quot; (abstained=True)&#10;# Exiting `with` restores original weights (session.restored == True, max diff &lt;= 4.2e-7)">Copy</button>
-          </div>
-          <pre><code>import rcore
+          <pre><code class="lang-python">import ccbg
 
-core = rcore.Core.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
-world_a = rcore.Cartridge.load("world_a.pt")
+core = ccbg.Core.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
+world_a = ccbg.Cartridge.load("world_a.pt")
 
 with core.mount(world_a) as session:
     hit = session.ask("Which league is Varia in?")   # -&gt; "Boreal" (source="cartridge")
     unk = session.ask("Who is Varia's mayor?")       # -&gt; "I don't know" (abstained=True)
-# Exiting `with` restores original weights (session.restored == True, max diff &lt;= 4.2e-7)</code></pre>
+# Exiting `with` restores original weights</code></pre>
         </div>
-        <p style="font-size:0.8rem;color:var(--ink-soft);margin:0.45rem 0 0;">
-          Target high-level facade (spec: <code>docs/09_API_DESIGN.md</code>); current CLI &amp; operators live in <code>rcore/</code>.
-        </p>
       </div>
     </section>
 
@@ -88,7 +105,7 @@ with core.mount(world_a) as session:
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Concepts</div>
-          <h2>Four building blocks</h2>
+          <h2>Four Building Blocks</h2>
         </div>
 
         <div class="grid-2">
@@ -105,8 +122,25 @@ with core.mount(world_a) as session:
               <h3>Core</h3>
             </div>
             <p style="margin:0;">
-              The entire frozen pretrained Transformer&mdash;every attention head, layer norm, embedding, and base MLP&mdash;kept unchanged so language fluency and rule following never degrade.
+              The entire frozen pretrained Transformer&mdash;every attention head, norm, embedding, and base MLP&mdash;kept untouched so fluency and rule following stay intact.
             </p>
+            <div class="concept-mini-svg">
+              <svg viewBox="0 0 320 78" role="img" aria-label="Core covers the entire frozen Early, Mid, and Late Transformer stack feeding output tokens">
+                <rect x="8" y="10" width="234" height="58" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.8" />
+                <text x="125" y="23" text-anchor="middle" font-size="8" font-weight="700" fill="var(--c-backbone)" class="svg-mono">FROZEN CORE (100% BASE WEIGHTS)</text>
+                <rect x="18" y="31" width="60" height="27" rx="5" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.2" />
+                <text x="48" y="48" text-anchor="middle" font-size="8.8" font-weight="600" fill="var(--ink)">Early</text>
+                <rect x="95" y="31" width="60" height="27" rx="5" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.2" />
+                <text x="125" y="48" text-anchor="middle" font-size="8.8" font-weight="600" fill="var(--ink)">Mid</text>
+                <rect x="172" y="31" width="60" height="27" rx="5" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.2" />
+                <text x="202" y="48" text-anchor="middle" font-size="8.8" font-weight="600" fill="var(--ink)">Late</text>
+                <line x1="78" y1="44.5" x2="94" y2="44.5" stroke="var(--c-backbone)" stroke-width="1.3" />
+                <line x1="155" y1="44.5" x2="171" y2="44.5" stroke="var(--c-backbone)" stroke-width="1.3" />
+                <line x1="242" y1="44.5" x2="260" y2="44.5" stroke="var(--ink-soft)" stroke-width="1.3" />
+                <rect x="261" y="31" width="51" height="27" rx="5" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.1" />
+                <text x="286.5" y="48" text-anchor="middle" font-size="8.3" font-weight="600" fill="var(--ink-muted)">Tokens</text>
+              </svg>
+            </div>
           </article>
 
           <article class="card card-db">
@@ -122,8 +156,26 @@ with core.mount(world_a) as session:
               <h3>Cartridge</h3>
             </div>
             <p style="margin:0;">
-              A reversible low-rank weight patch (<code>&Delta;W = B&middot;A</code>) added in-place to mid-layer MLP matrices to store facts without adding layers or changing the network graph.
+              A reversible low-rank patch (<code>&Delta;W = B&middot;A</code>) attached to mid-layer MLP <code>W_down</code> matrices to store facts without adding layers.
             </p>
+            <div class="concept-mini-svg">
+              <svg viewBox="0 0 320 78" role="img" aria-label="Cartridge patches the Mid MLP inside the Early, Mid, Late Transformer stack">
+                <rect x="8" y="10" width="234" height="58" rx="8" fill="none" stroke="var(--border-strong)" stroke-width="1.2" stroke-dasharray="3 2" />
+                <rect x="18" y="31" width="50" height="27" rx="5" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.1" />
+                <text x="43" y="48" text-anchor="middle" font-size="8.6" fill="var(--ink-soft)">Early</text>
+                <rect x="80" y="17" width="90" height="45" rx="6" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.9" />
+                <text x="125" y="34" text-anchor="middle" font-size="8.3" font-weight="700" fill="var(--c-db)">Mid MLP</text>
+                <rect x="88" y="39" width="74" height="17" rx="4" fill="var(--surface)" stroke="var(--c-db)" stroke-width="1.1" stroke-dasharray="3 2" />
+                <text x="125" y="50.5" text-anchor="middle" font-size="7.6" font-weight="700" fill="var(--c-db)" class="svg-mono">+ B&middot;A</text>
+                <rect x="182" y="31" width="50" height="27" rx="5" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.1" />
+                <text x="207" y="48" text-anchor="middle" font-size="8.6" fill="var(--ink-soft)">Late</text>
+                <line x1="68" y1="44.5" x2="79" y2="44.5" stroke="var(--ink-soft)" stroke-width="1.3" />
+                <line x1="170" y1="44.5" x2="181" y2="44.5" stroke="var(--ink-soft)" stroke-width="1.3" />
+                <line x1="242" y1="44.5" x2="260" y2="44.5" stroke="var(--ink-soft)" stroke-width="1.3" />
+                <rect x="261" y="31" width="51" height="27" rx="5" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.1" />
+                <text x="286.5" y="48" text-anchor="middle" font-size="8.3" font-weight="600" fill="var(--ink-muted)">Tokens</text>
+              </svg>
+            </div>
           </article>
 
           <article class="card card-bus">
@@ -136,11 +188,37 @@ with core.mount(world_a) as session:
                   <polyline points="13.5 9 16.5 12 13.5 15" />
                 </svg>
               </div>
-              <h3>Bus (Chain-of-Thought Token Bus, CoT-BUS)</h3>
+              <h3>Bus</h3>
             </div>
             <p style="margin:0;">
-              A two-pass handoff for multi-hop prompts: Pass 1 extracts the queried entity and relation from the prompt and reads the atomic fact out as plain text with the cartridge mounted; Pass 2 unmounts the cartridge (<code>scale=0</code>) and feeds that fact into the frozen Core to apply the rule.
+              An outer two-pass text loop around the model for multi-hop questions: Pass 1 reads the fact (<code>&gamma;=1</code>), feeds it back as plain text, and Pass 2 runs the frozen Core (<code>&gamma;=0</code>).
             </p>
+            <div class="concept-mini-svg">
+              <svg viewBox="0 0 320 78" role="img" aria-label="Bus wraps the Early, Mid, Late model in a two-pass outer loop">
+                <!-- Outer feedback loop split cleanly around the Bus box (no piercing!) -->
+                <path d="M 242 40 L 252 40 L 252 66 L 204 66" fill="none" stroke="var(--c-bus)" stroke-width="1.6" />
+                <polygon points="207,62.8 201,66 207,69.2" fill="var(--c-bus)" />
+                <rect x="78" y="58" width="124" height="16" rx="4" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1" />
+                <text x="140" y="69" text-anchor="middle" font-size="6.8" font-weight="700" fill="var(--c-bus)" class="svg-mono">Pass 1 &ldquo;Boreal&rdquo; &rarr; &gamma;=0</text>
+                <path d="M 78 66 L 24 66 L 24 40 L 36 40" fill="none" stroke="var(--c-bus)" stroke-width="1.6" />
+                <polygon points="34,36.5 40,40 34,43.5" fill="var(--c-bus)" />
+                <!-- Model silhouette -->
+                <rect x="40" y="14" width="202" height="40" rx="7" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.3" />
+                <text x="141" y="25" text-anchor="middle" font-size="6.8" font-weight="700" fill="var(--c-backbone)" class="svg-mono">SAME MODEL (2 PASSES)</text>
+                <rect x="48" y="29" width="54" height="20" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1" />
+                <text x="75" y="42" text-anchor="middle" font-size="7.8" fill="var(--ink)">Early</text>
+                <rect x="114" y="29" width="54" height="20" rx="4" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.1" />
+                <text x="141" y="42" text-anchor="middle" font-size="7.4" font-weight="700" fill="var(--c-db)">Mid+&gamma;BA</text>
+                <rect x="180" y="29" width="54" height="20" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1" />
+                <text x="207" y="42" text-anchor="middle" font-size="7.8" fill="var(--ink)">Late</text>
+                <line x1="102" y1="39" x2="113" y2="39" stroke="var(--ink-soft)" stroke-width="1" />
+                <line x1="168" y1="39" x2="179" y2="39" stroke="var(--ink-soft)" stroke-width="1" />
+                <!-- Final Tokens output -->
+                <line x1="242" y1="34" x2="260" y2="34" stroke="var(--c-pass)" stroke-width="1.4" />
+                <rect x="261" y="21" width="51" height="26" rx="5" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.2" />
+                <text x="286.5" y="37" text-anchor="middle" font-size="7.9" font-weight="700" fill="var(--c-pass)">Tokens</text>
+              </svg>
+            </div>
           </article>
 
           <article class="card" style="border-top: 3px solid var(--c-warn);">
@@ -151,267 +229,729 @@ with core.mount(world_a) as session:
                   <polyline points="9 12 11.2 14.2 15.2 9.8" />
                 </svg>
               </div>
-              <h3>Provenance Firewall</h3>
+              <h3>Gate</h3>
             </div>
             <p style="margin:0;">
-              A two-axis runtime gate beside the model: <strong>Axis 1</strong> (<code>q_DB</code>) routes self-contained math/logic straight to the Core; <strong>Axis 2</strong> (<code>c_DB = Gate 2A &times; Gate 2B</code>) checks whether the mounted cartridge caused a sharp shift versus the bare Core—outputting <em>&ldquo;I don&rsquo;t know&rdquo;</em> for unmounted entities or pretrained trivia.
+              A two-stage sidecar wrapped around the model: <strong>Ingress (<code>g_rel</code>)</strong> turns <code>B&middot;A</code> off before Mid on off-schema prompts, and <strong>Egress (<code>q_DB &times; c_DB</code>)</strong> filters output tokens after Late.
             </p>
+            <div class="concept-mini-svg">
+              <svg viewBox="0 0 320 78" role="img" aria-label="Gate wraps Early, Mid, Late with Ingress g_rel before Mid and Egress after Late">
+                <rect x="8" y="16" width="44" height="44" rx="6" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.5" />
+                <text x="30" y="35" text-anchor="middle" font-size="7.1" font-weight="700" fill="var(--c-warn)">Ingress</text>
+                <text x="30" y="47" text-anchor="middle" font-size="7.5" fill="var(--ink)" class="svg-mono">g_rel</text>
+                <line x1="52" y1="38" x2="62" y2="38" stroke="var(--c-warn)" stroke-width="1.3" />
+                <!-- Model stack -->
+                <rect x="63" y="16" width="138" height="44" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.2" />
+                <rect x="69" y="25" width="38" height="26" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1" />
+                <text x="88" y="41" text-anchor="middle" font-size="7.2" fill="var(--ink)">Early</text>
+                <rect x="113" y="25" width="38" height="26" rx="4" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.1" />
+                <text x="132" y="41" text-anchor="middle" font-size="7.2" font-weight="700" fill="var(--c-db)">Mid</text>
+                <rect x="157" y="25" width="38" height="26" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1" />
+                <text x="176" y="41" text-anchor="middle" font-size="7.2" fill="var(--ink)">Late</text>
+                <!-- Egress -->
+                <line x1="201" y1="38" x2="211" y2="38" stroke="var(--c-warn)" stroke-width="1.3" />
+                <rect x="212" y="16" width="48" height="44" rx="6" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.5" />
+                <text x="236" y="35" text-anchor="middle" font-size="7.1" font-weight="700" fill="var(--c-warn)">Egress</text>
+                <text x="236" y="47" text-anchor="middle" font-size="6.4" fill="var(--ink)" class="svg-mono">q_DB&times;c_DB</text>
+                <!-- Output Tokens / Abstain -->
+                <line x1="260" y1="29" x2="270" y2="25" stroke="var(--c-pass)" stroke-width="1.3" />
+                <line x1="260" y1="47" x2="270" y2="51" stroke="var(--c-fail)" stroke-width="1.3" />
+                <rect x="271" y="14" width="42" height="20" rx="4" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.1" />
+                <text x="292" y="27" text-anchor="middle" font-size="7.1" font-weight="700" fill="var(--c-pass)">Tokens</text>
+                <rect x="271" y="42" width="42" height="20" rx="4" fill="var(--c-fail-bg)" stroke="var(--c-fail)" stroke-width="1.1" />
+                <text x="292" y="55" text-anchor="middle" font-size="6.8" font-weight="700" fill="var(--c-fail)">Abstain</text>
+              </svg>
+            </div>
           </article>
         </div>
 
-        <!-- Diagram 1A: Normal Transformer vs. CCB (In-place weight addition + clear 2-pass Bus) -->
+        <!-- Diagram 1A: Symmetric Horizontal Comparison — Normal Transformer vs. CCBG (WITH Bus after Egress!) -->
         <div class="diagram-frame">
-          <svg class="blb-svg" viewBox="0 0 960 368" role="img" aria-label="Normal Transformer compared with Core-Cartridge-Bus">
+          <svg class="blb-svg" viewBox="0 0 960 364" role="img" aria-label="Symmetric horizontal comparison of a Normal Transformer and Core-Cartridge-Bus-Gate showing Ingress, Core, Mid Cartridge, Egress, and Bus loop after Egress">
             <defs>
               <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" opacity="0.65" />
               </marker>
-              <marker id="arrow-bus" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed" />
+              <marker id="arrow-gate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-warn)" />
+              </marker>
+              <marker id="arrow-bus-ov" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-bus)" />
               </marker>
             </defs>
 
-            <!-- LEFT: Normal Transformer -->
-            <rect x="14" y="14" width="238" height="340" rx="14" fill="var(--surface-subtle)" stroke="var(--border)" />
-            <text x="133" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">Normal Transformer</text>
-            <text x="133" y="59" text-anchor="middle" font-size="10.2" fill="var(--ink-soft)">One fixed stack of L layers</text>
+            <!-- Normal Transformer -->
+            <rect class="pcb-board-bg" x="14" y="14" width="932" height="118" rx="8" />
+            <circle class="pcb-hole" cx="27" cy="27" r="4" /><circle class="pcb-hole" cx="933" cy="27" r="4" />
+            <circle class="pcb-hole" cx="27" cy="119" r="4" /><circle class="pcb-hole" cx="933" cy="119" r="4" />
+            <text class="pcb-silk" x="42" y="34">NORMAL TRANSFORMER</text>
+            <text x="194" y="34" font-size="9.2" fill="var(--ink-soft)">Fixed stack of L layers &mdash; every token passes straight through</text>
 
-            <rect x="40" y="80" width="186" height="50" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.4" />
-            <text x="133" y="102" text-anchor="middle" font-size="11.2" font-weight="700" fill="var(--c-backbone)">Early (L00–03)</text>
-            <text x="133" y="118" text-anchor="middle" font-size="9.8" fill="var(--ink-muted)">Self-Attn + MLP (syntax)</text>
+            <rect class="pcb-chip" x="34" y="62" width="66" height="44" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+            <text x="67" y="88" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--ink)" class="svg-mono">IN</text>
 
-            <rect x="40" y="144" width="186" height="58" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.4" />
-            <text x="133" y="169" text-anchor="middle" font-size="11.2" font-weight="700" fill="var(--c-backbone)">Mid (L04–08)</text>
-            <text x="133" y="186" text-anchor="middle" font-size="9.8" fill="var(--ink-muted)">Self-Attn + MLP (binding)</text>
+            <!-- Early -->
+            <line class="pcb-pin" x1="252" y1="48" x2="252" y2="54" /><line class="pcb-pin" x1="274" y1="48" x2="274" y2="54" /><line class="pcb-pin" x1="297" y1="48" x2="297" y2="54" /><line class="pcb-pin" x1="320" y1="48" x2="320" y2="54" /><line class="pcb-pin" x1="342" y1="48" x2="342" y2="54" />
+            <line class="pcb-pin" x1="252" y1="114" x2="252" y2="120" /><line class="pcb-pin" x1="274" y1="114" x2="274" y2="120" /><line class="pcb-pin" x1="297" y1="114" x2="297" y2="120" /><line class="pcb-pin" x1="320" y1="114" x2="320" y2="120" /><line class="pcb-pin" x1="342" y1="114" x2="342" y2="120" />
+            <rect class="pcb-chip" x="228" y="54" width="138" height="60" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.6" />
+            <circle cx="236" cy="62" r="2.2" fill="var(--c-db)" />
+            <text x="297" y="82" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--c-backbone)">Early (L00–03)</text>
+            <text x="297" y="99" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
 
-            <rect x="40" y="216" width="186" height="54" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.4" />
-            <text x="133" y="239" text-anchor="middle" font-size="11.2" font-weight="700" fill="var(--c-backbone)">Late (L09–23)</text>
-            <text x="133" y="255" text-anchor="middle" font-size="9.8" fill="var(--ink-muted)">Self-Attn + MLP (readout)</text>
+            <!-- Mid -->
+            <line class="pcb-pin" x1="414" y1="48" x2="414" y2="54" /><line class="pcb-pin" x1="446" y1="48" x2="446" y2="54" /><line class="pcb-pin" x1="478" y1="48" x2="478" y2="54" /><line class="pcb-pin" x1="510" y1="48" x2="510" y2="54" /><line class="pcb-pin" x1="542" y1="48" x2="542" y2="54" />
+            <line class="pcb-pin" x1="414" y1="114" x2="414" y2="120" /><line class="pcb-pin" x1="446" y1="114" x2="446" y2="120" /><line class="pcb-pin" x1="478" y1="114" x2="478" y2="120" /><line class="pcb-pin" x1="510" y1="114" x2="510" y2="120" /><line class="pcb-pin" x1="542" y1="114" x2="542" y2="120" />
+            <rect class="pcb-chip" x="388" y="54" width="180" height="60" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.6" />
+            <circle cx="396" cy="62" r="2.2" fill="var(--c-db)" />
+            <text x="478" y="82" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--c-backbone)">Mid (L04–08)</text>
+            <text x="478" y="99" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
 
-            <rect x="40" y="286" width="186" height="38" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
-            <text x="133" y="309" text-anchor="middle" font-size="10.8" font-weight="600" fill="var(--ink)">LM Head &rarr; Next Token</text>
+            <!-- Late -->
+            <line class="pcb-pin" x1="614" y1="48" x2="614" y2="54" /><line class="pcb-pin" x1="636" y1="48" x2="636" y2="54" /><line class="pcb-pin" x1="659" y1="48" x2="659" y2="54" /><line class="pcb-pin" x1="682" y1="48" x2="682" y2="54" /><line class="pcb-pin" x1="704" y1="48" x2="704" y2="54" />
+            <line class="pcb-pin" x1="614" y1="114" x2="614" y2="120" /><line class="pcb-pin" x1="636" y1="114" x2="636" y2="120" /><line class="pcb-pin" x1="659" y1="114" x2="659" y2="120" /><line class="pcb-pin" x1="682" y1="114" x2="682" y2="120" /><line class="pcb-pin" x1="704" y1="114" x2="704" y2="120" />
+            <rect class="pcb-chip" x="590" y="54" width="138" height="60" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.6" />
+            <circle cx="598" cy="62" r="2.2" fill="var(--c-db)" />
+            <text x="659" y="82" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--c-backbone)">Late (L09–23)</text>
+            <text x="659" y="99" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
 
-            <line x1="133" y1="130" x2="133" y2="142" stroke="currentColor" opacity="0.5" stroke-width="1.4" marker-end="url(#arrow-ink)" />
-            <line x1="133" y1="202" x2="133" y2="214" stroke="currentColor" opacity="0.5" stroke-width="1.4" marker-end="url(#arrow-ink)" />
-            <line x1="133" y1="270" x2="133" y2="284" stroke="currentColor" opacity="0.5" stroke-width="1.4" marker-end="url(#arrow-ink)" />
+            <rect class="pcb-chip" x="854" y="62" width="76" height="44" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+            <text x="892" y="88" text-anchor="middle" font-size="9.2" font-weight="700" fill="var(--ink)" class="svg-mono">TOKENS</text>
 
-            <!-- RIGHT: CCB -->
-            <rect x="272" y="14" width="674" height="340" rx="14" fill="var(--surface-subtle)" stroke="var(--border)" />
-            <text x="609" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">With Core–Cartridge–Bus (CCB)</text>
-            <text x="609" y="59" text-anchor="middle" font-size="10.2" fill="var(--ink-soft)">Same layer count, zero extra layers: Cartridge modifies existing Mid weights in-place</text>
+            <line x1="100" y1="84" x2="225" y2="84" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
+            <line x1="366" y1="84" x2="386" y2="84" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
+            <line x1="568" y1="84" x2="588" y2="84" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
+            <line x1="728" y1="84" x2="851" y2="84" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
 
-            <!-- Outer CORE box -->
-            <rect x="294" y="76" width="462" height="176" rx="12" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="2" />
-            <text x="525" y="96" text-anchor="middle" font-size="11.2" font-weight="700" fill="var(--c-backbone)">FROZEN CORE &mdash; Early, Mid &amp; Late Base Weights + 100% Self-Attention</text>
+            <!-- With CCBG -->
+            <rect class="pcb-board-bg" x="14" y="146" width="932" height="204" rx="8" />
+            <circle class="pcb-hole" cx="27" cy="159" r="4" /><circle class="pcb-hole" cx="933" cy="159" r="4" />
+            <circle class="pcb-hole" cx="27" cy="337" r="4" /><circle class="pcb-hole" cx="933" cy="337" r="4" />
+            <text class="pcb-silk" x="42" y="167">WITH CCBG</text>
+            <text x="128" y="167" font-size="9.2" fill="var(--ink-soft)">Identical layer stack &mdash; adds Mid Cartridge patch, Gate checks (Ingress + Egress), and Bus loop after Egress</text>
 
-            <rect x="310" y="110" width="114" height="126" rx="8" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.3" />
-            <text x="367" y="140" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--ink)">Early (L00–03)</text>
-            <text x="367" y="159" text-anchor="middle" font-size="9.5" fill="var(--ink-muted)">Attn + MLP</text>
-            <text x="367" y="182" text-anchor="middle" font-size="9.2" fill="var(--c-backbone)" class="svg-mono">frozen</text>
-            <text x="367" y="216" text-anchor="middle" font-size="9" fill="var(--ink-soft)">syntax floor</text>
+            <rect class="pcb-chip" x="34" y="212" width="66" height="44" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+            <text x="67" y="238" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--ink)" class="svg-mono">IN</text>
 
-            <!-- Mid layer showing IN-PLACE weight sum inside existing MLP -->
-            <rect x="440" y="110" width="170" height="126" rx="8" fill="var(--surface)" stroke="var(--c-db)" stroke-width="2" />
-            <text x="525" y="131" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--ink)">Mid (L04–08)</text>
-            <text x="525" y="148" text-anchor="middle" font-size="9.3" fill="var(--ink-muted)">Attn: <tspan fill="var(--c-backbone)" class="svg-mono">frozen</tspan></text>
-            <rect x="454" y="158" width="142" height="52" rx="6" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.6" stroke-dasharray="4 3" />
-            <text x="525" y="177" text-anchor="middle" font-size="9.6" font-weight="700" fill="var(--c-db)" class="svg-mono">W_down &larr; W_down + B&middot;A</text>
-            <text x="525" y="193" text-anchor="middle" font-size="8.6" fill="var(--ink-muted)">in-place matrix addition</text>
-            <text x="525" y="205" text-anchor="middle" font-size="8.3" fill="var(--c-pass)" class="svg-mono">0 new layers · 0 extra FLOPs</text>
-            <text x="525" y="226" text-anchor="middle" font-size="8.4" fill="var(--ink-soft)">only matrix changed on mount</text>
+            <!-- Ingress Gate -->
+            <line class="pcb-pin" x1="138" y1="198" x2="138" y2="204" /><line class="pcb-pin" x1="158" y1="198" x2="158" y2="204" /><line class="pcb-pin" x1="178" y1="198" x2="178" y2="204" />
+            <line class="pcb-pin" x1="138" y1="264" x2="138" y2="270" /><line class="pcb-pin" x1="158" y1="264" x2="158" y2="270" /><line class="pcb-pin" x1="178" y1="264" x2="178" y2="270" />
+            <rect class="pcb-chip" x="116" y="204" width="84" height="60" rx="4" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.8" />
+            <text x="158" y="224" text-anchor="middle" font-size="8.2" font-weight="700" fill="var(--c-warn)">Ingress</text>
+            <text x="158" y="239" text-anchor="middle" font-size="9" font-weight="700" fill="var(--ink)" class="svg-mono">g_rel</text>
+            <text x="158" y="253" text-anchor="middle" font-size="7.1" fill="var(--ink-muted)">sets &gamma; &isin; {0,1}</text>
 
-            <rect x="626" y="110" width="114" height="126" rx="8" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.3" />
-            <text x="683" y="140" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--ink)">Late (L09–23)</text>
-            <text x="683" y="159" text-anchor="middle" font-size="9.5" fill="var(--ink-muted)">Attn + MLP</text>
-            <text x="683" y="182" text-anchor="middle" font-size="9.2" fill="var(--c-backbone)" class="svg-mono">frozen</text>
-            <text x="683" y="216" text-anchor="middle" font-size="9" fill="var(--ink-soft)">pretrained facts</text>
+            <!-- Frozen Core zone -->
+            <rect x="216" y="186" width="524" height="96" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.9" stroke-dasharray="6 3" />
+            <text class="pcb-silk" x="478" y="200" text-anchor="middle" style="fill:var(--c-backbone);">FROZEN CORE (BASE WEIGHTS + 100% SELF-ATTENTION)</text>
 
-            <line x1="424" y1="173" x2="438" y2="173" stroke="currentColor" opacity="0.5" stroke-width="1.4" marker-end="url(#arrow-ink)" />
-            <line x1="610" y1="173" x2="624" y2="173" stroke="currentColor" opacity="0.5" stroke-width="1.4" marker-end="url(#arrow-ink)" />
+            <rect class="pcb-chip" x="228" y="208" width="138" height="64" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.5" />
+            <circle cx="236" cy="216" r="2.2" fill="var(--c-db)" />
+            <text x="297" y="233" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)">Early (L00–03)</text>
+            <text x="297" y="248" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
+            <text x="297" y="262" text-anchor="middle" font-size="7.8" fill="var(--c-backbone)" class="svg-mono">frozen</text>
 
-            <!-- Provenance Firewall Sidecar -->
-            <rect x="776" y="76" width="150" height="176" rx="12" fill="var(--surface)" stroke="var(--c-warn)" stroke-width="2" />
-            <text x="851" y="102" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">PROVENANCE</text>
-            <text x="851" y="117" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">FIREWALL</text>
-            <line x1="794" y1="129" x2="908" y2="129" stroke="var(--border)" />
-            <text x="851" y="147" text-anchor="middle" font-size="9.2" fill="var(--ink-muted)">Did the cartridge</text>
-            <text x="851" y="160" text-anchor="middle" font-size="9.2" fill="var(--ink-muted)">cause this answer?</text>
-            <rect x="794" y="172" width="114" height="25" rx="5" fill="var(--c-pass-bg)" stroke="var(--c-pass)" />
-            <text x="851" y="188" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--c-pass)">Yes &rarr; Answer</text>
-            <rect x="794" y="203" width="114" height="25" rx="5" fill="var(--c-fail-bg)" stroke="var(--c-fail)" />
-            <text x="851" y="219" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--c-fail)">No &rarr; I don&rsquo;t know</text>
+            <rect class="pcb-chip" x="388" y="208" width="180" height="64" rx="4" fill="var(--surface)" stroke="var(--c-db)" stroke-width="2" />
+            <circle cx="396" cy="216" r="2.2" fill="var(--c-db)" />
+            <text x="478" y="226" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)">Mid (L04–08)</text>
+            <text x="478" y="239" text-anchor="middle" font-size="7.8" fill="var(--ink-muted)">Attn: <tspan fill="var(--c-backbone)" class="svg-mono">frozen</tspan></text>
+            <rect x="398" y="244" width="160" height="22" rx="3" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.4" stroke-dasharray="4 3" />
+            <text x="478" y="258.5" text-anchor="middle" font-size="8.2" font-weight="700" fill="var(--c-db)" class="svg-mono">W_down + &gamma;&middot;B&middot;A</text>
 
-            <line x1="756" y1="164" x2="774" y2="164" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrow-bus)" />
+            <rect class="pcb-chip" x="590" y="208" width="138" height="64" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.5" />
+            <circle cx="598" cy="216" r="2.2" fill="var(--c-db)" />
+            <text x="659" y="233" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)">Late (L09–23)</text>
+            <text x="659" y="248" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
+            <text x="659" y="262" text-anchor="middle" font-size="7.8" fill="var(--c-backbone)" class="svg-mono">frozen</text>
 
-            <!-- Clear 2-Pass CoT-BUS bar -->
-            <rect x="294" y="268" width="632" height="72" rx="12" fill="var(--surface)" stroke="var(--c-bus)" stroke-width="1.5" />
-            <text x="312" y="287" font-size="9.5" font-weight="700" fill="var(--c-bus)" class="svg-mono">2-PASS MULTI-HOP BUS (example: &ldquo;Boreal cities use silver coins. What coins does Varia use?&rdquo;)</text>
+            <!-- Egress Gate -->
+            <line class="pcb-pin" x1="778" y1="198" x2="778" y2="204" /><line class="pcb-pin" x1="798" y1="198" x2="798" y2="204" /><line class="pcb-pin" x1="818" y1="198" x2="818" y2="204" />
+            <line class="pcb-pin" x1="778" y1="264" x2="778" y2="270" /><line class="pcb-pin" x1="798" y1="264" x2="798" y2="270" /><line class="pcb-pin" x1="818" y1="264" x2="818" y2="270" />
+            <rect class="pcb-chip" x="756" y="204" width="84" height="60" rx="4" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.8" />
+            <text x="798" y="224" text-anchor="middle" font-size="8.2" font-weight="700" fill="var(--c-warn)">Egress</text>
+            <text x="798" y="239" text-anchor="middle" font-size="8.1" font-weight="700" fill="var(--ink)" class="svg-mono">q_DB&times;c_DB</text>
+            <text x="798" y="253" text-anchor="middle" font-size="7.1" fill="var(--ink-muted)">provenance</text>
 
-            <rect x="310" y="297" width="246" height="33" rx="8" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.4" />
-            <text x="433" y="317" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--c-db)">Pass 1 (Cartridge ON): Varia &rarr; &ldquo;Boreal&rdquo;</text>
+            <rect class="pcb-chip" x="854" y="208" width="76" height="52" rx="4" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.5" />
+            <text x="892" y="230" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-pass)" class="svg-mono">TOKENS/</text>
+            <text x="892" y="245" text-anchor="middle" font-size="7.9" font-weight="700" fill="var(--c-fail)" class="svg-mono">ABSTAIN</text>
 
-            <line x1="556" y1="313" x2="646" y2="313" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrow-bus)" />
-            <text x="601" y="306" text-anchor="middle" font-size="8.2" fill="var(--c-bus)" class="svg-mono">unmount (scale=0)</text>
+            <line x1="100" y1="234" x2="114" y2="234" stroke="var(--c-warn)" stroke-width="1.7" marker-end="url(#arrow-gate)" />
+            <line x1="200" y1="234" x2="226" y2="234" stroke="var(--c-warn)" stroke-width="1.7" marker-end="url(#arrow-gate)" />
+            <line x1="366" y1="240" x2="386" y2="240" stroke="var(--c-backbone)" stroke-width="1.7" marker-end="url(#arrow-ink)" />
+            <line x1="568" y1="240" x2="588" y2="240" stroke="var(--c-backbone)" stroke-width="1.7" marker-end="url(#arrow-ink)" />
+            <line x1="728" y1="234" x2="754" y2="234" stroke="var(--c-warn)" stroke-width="1.7" marker-end="url(#arrow-gate)" />
+            <line x1="840" y1="234" x2="852" y2="234" stroke="var(--c-warn)" stroke-width="1.7" marker-end="url(#arrow-gate)" />
 
-            <rect x="650" y="297" width="260" height="33" rx="8" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.4" />
-            <text x="780" y="317" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--c-bus)">Pass 2 (Cartridge OFF): Boreal &rarr; &ldquo;silver&rdquo;</text>
+            <!-- Bus Loop: Exits AFTER Egress -->
+            <path d="M 798 264 L 798 322 L 662 322" fill="none" stroke="var(--c-bus)" stroke-width="2.2" marker-end="url(#arrow-bus-ov)" />
+            <circle class="pcb-via" cx="798" cy="322" r="3.4" />
+            <rect class="pcb-chip" x="272" y="308" width="388" height="28" rx="4" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.6" />
+            <text x="466" y="325.5" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-bus)" class="svg-mono">2-PASS BUS: verified fact &rarr; set &gamma; &larr; 0 &rarr; Pass 2</text>
+            <path d="M 272 322 L 67 322 L 67 259" fill="none" stroke="var(--c-bus)" stroke-width="2.2" marker-end="url(#arrow-bus-ov)" />
+            <circle class="pcb-via" cx="67" cy="322" r="3.4" />
           </svg>
           <p class="diagram-caption">
-            <strong>Normal Transformer vs. CCB:</strong> Early, Mid, and Late base layers are all part of the frozen <strong>Core</strong>. Mounting a Cartridge adds a rank-16 delta directly onto existing mid-layer <code>W_down</code> matrices (zero new layers). For multi-hop rules, Pass 1 writes the looked-up fact as text, then Pass 2 runs on the unmounted Core to apply the rule.
+            Both rows share the exact same Early, Mid, and Late layer stack. CCBG adds a reversible mid-layer delta (<code>&gamma;&middot;B&middot;A</code>), frames the stack with <strong>Ingress</strong> and <strong>Egress</strong>, and connects the <strong>Bus</strong> <em>after</em> Egress so only verified facts loop back for Pass 2 deduction (<code>&gamma; = 0</code>).
           </p>
         </div>
 
-        <!-- Diagram 1B: Zoom Inside One Cartridge Layer -->
-        <div class="diagram-frame" style="margin-top: 1.1rem;">
-          <svg class="blb-svg" viewBox="0 0 960 205" role="img" aria-label="In-place weight addition inside one mid-layer MLP down_proj matrix">
+        <!-- SUBSECTION 1: Inside a Cartridge -->
+        <div class="sub-section-head" id="concept-cartridge">
+          <h3>Inside a Cartridge</h3>
+          <p>A cartridge modifies only <code>mlp.down_proj</code> inside profiled mid-layers, keeping self-attention and all other base weights frozen.</p>
+        </div>
+
+        <!-- Diagram 1C: Classic Transformer / Neural-Network Block Diagram ("Adding a cartridge", NO K_train) -->
+        <div class="diagram-frame" style="margin-top: 0;">
+          <svg class="blb-svg" viewBox="0 0 960 278" role="img" aria-label="Classic Transformer block diagram showing Adding a cartridge as low-rank B times A parallel to frozen W_down">
             <defs>
               <marker id="arrow-ink2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" opacity="0.65" />
               </marker>
+              <marker id="arrow-cart" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-db)" />
+              </marker>
             </defs>
 
-            <rect x="14" y="12" width="932" height="181" rx="14" fill="var(--surface-subtle)" stroke="var(--border)" />
-            <text x="34" y="36" font-size="11.8" font-weight="700" fill="var(--ink)">Inside One Mid-Layer MLP (e.g., L06): What &ldquo;+ Cartridge&rdquo; Literally Means</text>
+            <rect class="pcb-board-bg" x="14" y="12" width="932" height="254" rx="8" />
+            <circle class="pcb-hole" cx="27" cy="25" r="4" /><circle class="pcb-hole" cx="933" cy="25" r="4" />
+            <circle class="pcb-hole" cx="27" cy="253" r="4" /><circle class="pcb-hole" cx="933" cy="253" r="4" />
+            <text x="34" y="36" font-size="12" font-weight="700" fill="var(--ink)">Adding a Cartridge</text>
+            <text x="164" y="36" font-size="9.8" fill="var(--ink-soft)">One mid-layer Transformer block (e.g., L06) &mdash; classic residual + SwiGLU MLP view</text>
 
-            <rect x="34" y="76" width="88" height="50" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
-            <text x="78" y="99" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)" class="svg-mono">h_in</text>
-            <text x="78" y="115" text-anchor="middle" font-size="9.2" fill="var(--ink-soft)" class="svg-mono">dim = d</text>
+            <!-- Residual stream backbone line (y=138) -->
+            <!-- Input h_in -->
+            <rect x="30" y="121" width="60" height="34" rx="7" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+            <text x="60" y="137" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)" class="svg-mono">h_in</text>
+            <text x="60" y="149" text-anchor="middle" font-size="8" fill="var(--ink-soft)" class="svg-mono">[d]</text>
 
-            <rect x="150" y="66" width="142" height="70" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.4" />
-            <text x="221" y="92" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--c-backbone)">gate_proj &middot; up_proj</text>
-            <text x="221" y="109" text-anchor="middle" font-size="9.6" fill="var(--ink-muted)" class="svg-mono">SiLU(gate) &odot; up</text>
-            <text x="221" y="125" text-anchor="middle" font-size="8.9" fill="var(--c-backbone)" class="svg-mono">frozen Core</text>
+            <!-- Residual skip over Attention -->
+            <path d="M 102 138 L 102 74 L 284 74 L 284 123" fill="none" stroke="currentColor" opacity="0.45" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
+            <line x1="90" y1="138" x2="112" y2="138" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
 
-            <rect x="320" y="76" width="76" height="50" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
-            <text x="358" y="99" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)" class="svg-mono">a_t</text>
-            <text x="358" y="115" text-anchor="middle" font-size="9.2" fill="var(--ink-soft)" class="svg-mono">d_ff</text>
+            <!-- RMSNorm 1 -->
+            <rect x="115" y="121" width="52" height="34" rx="6" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.2" />
+            <text x="141" y="136" text-anchor="middle" font-size="8.2" font-weight="600" fill="var(--ink)">RMS</text>
+            <text x="141" y="147" text-anchor="middle" font-size="8.2" font-weight="600" fill="var(--ink)">Norm</text>
+            <line x1="167" y1="138" x2="180" y2="138" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
 
-            <!-- Single combined matrix box: NOT two layers -->
-            <rect x="424" y="54" width="286" height="94" rx="10" fill="var(--surface)" stroke="var(--c-db)" stroke-width="2" />
-            <text x="567" y="74" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)">Single Existing Matrix: mlp.down_proj</text>
-            <rect x="440" y="84" width="112" height="44" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.3" />
-            <text x="496" y="103" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--c-backbone)" class="svg-mono">W_down</text>
-            <text x="496" y="119" text-anchor="middle" font-size="8.5" fill="var(--ink-muted)">frozen base</text>
+            <!-- Self-Attention (frozen) -->
+            <rect x="183" y="114" width="76" height="48" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.5" />
+            <text x="221" y="135" text-anchor="middle" font-size="9.2" font-weight="700" fill="var(--c-backbone)">Self-Attn</text>
+            <text x="221" y="150" text-anchor="middle" font-size="8" fill="var(--c-backbone)" class="svg-mono">frozen</text>
+            <line x1="259" y1="138" x2="270" y2="138" stroke="currentColor" opacity="0.6" stroke-width="1.5" />
 
-            <text x="567" y="112" text-anchor="middle" font-size="18" font-weight="700" fill="var(--ink)">+</text>
+            <!-- Add circle 1 -->
+            <circle cx="284" cy="138" r="12" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+            <text x="284" y="142.5" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">+</text>
 
-            <rect x="582" y="84" width="112" height="44" rx="6" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.6" stroke-dasharray="4 3" />
-            <text x="638" y="103" text-anchor="middle" font-size="10" font-weight="700" fill="var(--c-db)" class="svg-mono">B &middot; A (r=16)</text>
-            <text x="638" y="119" text-anchor="middle" font-size="8.5" fill="var(--ink-muted)">cartridge delta</text>
+            <!-- Residual skip over MLP -->
+            <path d="M 308 138 L 308 62 L 844 62 L 844 123" fill="none" stroke="currentColor" opacity="0.45" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
+            <line x1="296" y1="138" x2="318" y2="138" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
 
-            <rect x="738" y="76" width="84" height="50" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
-            <text x="780" y="99" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--ink)" class="svg-mono">h_mlp</text>
-            <text x="780" y="115" text-anchor="middle" font-size="9.2" fill="var(--ink-soft)" class="svg-mono">to residual</text>
+            <!-- RMSNorm 2 -->
+            <rect x="321" y="121" width="52" height="34" rx="6" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.2" />
+            <text x="347" y="136" text-anchor="middle" font-size="8.2" font-weight="600" fill="var(--ink)">RMS</text>
+            <text x="347" y="147" text-anchor="middle" font-size="8.2" font-weight="600" fill="var(--ink)">Norm</text>
 
-            <!-- Metadata box -->
-            <rect x="844" y="58" width="84" height="86" rx="8" fill="var(--surface)" stroke="var(--c-warn)" stroke-width="1.4" />
-            <text x="886" y="78" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--ink)">Metadata</text>
-            <line x1="854" y1="86" x2="918" y2="86" stroke="var(--border)" />
-            <text x="886" y="102" text-anchor="middle" font-size="9" fill="var(--c-db)" class="svg-mono">K_train</text>
-            <text x="886" y="116" text-anchor="middle" font-size="7.8" fill="var(--ink-soft)">saved once</text>
-            <text x="886" y="128" text-anchor="middle" font-size="7.8" fill="var(--ink-soft)">at compile</text>
+            <!-- Outer SwiGLU MLP frame -->
+            <rect x="386" y="76" width="440" height="162" rx="11" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.3" stroke-dasharray="5 4" />
+            <text x="402" y="94" font-size="8.8" font-weight="700" fill="var(--ink-soft)" class="svg-mono">SwiGLU MLP (only W_down receives the Cartridge delta)</text>
 
-            <line x1="122" y1="101" x2="148" y2="101" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
-            <line x1="292" y1="101" x2="318" y2="101" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
-            <line x1="396" y1="101" x2="422" y2="101" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
-            <line x1="710" y1="101" x2="736" y2="101" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
-            <path d="M 358 126 L 358 158 L 886 158 L 886 146" fill="none" stroke="#d97706" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.75" />
-            <text x="615" y="154" text-anchor="middle" font-size="7.9" fill="var(--c-db)" class="svg-mono">compile-time key snapshot of MLP activations a_t</text>
+            <!-- Split from Norm 2 into gate_proj & up_proj -->
+            <path d="M 373 138 L 398 138 L 398 119 L 410 119" fill="none" stroke="currentColor" opacity="0.6" stroke-width="1.4" marker-end="url(#arrow-ink2)" />
+            <path d="M 398 138 L 398 164 L 410 164" fill="none" stroke="currentColor" opacity="0.6" stroke-width="1.4" marker-end="url(#arrow-ink2)" />
 
-            <text x="34" y="176" font-size="9.8" fill="var(--ink-soft)">Exiting the mount subtracts <tspan class="svg-mono">B &middot; A</tspan> (or restores snapshot in fp16/bf16) &rarr; exact original weights (<tspan class="svg-mono">&le; 4.2e-7</tspan>).</text>
+            <!-- gate_proj + SiLU -->
+            <rect x="413" y="103" width="76" height="32" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.3" />
+            <text x="451" y="118" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-backbone)" class="svg-mono">gate_proj</text>
+            <text x="451" y="129" text-anchor="middle" font-size="7.2" fill="var(--ink-soft)">frozen</text>
+            <line x1="489" y1="119" x2="500" y2="119" stroke="currentColor" opacity="0.6" stroke-width="1.3" />
+            <rect x="502" y="105" width="38" height="28" rx="6" fill="var(--surface-subtle)" stroke="var(--c-backbone)" stroke-width="1.2" />
+            <text x="521" y="122" text-anchor="middle" font-size="8.2" font-weight="600" fill="var(--ink)">SiLU</text>
+
+            <!-- up_proj -->
+            <rect x="413" y="148" width="76" height="32" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.3" />
+            <text x="451" y="163" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-backbone)" class="svg-mono">up_proj</text>
+            <text x="451" y="174" text-anchor="middle" font-size="7.2" fill="var(--ink-soft)">frozen</text>
+
+            <!-- Elementwise multiply circle -->
+            <path d="M 540 119 L 560 119 L 560 128" fill="none" stroke="currentColor" opacity="0.6" stroke-width="1.3" />
+            <path d="M 489 164 L 560 164 L 560 153" fill="none" stroke="currentColor" opacity="0.6" stroke-width="1.3" />
+            <circle cx="560" cy="140" r="11" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+            <text x="560" y="144" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--ink)">&odot;</text>
+            <text x="582" y="131" text-anchor="middle" font-size="7.6" fill="var(--ink-soft)" class="svg-mono">d_ff</text>
+
+            <!-- Split to W_down (frozen) and Cartridge A->B -->
+            <path d="M 571 140 L 598 140 L 598 122 L 614 122" fill="none" stroke="currentColor" opacity="0.6" stroke-width="1.4" marker-end="url(#arrow-ink2)" />
+            <path d="M 598 140 L 598 197 L 614 197" fill="none" stroke="var(--c-db)" stroke-width="1.8" marker-end="url(#arrow-cart)" />
+
+            <!-- W_down frozen -->
+            <rect x="617" y="102" width="144" height="40" rx="7" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.5" />
+            <text x="689" y="120" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--c-backbone)" class="svg-mono">W_down [d&times;d_ff]</text>
+            <text x="689" y="133" text-anchor="middle" font-size="7.8" fill="var(--ink-muted)">frozen base matrix</text>
+
+            <!-- Cartridge Low-Rank A -> B -->
+            <rect x="612" y="164" width="154" height="62" rx="8" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.8" stroke-dasharray="4 3" />
+            <text x="689" y="177" text-anchor="middle" font-size="7.6" font-weight="700" fill="var(--c-db)" class="svg-mono">CARTRIDGE (&Delta;W, r=16)</text>
+            <rect x="621" y="183" width="60" height="32" rx="5" fill="var(--surface)" stroke="var(--c-db)" stroke-width="1.3" />
+            <text x="651" y="198" text-anchor="middle" font-size="8.6" font-weight="700" fill="var(--c-db)" class="svg-mono">A</text>
+            <text x="651" y="210" text-anchor="middle" font-size="7" fill="var(--ink-soft)" class="svg-mono">[r&times;d_ff]</text>
+            <line x1="681" y1="199" x2="695" y2="199" stroke="var(--c-db)" stroke-width="1.5" marker-end="url(#arrow-cart)" />
+            <rect x="698" y="183" width="60" height="32" rx="5" fill="var(--surface)" stroke="var(--c-db)" stroke-width="1.3" />
+            <text x="728" y="198" text-anchor="middle" font-size="8.6" font-weight="700" fill="var(--c-db)" class="svg-mono">B</text>
+            <text x="728" y="210" text-anchor="middle" font-size="7" fill="var(--ink-soft)" class="svg-mono">[d&times;r]</text>
+
+            <!-- Sum W_down + B*A -->
+            <path d="M 761 122 L 798 122 L 798 126" fill="none" stroke="currentColor" opacity="0.6" stroke-width="1.4" />
+            <path d="M 766 199 L 798 199 L 798 151" fill="none" stroke="var(--c-db)" stroke-width="1.8" />
+            <circle class="pcb-via" cx="598" cy="140" r="3" /><circle cx="798" cy="138" r="12" fill="var(--surface)" stroke="var(--c-db)" stroke-width="1.8" />
+            <text x="798" y="142.5" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">+</text>
+            <line x1="810" y1="138" x2="830" y2="138" stroke="currentColor" opacity="0.6" stroke-width="1.5" />
+
+            <!-- Residual Add circle 2 -->
+            <circle cx="844" cy="138" r="12" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+            <text x="844" y="142.5" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">+</text>
+            <line x1="856" y1="138" x2="868" y2="138" stroke="currentColor" opacity="0.6" stroke-width="1.5" marker-end="url(#arrow-ink2)" />
+
+            <!-- Output h_out -->
+            <rect x="871" y="121" width="60" height="34" rx="7" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+            <text x="901" y="137" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)" class="svg-mono">h_out</text>
+            <text x="901" y="149" text-anchor="middle" font-size="8" fill="var(--ink-soft)" class="svg-mono">[d]</text>
+
+            <text x="34" y="253" font-size="9.5" fill="var(--ink-soft)">On mount: <tspan class="svg-mono">W_down &larr; W_down + g_rel&middot;B&middot;A</tspan> (merged in-place, zero extra layers). On exit: subtract <tspan class="svg-mono">B&middot;A</tspan> or restore snapshot (<tspan class="svg-mono">&le; 4.2e-7</tspan> fp32).</text>
           </svg>
         </div>
 
-        <!-- Three Direct Architecture Questions -->
-        <div class="grid-3" style="margin-top: 1.15rem;">
+        <!-- Two Direct Cartridge Questions -->
+        <div class="grid-2" style="margin-top: 1.05rem;">
           <article class="card">
-            <h3 style="margin-top:0;font-size:0.98rem;">Is a Cartridge like LoRA, or extra layers?</h3>
+            <h3 style="margin-top:0;font-size:0.98rem;">Is a Cartridge Like LoRA or Extra Layers?</h3>
             <p style="margin:0;font-size:0.88rem;color:var(--ink-muted);">
               Like a <strong>merged LoRA adapter</strong>: stored on disk as rank-16 <code>(B, A)</code> (<code>900 KB–1.6 MB</code>), added in-place onto existing <code>mlp.down_proj</code> (<code>W_down + B&middot;A</code>) on mount, and subtracted on exit. Zero new layers.
             </p>
           </article>
 
           <article class="card">
-            <h3 style="margin-top:0;font-size:0.98rem;">What if a model is already stripped to a Core?</h3>
+            <h3 style="margin-top:0;font-size:0.98rem;">What If a Model Is Already Stripped to a Core?</h3>
             <p style="margin:0;font-size:0.88rem;color:var(--ink-muted);">
-              Even stripped cores like <code>Qwen4-3B-Reasoning-Core</code> (MoE experts removed) keep an active mid-layer MLP path (<code>shared_expert.down_proj</code>, <code>[2048&times;512]</code>), fitting a <code>560 KB</code> rank-16 patch in-place. With no mid-MLP left, <code>B(A(x))</code> attaches as a residual branch.
-            </p>
-          </article>
-
-          <article class="card">
-            <h3 style="margin-top:0;font-size:0.98rem;">What is the <code>Metadata</code> (<code>K_train</code>) box?</h3>
-            <p style="margin:0;font-size:0.88rem;color:var(--ink-muted);">
-              A small lookup table of mid-layer MLP input vectors (<code>a_t</code>) saved once at compile time&mdash;one vector per compiled fact per target layer (<code>~0.5–1.5 MB</code>). At query time, the Firewall checks cosine similarity against <code>K_train</code>.
+              Even stripped cores like <code>Qwen4-3B-Reasoning-Core</code> keep an active mid-layer MLP path (<code>shared_expert.down_proj</code>, <code>[2048&times;512]</code>). A <code>560 KB</code> cartridge (<code>exp09</code>) hits <strong><code>48/48</code> (<code>1.000</code>)</strong> recall, <code>ppl&times; = 0.999</code>, and <strong><code>0.875</code></strong> Bus flip (100% of bare Core ceiling).
             </p>
           </article>
         </div>
 
-        <!-- Firewall Ownership & Exact Size Card -->
-        <div class="card" style="margin-top: 1.05rem;">
-          <h3 style="margin-top:0;font-size:1rem;">Where does the Provenance Firewall live&mdash;and how big is it?</h3>
-          <p style="margin:0;font-size:0.89rem;color:var(--ink-muted);">
-            <strong>Not inside the Transformer weights.</strong> It is a tiny sidecar split into two pieces:
+        <!-- SUBSECTION 2: Inside the Gate -->
+        <div class="sub-section-head" id="concept-gate">
+          <h3>Inside the Gate</h3>
+          <p>
+            The Gate lives outside the Transformer weights and routes each prompt by need: general chat, math, and coding see <code>g_rel &approx; 0</code> and run unchanged through the frozen Core (<code>&Delta;KL = 0.000</code>), while factual queries matching the cartridge schema undergo provenance checks and unmounted facts abstain cleanly.
           </p>
-          <div class="firewall-split-grid">
+        </div>
+
+        <!-- Gate Ownership, Visual Flow & Exact Size Card -->
+        <div class="card" style="margin-top: 0;">
+          <h3 style="margin-top:0;font-size:1rem;">Where Does the Gate Live&mdash;and How Big Is It?</h3>
+          <p style="margin:0 0 0.85rem;font-size:0.89rem;color:var(--ink-muted);">
+            The Gate lives entirely <strong>outside the Transformer weights</strong> as a lightweight two-stage sidecar split between <code>ModelProfile</code> (shared once per base model) and each <code>Cartridge</code> file.
+          </p>
+
+          <div class="diagram-frame" style="margin:0 0 0.95rem;">
+            <svg class="blb-svg" viewBox="0 0 960 264" role="img" aria-label="Gate architecture showing ModelProfile and Cartridge sidecar artifacts wrapping Core+Cartridge between Ingress and Egress, with Bus after Egress">
+              <defs>
+                <marker id="arrow-g-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" opacity="0.65" />
+                </marker>
+                <marker id="arrow-g-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-db)" />
+                </marker>
+                <marker id="arrow-g-pass" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-pass)" />
+                </marker>
+                <marker id="arrow-g-fail" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-fail)" />
+                </marker>
+                <marker id="arrow-g-bus" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-bus)" />
+                </marker>
+              </defs>
+
+              <rect class="pcb-board-bg" x="12" y="10" width="936" height="244" rx="8" />
+              <circle class="pcb-hole" cx="24" cy="22" r="3.8" /><circle class="pcb-hole" cx="936" cy="22" r="3.8" />
+              <circle class="pcb-hole" cx="24" cy="242" r="3.8" /><circle class="pcb-hole" cx="936" cy="242" r="3.8" />
+
+              <!-- LEFT ZONE: Sidecar Artifacts -->
+              <rect x="26" y="24" width="268" height="216" rx="11" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.3" />
+              <text x="40" y="45" font-size="9.2" font-weight="700" fill="var(--ink-soft)" class="svg-mono">SIDECAR ARTIFACTS (ON DISK)</text>
+
+              <!-- ModelProfile box -->
+              <rect x="38" y="56" width="244" height="50" rx="8" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.4" />
+              <text x="50" y="75" font-size="9.2" font-weight="700" fill="var(--c-backbone)" class="svg-mono">ModelProfile (shared / model)</text>
+              <text x="50" y="93" font-size="8.4" fill="var(--ink-muted)"><tspan font-weight="700" class="svg-mono">q_DB</tspan> Query Router &middot; 0.9–1.8 MB</text>
+
+              <!-- Cartridge .pt box -->
+              <rect x="38" y="116" width="244" height="110" rx="8" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.5" />
+              <text x="50" y="135" font-size="9.2" font-weight="700" fill="var(--c-db)" class="svg-mono">Cartridge .pt (per dataset)</text>
+              <text x="50" y="154" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">B, A</tspan> patch (r=16) &middot; 0.56–1.6 MB</text>
+              <text x="50" y="171" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">g_rel</tspan> Ingress filter &middot; 3.5–8 KB</text>
+              <text x="50" y="188" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">c_DB</tspan> Egress check &middot; 11 floats (&lt;1 KB)</text>
+              <text x="50" y="205" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">K_train</tspan> key index &middot; 0.5–1.5 MB</text>
+
+              <!-- RIGHT ZONE: Exact placement around Core + Cartridge -->
+              <text x="316" y="42" font-size="9.2" font-weight="700" fill="var(--ink-soft)" class="svg-mono">WHERE THE GATE SITS AROUND THE MODEL (INGRESS &rarr; CORE &rarr; EGRESS &rarr; BUS)</text>
+
+              <!-- Stage 1: Ingress -->
+              <rect class="pcb-chip" x="316" y="68" width="114" height="72" rx="4" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.8" /><circle cx="323" cy="75" r="2" fill="var(--c-db)" />
+              <text x="373" y="88" text-anchor="middle" font-size="8.8" font-weight="700" fill="var(--c-warn)">Stage 1: Ingress</text>
+              <text x="373" y="105" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--ink)" class="svg-mono">g_rel(x)</text>
+              <text x="373" y="121" text-anchor="middle" font-size="7.4" fill="var(--ink-muted)">before Mid MLP</text>
+              <text x="373" y="132" text-anchor="middle" font-size="7.2" fill="var(--c-warn)" class="svg-mono">sets &gamma; &isin; {0,1}</text>
+
+              <!-- Arrow Ingress -> Core+Cartridge -->
+              <line x1="430" y1="104" x2="454" y2="104" stroke="var(--c-db)" stroke-width="1.8" marker-end="url(#arrow-g-amber)" />
+
+              <!-- MODEL IN THE MIDDLE: Core + gamma*Cartridge -->
+              <rect class="pcb-chip" x="458" y="64" width="144" height="80" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.9" /><circle cx="465" cy="71" r="2" fill="var(--c-db)" />
+              <text x="530" y="84" text-anchor="middle" font-size="8.8" font-weight="700" fill="var(--c-backbone)">Frozen Core</text>
+              <text x="530" y="99" text-anchor="middle" font-size="7.6" fill="var(--ink-muted)">Early &rarr; Mid &rarr; Late</text>
+              <rect x="470" y="108" width="120" height="24" rx="5" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.3" stroke-dasharray="3 2" />
+              <text x="530" y="123.5" text-anchor="middle" font-size="8" font-weight="700" fill="var(--c-db)" class="svg-mono">W_down + &gamma;&middot;B&middot;A</text>
+
+              <!-- Off-schema bypass underneath -->
+              <path d="M 373 140 L 373 188 L 456 188" fill="none" stroke="var(--c-pass)" stroke-width="1.5" marker-end="url(#arrow-g-pass)" />
+              <text x="415" y="182" text-anchor="middle" font-size="7.3" font-weight="700" fill="var(--c-pass)" class="svg-mono">g_rel &approx; 0</text>
+              <rect x="460" y="170" width="184" height="36" rx="7" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.2" />
+              <text x="552" y="185" text-anchor="middle" font-size="8" font-weight="700" fill="var(--c-pass)">&gamma; = 0 &rarr; Pure Frozen Core</text>
+              <text x="552" y="198" text-anchor="middle" font-size="7.2" fill="var(--ink-muted)">skips Egress (&Delta;KL = 0.000)</text>
+
+              <!-- Arrow Core+Cartridge -> Stage 2 Egress -->
+              <line x1="602" y1="104" x2="626" y2="104" stroke="var(--c-db)" stroke-width="1.8" marker-end="url(#arrow-g-amber)" />
+
+              <!-- Stage 2: Egress -->
+              <rect class="pcb-chip" x="630" y="64" width="174" height="80" rx="4" fill="var(--surface)" stroke="var(--c-warn)" stroke-width="1.8" /><circle cx="637" cy="71" r="2" fill="var(--c-db)" />
+              <text x="717" y="83" text-anchor="middle" font-size="8.8" font-weight="700" fill="var(--c-warn)">Stage 2: Egress</text>
+              <text x="717" y="99" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--ink)" class="svg-mono">q_DB &times; c_DB</text>
+              <text x="717" y="115" text-anchor="middle" font-size="7.4" fill="var(--ink-muted)">after Late &middot; uses K_train + bare diff</text>
+              <text x="717" y="129" text-anchor="middle" font-size="7.4" fill="var(--ink-muted)">runs only when g_rel fires</text>
+
+              <!-- Dashed feed arrows from ModelProfile (q_DB) and K_train -->
+              <path d="M 282 81 L 304 81 L 304 52 L 717 52 L 717 62" fill="none" stroke="var(--c-backbone)" stroke-width="1.15" stroke-dasharray="4 3" marker-end="url(#arrow-g-ink)" />
+              <text x="512" y="49" text-anchor="middle" font-size="7.1" fill="var(--c-backbone)" class="svg-mono">q_DB (Query Router)</text>
+              <path d="M 282 204 L 304 204 L 304 234 L 717 234 L 717 146" fill="none" stroke="var(--c-db)" stroke-width="1.15" stroke-dasharray="4 3" marker-end="url(#arrow-g-amber)" />
+              <text x="512" y="230" text-anchor="middle" font-size="7.1" fill="var(--c-db)" class="svg-mono">K_train key match (s_key) feeds Egress only when g_rel fires</text>
+
+              <!-- Outputs AFTER Egress (including Bus!) -->
+              <line x1="804" y1="84" x2="830" y2="78" stroke="var(--c-pass)" stroke-width="1.6" marker-end="url(#arrow-g-pass)" />
+              <line x1="804" y1="124" x2="830" y2="130" stroke="var(--c-fail)" stroke-width="1.6" marker-end="url(#arrow-g-fail)" />
+
+              <rect x="833" y="60" width="102" height="40" rx="6" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.3" />
+              <text x="884" y="77" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-pass)">Answer</text>
+              <text x="884" y="91" text-anchor="middle" font-size="7.2" font-weight="700" fill="var(--c-bus)">or &rarr; Bus (Pass 2)</text>
+
+              <rect x="833" y="114" width="102" height="32" rx="6" fill="var(--c-fail-bg)" stroke="var(--c-fail)" stroke-width="1.3" />
+              <text x="884" y="134" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-fail)">I don&rsquo;t know</text>
+            </svg>
+          </div>
+
+          <div class="firewall-split-grid" style="margin-top:0;">
             <div style="background:var(--c-backbone-bg);border:1px solid color-mix(in srgb, var(--c-backbone) 32%, transparent);border-radius:10px;padding:0.8rem 0.95rem;">
-              <strong style="color:var(--c-backbone);font-size:0.9rem;">Axis 1 (<code>q_DB</code>) &rarr; Stored in <code>ModelProfile</code></strong>
+              <strong style="color:var(--c-backbone);font-size:0.9rem;">Query Router (<code>q_DB</code>) &rarr; Stored in <code>ModelProfile</code></strong>
               <p style="margin:0.25rem 0 0;font-size:0.85rem;color:var(--ink-muted);">
-                Built <strong>once per base model</strong> and shared across every cartridge. Just a <code>StandardScaler</code> + 64-D <code>PCA</code> + logistic regression over 4 layer activations (~<strong>0.9–1.8 MB</strong>).
+                Fitted <strong>once per base model</strong> (~<strong>0.9–1.8 MB</strong>): a <code>StandardScaler</code> + 64-D <code>PCA</code> + logistic regression that separates factual queries from math and logic.
               </p>
             </div>
             <div style="background:var(--c-db-bg);border:1px solid color-mix(in srgb, var(--c-db) 35%, transparent);border-radius:10px;padding:0.8rem 0.95rem;">
-              <strong style="color:var(--c-db);font-size:0.9rem;">Axis 2 (<code>c_DB</code>) + Calibration &rarr; Stored in each <code>Cartridge</code></strong>
+              <strong style="color:var(--c-db);font-size:0.9rem;">Ingress (<code>g_rel</code>) + Egress (<code>c_DB</code>) &rarr; Stored in each <code>Cartridge</code></strong>
               <p style="margin:0.25rem 0 0;font-size:0.85rem;color:var(--ink-muted);">
-                Specific to the mounted facts: literally <strong>11 scalar floats (&lt; 1 KB)</strong> for Gate 2A, Gate 2B, and Platt confidence, paired with that cartridge&rsquo;s <code>K_train</code> activation index (~0.5–1.5 MB for 24 facts).
+                A <strong><code>3.5–8 KB</code></strong> <code>g_rel</code> filter (trained on generic <code>CAL_NULL</code> relation templates, <code>exp14</code>) plus <strong>11 scalar floats (&lt; 1 KB)</strong> and the <code>K_train</code> lookup index (~0.5–1.5 MB).
               </p>
             </div>
           </div>
         </div>
+
+        <!-- SUBSECTION 3: Putting It Together (Bus + Gate Runtime Walkthrough) -->
+        <div class="sub-section-head" id="concept-runtime">
+          <h3>Putting It Together: Bus + Gate at Runtime</h3>
+          <p>Step through how Ingress, Pass 1, Egress, the Bus handoff (<code>&gamma; &larr; 0</code>), and Pass 2 coordinate on three query types.</p>
+        </div>
+
+        <!-- Diagram 1B: Interactive Animated Query-Answering Sequence (Bus + Gate + Parallel Branch) -->
+        <div class="query-seq-card" id="query-seq-sim" style="margin-top:0;">
+          <div class="query-seq-head">
+            <div>
+              <h3>How a Question Gets Answered</h3>
+              <p id="qseq-prompt-display" style="margin:0;font-size:0.84rem;color:var(--ink-soft);font-family:var(--font-mono);">
+                &ldquo;Boreal cities use silver coins. What coins does Varia use?&rdquo;
+              </p>
+            </div>
+            <div class="segmented" id="qseq-scenario-switch" role="group" aria-label="Query scenario">
+              <button type="button" class="seg-btn active" data-qscenario="multihop">Multi-Hop Rule (Bus + Gate)</button>
+              <button type="button" class="seg-btn" data-qscenario="unstored">Unstored Relation (Ingress Skip)</button>
+              <button type="button" class="seg-btn" data-qscenario="unseen">Unseen Entity (Egress Abstain)</button>
+            </div>
+          </div>
+
+          <div class="query-seq-controls">
+            <button type="button" class="query-seq-btn" id="qseq-prev-btn">&larr; Prev</button>
+            <button type="button" class="query-seq-btn" id="qseq-play-btn">Pause</button>
+            <button type="button" class="query-seq-btn" id="qseq-next-btn">Next &rarr;</button>
+            <div class="query-seq-steps" id="qseq-steps"></div>
+          </div>
+
+          <div class="qseq-progress-track" aria-hidden="true">
+            <div class="qseq-progress-fill" id="qseq-progress-fill"></div>
+          </div>
+
+          <div class="diagram-frame" style="margin:0;">
+            <svg class="blb-svg" viewBox="0 0 960 285" role="img" aria-label="Animated sequence of query answering through Ingress Gate, Core with parallel Cartridge branch, Egress Gate, and 2-Pass Bus">
+              <defs>
+                <marker id="arrow-qs-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" opacity="0.7" />
+                </marker>
+                <marker id="arrow-qs-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-db)" />
+                </marker>
+                <marker id="arrow-qs-bus" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-bus)" />
+                </marker>
+                <marker id="arrow-qs-pass" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-pass)" />
+                </marker>
+                <marker id="arrow-qs-fail" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-fail)" />
+                </marker>
+              </defs>
+
+              <rect class="pcb-board-bg" x="12" y="10" width="936" height="265" rx="8" />
+              <circle class="pcb-hole" cx="25" cy="23" r="4" /><circle class="pcb-hole" cx="935" cy="23" r="4" />
+              <circle class="pcb-hole" cx="25" cy="262" r="4" /><circle class="pcb-hole" cx="935" cy="262" r="4" />
+
+              <path class="qseq-edge" data-qedge="q_to_ing" d="M 112 86 L 148 86" fill="none" stroke="var(--c-backbone)" stroke-width="1.9" marker-end="url(#arrow-qs-ink)" />
+              <path class="qseq-edge" data-qedge="ing_to_cc" d="M 306 86 L 348 86" fill="none" stroke="var(--c-db)" stroke-width="2" marker-end="url(#arrow-qs-amber)" />
+              <path class="qseq-edge" data-qedge="cc_to_eg" d="M 598 86 L 638 86" fill="none" stroke="var(--c-warn)" stroke-width="2" marker-end="url(#arrow-qs-amber)" />
+              <path class="qseq-edge" data-qedge="ing_skip_out" d="M 227 132 L 227 244 L 844 244 L 844 196" fill="none" stroke="var(--c-fail)" stroke-width="1.9" stroke-dasharray="5 4" marker-end="url(#arrow-qs-fail)" />
+              <path class="qseq-edge" data-qedge="eg_to_bus" d="M 738 132 L 738 158 L 288 158 L 288 172" fill="none" stroke="var(--c-bus)" stroke-width="2" marker-end="url(#arrow-qs-bus)" />
+              <path class="qseq-edge" data-qedge="bus_to_p2" d="M 406 204 L 452 204" fill="none" stroke="var(--c-bus)" stroke-width="2" marker-end="url(#arrow-qs-bus)" />
+              <path class="qseq-edge" data-qedge="p2_to_out" d="M 696 204 L 748 204 L 748 180 L 774 180" fill="none" stroke="var(--c-pass)" stroke-width="2" marker-end="url(#arrow-qs-pass)" />
+              <path class="qseq-edge" data-qedge="eg_to_out" d="M 844 132 L 844 148" fill="none" stroke="var(--c-fail)" stroke-width="2" marker-end="url(#arrow-qs-fail)" />
+
+              <g class="qseq-node" data-qnode="query">
+                <rect class="pcb-chip" x="28" y="54" width="84" height="64" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.6" />
+                <text x="70" y="83" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)">Query x</text>
+                <text x="70" y="100" text-anchor="middle" font-size="7.8" fill="var(--ink-soft)" class="svg-mono">prompt text</text>
+              </g>
+
+              <g class="qseq-node" data-qnode="ingress">
+                <line class="pcb-pin" x1="176" y1="34" x2="176" y2="40" /><line class="pcb-pin" x1="202" y1="34" x2="202" y2="40" /><line class="pcb-pin" x1="228" y1="34" x2="228" y2="40" /><line class="pcb-pin" x1="254" y1="34" x2="254" y2="40" /><line class="pcb-pin" x1="280" y1="34" x2="280" y2="40" />
+                <rect class="pcb-chip" x="150" y="40" width="156" height="92" rx="4" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.8" />
+                <circle cx="158" cy="48" r="2.2" fill="var(--c-db)" />
+                <text x="228" y="61" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-warn)" class="svg-mono">STAGE 1 · GATE INGRESS</text>
+                <text x="228" y="80" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)" class="svg-mono">g_rel(x)</text>
+                <text x="228" y="97" text-anchor="middle" font-size="8" fill="var(--ink-muted)">Does relation match</text>
+                <text x="228" y="109" text-anchor="middle" font-size="8" fill="var(--ink-muted)">cartridge schema?</text>
+                <text x="228" y="123" text-anchor="middle" font-size="7.4" fill="var(--c-warn)" class="svg-mono">1 pass · 3.5–8 KB</text>
+              </g>
+
+              <g class="qseq-node" data-qnode="core_cart">
+                <line class="pcb-pin" x1="390" y1="28" x2="390" y2="34" /><line class="pcb-pin" x1="432" y1="28" x2="432" y2="34" /><line class="pcb-pin" x1="474" y1="28" x2="474" y2="34" /><line class="pcb-pin" x1="516" y1="28" x2="516" y2="34" /><line class="pcb-pin" x1="558" y1="28" x2="558" y2="34" />
+                <line class="pcb-pin" x1="390" y1="138" x2="390" y2="144" /><line class="pcb-pin" x1="432" y1="138" x2="432" y2="144" /><line class="pcb-pin" x1="474" y1="138" x2="474" y2="144" /><line class="pcb-pin" x1="516" y1="138" x2="516" y2="144" /><line class="pcb-pin" x1="558" y1="138" x2="558" y2="144" />
+                <rect class="pcb-chip" x="350" y="34" width="248" height="104" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.8" />
+                <circle cx="358" cy="42" r="2.2" fill="var(--c-db)" />
+                <text x="474" y="53" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-backbone)" class="svg-mono">CORE + PARALLEL CARTRIDGE</text>
+                <rect x="366" y="62" width="216" height="24" rx="3" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.2" />
+                <text x="474" y="78" text-anchor="middle" font-size="8.8" font-weight="700" fill="var(--c-backbone)" class="svg-mono">W_down(x)   [frozen Core]</text>
+                <rect x="366" y="92" width="216" height="36" rx="3" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.4" stroke-dasharray="4 3" />
+                <text x="474" y="108" text-anchor="middle" font-size="8.8" font-weight="700" fill="var(--c-db)" class="svg-mono">+ &gamma; &middot; B(A(x))   [parallel Cartridge]</text>
+                <text id="qseq-gamma-badge" x="474" y="121" text-anchor="middle" font-size="7.8" font-weight="700" fill="var(--c-db)" class="svg-mono">&gamma; = 1 (ON)</text>
+              </g>
+
+              <g class="qseq-node" data-qnode="egress">
+                <line class="pcb-pin" x1="680" y1="34" x2="680" y2="40" /><line class="pcb-pin" x1="732" y1="34" x2="732" y2="40" /><line class="pcb-pin" x1="785" y1="34" x2="785" y2="40" /><line class="pcb-pin" x1="838" y1="34" x2="838" y2="40" /><line class="pcb-pin" x1="890" y1="34" x2="890" y2="40" />
+                <rect class="pcb-chip" x="640" y="40" width="290" height="92" rx="4" fill="var(--surface)" stroke="var(--c-warn)" stroke-width="1.8" />
+                <circle cx="648" cy="48" r="2.2" fill="var(--c-db)" />
+                <text x="785" y="61" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-warn)" class="svg-mono">STAGE 2 · GATE EGRESS</text>
+                <text x="785" y="80" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)" class="svg-mono">q_DB &times; c_DB(x)</text>
+                <text x="785" y="97" text-anchor="middle" font-size="8" fill="var(--ink-muted)">Gate 2A: K_train (s_key) + bare (&gamma;=0) logit diff</text>
+                <text x="785" y="110" text-anchor="middle" font-size="8" fill="var(--ink-muted)">Gate 2B: output margin &amp; entropy sharpness</text>
+                <text x="785" y="123" text-anchor="middle" font-size="7.4" fill="var(--c-warn)" class="svg-mono">runs only when g_rel fires</text>
+              </g>
+
+              <g class="qseq-node" data-qnode="bus">
+                <rect class="pcb-chip" x="170" y="174" width="236" height="60" rx="4" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.8" />
+                <circle cx="178" cy="182" r="2" fill="var(--c-db)" />
+                <text x="288" y="194" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-bus)" class="svg-mono">BUS HANDOFF (SET &gamma; &larr; 0)</text>
+                <text x="288" y="211" text-anchor="middle" font-size="8.5" fill="var(--ink)">Inject plain-text fact: &ldquo;Boreal&rdquo;</text>
+                <text x="288" y="224" text-anchor="middle" font-size="7.6" fill="var(--ink-muted)">no weight mutation needed</text>
+              </g>
+
+              <g class="qseq-node" data-qnode="pass2">
+                <line class="pcb-pin" x1="496" y1="168" x2="496" y2="174" /><line class="pcb-pin" x1="536" y1="168" x2="536" y2="174" /><line class="pcb-pin" x1="575" y1="168" x2="575" y2="174" /><line class="pcb-pin" x1="614" y1="168" x2="614" y2="174" /><line class="pcb-pin" x1="654" y1="168" x2="654" y2="174" />
+                <rect class="pcb-chip" x="454" y="174" width="242" height="60" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.8" />
+                <circle cx="462" cy="182" r="2" fill="var(--c-db)" />
+                <text x="575" y="194" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-backbone)" class="svg-mono">PASS 2 · FROZEN CORE (&gamma; = 0)</text>
+                <text x="575" y="211" text-anchor="middle" font-size="8.3" fill="var(--ink)">Boreal cities use silver coins.</text>
+                <text x="575" y="224" text-anchor="middle" font-size="7.8" fill="var(--ink-muted)">Core applies rule with 0% bleed</text>
+              </g>
+
+              <g class="qseq-node" data-qnode="output">
+                <rect class="pcb-chip" id="qseq-out-rect" x="776" y="150" width="154" height="46" rx="4" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.8" />
+                <text x="853" y="169" text-anchor="middle" font-size="7.8" font-weight="700" fill="var(--ink-soft)" class="svg-mono">FINAL OUTPUT</text>
+                <text id="qseq-out-svg" x="853" y="186" text-anchor="middle" font-size="10.4" font-weight="700" fill="var(--c-pass)">&ldquo;silver&rdquo;</text>
+              </g>
+
+              <!-- Signal pulse gliding along the active PCB trace -->
+              <g id="qseq-packet" opacity="0" style="pointer-events:none;">
+                <circle r="9" fill="var(--c-db)" opacity="0.28" />
+                <circle r="4.8" fill="var(--c-db)" stroke="var(--surface)" stroke-width="1.5" />
+              </g>
+            </svg>
+          </div>
+
+          <div class="query-seq-telemetry" id="qseq-telemetry"></div>
+          <p class="query-seq-caption" id="qseq-caption">
+            Step 1 of 5: Stage 1 Ingress (<code>g_rel</code>) reads the prompt once and detects the stored <code>league</code> relation, allowing the parallel Cartridge branch to switch on (<code>&gamma; = 1</code>).
+          </p>
+        </div>
+
+        <p style="margin:0.85rem 0 0;font-size:0.88rem;color:var(--ink-muted);">
+          <strong>Parallel branch vs. unmounting:</strong> Wiring <code>B&middot;A</code> as a gated parallel branch <code>W_down(x) + &gamma;&middot;B(A(x))</code> is mathematically identical to unmounting when <code>&gamma; = 0</code>&mdash;with zero weight mutation and zero <code>fp16</code> rounding drift. Merging in-place is just an optional speedup when one cartridge stays active across many single-hop queries.
+        </p>
       </div>
     </section>
 
     <!-- ================================================================
-         SECTION 2: HOW A CARTRIDGE IS BUILT (STEP 0, 1, 2 + ANIMATED SVGs)
+         SECTION 2: PROFILING THE CORE & BUILDING A CARTRIDGE
          ================================================================ -->
     <section class="section section-alt" id="build-cartridge">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">Build Workflow</div>
-          <h2>How a cartridge is built&mdash;from profiling a model to compiling facts</h2>
+          <div class="step-kicker">Workflow</div>
+          <h2>Profiling the Core and Building a Cartridge</h2>
           <p class="lead">
-            Building a cartridge takes two user steps: profile a base model once to locate its mid-layer slot, then declare <code>(subject, predicate, object)</code> facts in RDF Turtle or YAML and compile—automatically expanding each predicate into disjoint train/calibration QA phrasings and negative-relation anchors.
+            First profile each base checkpoint once to locate its safe mid-layer slot and router. Then declare <code>(subject, predicate, object)</code> facts in RDF Turtle or YAML and compile them into a model-bound <code>.pt</code> cartridge.
           </p>
         </div>
 
-        <!-- Step 0: Profiling a New Model -->
-        <article class="card">
-          <span class="step-badge">Step 0 · Profiling a New Model (Once per Base Checkpoint)</span>
-          <h3>How do we pick layers <code>L04–L08</code>?</h3>
-          <p style="margin:0.25rem 0 0.7rem;color:var(--ink-muted);">
-            Layer indices are not arbitrary. Early layers (<code>&ell;/L &lt; 0.15</code>) carry the syntax floor—editing them explodes perplexity. Late layers (<code>&ell;/L &gt; 0.60</code>) hold dense pretrained facts—editing them damages general knowledge (<code>1.28&times;–1.83&times;</code> perplexity cost). Running a one-time profile locates the sweet spot at relative depth <strong><code>&ell;/L &approx; 0.17–0.35</code></strong>: <code>L04–08</code> on 24-layer Qwen/SmolLM2, <code>L02–06</code> on 16-layer Llama-3.2, and <code>L06–10</code> on 32-layer models.
+        <!-- Subsection 1: Profiling the Core -->
+        <div class="sub-section-head" id="profiling-the-core">
+          <h3>Profiling the Core</h3>
+          <p>
+            Run once per base checkpoint. Early layers (<code>&ell;/L &lt; 0.15</code>) carry syntax and break fluency when edited, while late layers (<code>&ell;/L &gt; 0.60</code>) hold dense pretrained facts (<code>1.28&times;–1.83&times;</code> perplexity tax). Profiling measures the safe mid-layer band and saves four reusable artifacts:
           </p>
-          <div class="code-card" style="margin:0;">
-            <div class="code-head">
-              <span>python / bash · profile once and save</span>
-              <button class="copy-btn" type="button" data-copy="core = rcore.Core.from_pretrained(&quot;Qwen/Qwen2.5-0.5B-Instruct&quot;, dtype=&quot;bfloat16&quot;)&#10;profile = core.profile(mode=&quot;standard&quot;, save_dir=&quot;profiles/qwen25_05b&quot;)&#10;# profile.cartridge_layers -&gt; (4, 5, 6, 7, 8)&#10;# profile.router_auroc     -&gt; 0.984&#10;&#10;# CLI equivalent (current):&#10;python -m rcore atlas --model Qwen/Qwen2.5-0.5B-Instruct --out-dir profiles/qwen25_05b">Copy</button>
-            </div>
-            <pre><code>core = rcore.Core.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct", dtype="bfloat16")
+        </div>
+
+        <!-- Profiling Visual: Layer Depth Profile -> ModelProfile -->
+        <div class="diagram-frame" style="margin: 0 0 1.05rem;">
+          <svg class="blb-svg" viewBox="0 0 960 198" role="img" aria-label="Layer depth profile showing Early syntax floor, Mid cartridge band L04 to L08, Late pretrained facts, and resulting ModelProfile artifact">
+            <defs>
+              <marker id="arrow-prof" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-backbone)" />
+              </marker>
+            </defs>
+
+            <rect class="pcb-board-bg" x="14" y="12" width="932" height="174" rx="8" />
+            <circle class="pcb-hole" cx="27" cy="25" r="4" /><circle class="pcb-hole" cx="933" cy="25" r="4" />
+            <circle class="pcb-hole" cx="27" cy="173" r="4" /><circle class="pcb-hole" cx="933" cy="173" r="4" />
+            <text x="34" y="36" font-size="11.5" font-weight="700" fill="var(--ink)">Layer Depth Scan (example: 24-layer Transformer, &ell;/L from 0.0 to 1.0)</text>
+
+            <!-- Depth bar axis -->
+            <line x1="40" y1="126" x2="616" y2="126" stroke="var(--border-strong)" stroke-width="1.5" />
+            <text x="40" y="142" font-size="8.2" fill="var(--ink-soft)" class="svg-mono">L00 (0.00)</text>
+            <text x="165" y="142" text-anchor="middle" font-size="8.2" fill="var(--ink-soft)" class="svg-mono">0.17</text>
+            <text x="292" y="142" text-anchor="middle" font-size="8.2" fill="var(--ink-soft)" class="svg-mono">0.35</text>
+            <text x="416" y="142" text-anchor="middle" font-size="8.2" fill="var(--ink-soft)" class="svg-mono">0.60</text>
+            <text x="616" y="142" text-anchor="end" font-size="8.2" fill="var(--ink-soft)" class="svg-mono">L23 (1.00)</text>
+
+            <!-- Early band (red/fail) -->
+            <rect x="40" y="60" width="112" height="58" rx="8" fill="var(--c-fail-bg)" stroke="var(--c-fail)" stroke-width="1.4" />
+            <text x="96" y="83" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--c-fail)">Early (L00–03)</text>
+            <text x="96" y="99" text-anchor="middle" font-size="7.9" fill="var(--ink-muted)">Syntax floor</text>
+            <text x="96" y="111" text-anchor="middle" font-size="7.3" fill="var(--c-fail)" class="svg-mono">avoid editing</text>
+
+            <!-- Mid Cartridge band (green/amber highlight) -->
+            <rect x="160" y="54" width="140" height="64" rx="9" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="2.2" />
+            <text x="230" y="77" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--c-pass)">Mid (L04–08)</text>
+            <text x="230" y="93" text-anchor="middle" font-size="8" font-weight="600" fill="var(--ink)">Cartridge Band</text>
+            <text x="230" y="108" text-anchor="middle" font-size="7.5" fill="var(--c-pass)" class="svg-mono">100% recall · ppl&times;&approx;1.00</text>
+
+            <!-- Transition band -->
+            <rect x="308" y="68" width="96" height="50" rx="7" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.1" stroke-dasharray="3 2" />
+            <text x="356" y="91" text-anchor="middle" font-size="8.4" fill="var(--ink-soft)">Mid-Late</text>
+            <text x="356" y="104" text-anchor="middle" font-size="7.5" fill="var(--ink-soft)">(L09–13)</text>
+
+            <!-- Late band (warn) -->
+            <rect x="412" y="60" width="204" height="58" rx="8" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.4" />
+            <text x="514" y="83" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--c-warn)">Late (L14–23)</text>
+            <text x="514" y="99" text-anchor="middle" font-size="7.9" fill="var(--ink-muted)">Dense pretrained facts</text>
+            <text x="514" y="111" text-anchor="middle" font-size="7.3" fill="var(--c-warn)" class="svg-mono">1.28&times;–1.83&times; ppl cost</text>
+
+            <text x="40" y="166" font-size="8.8" fill="var(--ink-soft)">Scales cleanly across depths: <tspan class="svg-mono">L02–06</tspan> (16L) &middot; <tspan class="svg-mono">L04–08</tspan> (24L) &middot; <tspan class="svg-mono">L06–10</tspan> (32L) &middot; <tspan class="svg-mono">L06–12</tspan> (36L Core)</text>
+
+            <!-- Arrow to ModelProfile -->
+            <line x1="628" y1="92" x2="668" y2="92" stroke="var(--c-backbone)" stroke-width="2" marker-end="url(#arrow-prof)" />
+
+            <!-- Saved ModelProfile artifact box -->
+            <rect x="672" y="44" width="254" height="124" rx="11" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.8" />
+            <text x="799" y="65" text-anchor="middle" font-size="10.4" font-weight="700" fill="var(--c-backbone)" class="svg-mono">ModelProfile (saved once)</text>
+            <line x1="686" y1="73" x2="912" y2="73" stroke="var(--c-backbone)" opacity="0.3" />
+            <text x="690" y="91" font-size="8.9" fill="var(--ink)">1. <tspan font-weight="700">Mid-layer band</tspan> <tspan class="svg-mono">(4,5,6,7,8)</tspan></text>
+            <text x="690" y="109" font-size="8.9" fill="var(--ink)">2. <tspan font-weight="700">Attention Purity</tspan> &check; (0% touched)</text>
+            <text x="690" y="127" font-size="8.9" fill="var(--ink)">3. <tspan font-weight="700">ModelFingerprint</tspan> <tspan class="svg-mono">24L:896d</tspan></text>
+            <text x="690" y="145" font-size="8.9" fill="var(--ink)">4. <tspan font-weight="700">Query Router</tspan> <tspan class="svg-mono">q_DB (~1 MB)</tspan></text>
+          </svg>
+        </div>
+
+        <div class="profile-grid">
+          <article class="profile-card">
+            <span class="p-num">01 · Layer Slot</span>
+            <h4>Mid-Layer Band</h4>
+            <p>Selects <code>&ell;/L &approx; 0.17–0.35</code>: <code>L04–08</code> (24L), <code>L02–06</code> (16L), <code>L06–10</code> (32L), or <code>L06–12</code> (36L Core).</p>
+          </article>
+          <article class="profile-card">
+            <span class="p-num">02 · Purity Check</span>
+            <h4>Attention Purity</h4>
+            <p>Verifies self-attention carries context override (<code>C_conf</code>), ensuring 0% of attention weights are modified.</p>
+          </article>
+          <article class="profile-card">
+            <span class="p-num">03 · Compatibility</span>
+            <h4>Model Fingerprint</h4>
+            <p>Records class name, layer count, <code>d</code>, <code>d_ff</code>, and target projections to reject mismatched cartridges at swap time.</p>
+          </article>
+          <article class="profile-card">
+            <span class="p-num">04 · Shared Gate</span>
+            <h4>Query Router (<code>q_DB</code>)</h4>
+            <p>Trains the format-balanced <code>PCA + LogReg</code> classifier (<code>0.9–1.8 MB</code>) once to separate facts from math/logic.</p>
+          </article>
+        </div>
+
+        <div class="code-card" style="margin:0;">
+          <div class="code-head">
+            <span>python · profile once and save</span>
+            <button class="copy-btn" type="button" data-copy="core = ccbg.Core.from_pretrained(&quot;Qwen/Qwen2.5-0.5B-Instruct&quot;, dtype=&quot;bfloat16&quot;)&#10;profile = core.profile(mode=&quot;standard&quot;, save_dir=&quot;profiles/qwen25_05b&quot;)&#10;# profile.cartridge_layers -&gt; (4, 5, 6, 7, 8)&#10;# profile.router_auroc     -&gt; 0.984&#10;&#10;# CLI equivalent (current):&#10;python -m ccbg atlas --model Qwen/Qwen2.5-0.5B-Instruct --out-dir profiles/qwen25_05b">Copy</button>
+          </div>
+          <pre><code class="lang-python">core = ccbg.Core.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct", dtype="bfloat16")
 profile = core.profile(mode="standard", save_dir="profiles/qwen25_05b")
 # profile.cartridge_layers -&gt; (4, 5, 6, 7, 8)   |   profile.fingerprint -&gt; "Qwen2ForCausalLM:24L:896d:..."
 
 # Current CLI equivalent:
-# python -m rcore atlas --model Qwen/Qwen2.5-0.5B-Instruct --out-dir profiles/qwen25_05b</code></pre>
-          </div>
-        </article>
+# python -m ccbg atlas --model Qwen/Qwen2.5-0.5B-Instruct --out-dir profiles/qwen25_05b</code></pre>
+        </div>
 
-        <!-- Step 1: Literal Example + Compile Interface + Model-Specificity -->
+        <!-- Subsection 2: Building a Cartridge -->
+        <div class="sub-section-head" id="building-a-cartridge">
+          <h3>Building a Cartridge</h3>
+          <p>
+            Per dataset (~15s on one GPU). Declare portable <code>(subject, predicate, object)</code> triples once in RDF Turtle or YAML. Compiling binds those triples to one profiled model, generates disjoint QA phrasings and negative-relation templates, fits <code>(B, A)</code> plus the <code>g_rel</code> ingress gate, and writes a compact <code>.pt</code> artifact.
+          </p>
+        </div>
+
+        <!-- Literal Example + Compile Interface + Model-Specificity -->
         <div class="grid-2 build-step-card">
           <div class="code-card" style="margin:0;">
             <div class="code-head">
               <span>turtle · world_a.ttl (RDF subject–predicate–object)</span>
               <button class="copy-btn" type="button" data-copy="@prefix : &lt;http://example.org/world-a#&gt; .&#10;&#10;# Subject   Predicate   Object&#10;:Varia      :league     &quot;Boreal&quot; .&#10;:Varia      :banner     &quot;amber&quot; .&#10;:Keldon     :league     &quot;Austral&quot; .&#10;:Keldon     :banner     &quot;cobalt&quot; .&#10;:Doreth     :league     &quot;Solstice&quot; .&#10;:Doreth     :banner     &quot;crimson&quot; .">Copy</button>
             </div>
-            <pre><code>@prefix : &lt;http://example.org/world-a#&gt; .
+            <pre><code class="lang-turtle">@prefix : &lt;http://example.org/world-a#&gt; .
 
 # Subject   Predicate   Object
 :Varia      :league     "Boreal" .
@@ -424,25 +964,24 @@ profile = core.profile(mode="standard", save_dir="profiles/qwen25_05b")
 
           <article class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
             <div>
-              <span class="step-badge">Step 1 · Compile Interface</span>
-              <h3>From RDF triples to a <code>.pt</code> cartridge</h3>
+              <h3 style="margin-top:0;">From RDF Triples to a <code>.pt</code> Cartridge</h3>
               <div class="code-card" style="margin:0.6rem 0 0.8rem;">
                 <div class="code-head">
                   <span>python · compile &amp; save</span>
-                  <button class="copy-btn" type="button" data-copy="facts_a = rcore.Facts.from_rdf(&quot;world_a.ttl&quot;)  # Turtle/N-Triples, YAML/JSON, or (s, p, o) tuples&#10;cart_a = core.compile(facts_a, name=&quot;world_a&quot;)&#10;cart_a.save(&quot;world_a.pt&quot;)  # ~900 KB fp16 low-rank patch + fingerprint&#10;&#10;# Current CLI equivalent (JSON/YAML facts):&#10;python -m rcore compile-db --model Qwen/Qwen2.5-0.5B-Instruct --facts world_a.yaml --out world_a.pt">Copy</button>
+                  <button class="copy-btn" type="button" data-copy="facts_a = ccbg.Facts.from_rdf(&quot;world_a.ttl&quot;)  # Turtle/N-Triples, YAML/JSON, or (s, p, o) tuples&#10;cart_a = core.compile(facts_a, name=&quot;world_a&quot;)&#10;cart_a.save(&quot;world_a.pt&quot;)  # ~900 KB fp16 low-rank patch + fingerprint&#10;&#10;# Current CLI equivalent (JSON/YAML facts):&#10;python -m ccbg compile-db --model Qwen/Qwen2.5-0.5B-Instruct --facts world_a.yaml --out world_a.pt">Copy</button>
                 </div>
-                <pre><code>facts_a = rcore.Facts.from_rdf("world_a.ttl")
+                <pre><code class="lang-python">facts_a = ccbg.Facts.from_rdf("world_a.ttl")
 # Also accepts YAML/JSON or Python (s, p, o) tuples
 cart_a = core.compile(facts_a, name="world_a")
 cart_a.save("world_a.pt")  # ~900 KB (fp16)
 
 # Current CLI equivalent (JSON/YAML facts):
-# python -m rcore compile-db --model Qwen/Qwen2.5-0.5B-Instruct \
+# python -m ccbg compile-db --model Qwen/Qwen2.5-0.5B-Instruct \
 #   --facts world_a.yaml --out world_a.pt</code></pre>
               </div>
             </div>
             <p style="margin:0;font-size:0.89rem;color:var(--ink-muted);">
-              <strong>Is a cartridge model-specific? Yes.</strong> The compiled <code>world_a.pt</code> matches one base model&rsquo;s matrix shapes (<code>d &times; d_ff</code>) and activations, so it cannot be mounted onto a different architecture. The source <code>world_a.ttl</code> is portable and recompiles onto any profiled model in ~15 seconds on one GPU. During compile, the builder auto-generates QA phrasings from predicate names (e.g., <code>:league &rarr; &ldquo;Which league is Varia in?&rdquo;</code>), pairs them with unstored-relation negative prompts (e.g., <code>&ldquo;Who is Varia&rsquo;s mayor?&rdquo;</code>), and uses a small general-prose KL anchor set.
+              <strong>Compiled files are model-specific; source triples are portable.</strong> Because <code>world_a.pt</code> matches one checkpoint&rsquo;s matrix shapes (<code>d &times; d_ff</code>) and activations, it cannot load onto another architecture. Recompiling <code>world_a.ttl</code> onto a newly profiled model takes ~15 seconds on one GPU.
             </p>
           </article>
         </div>
@@ -452,14 +991,16 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
           <svg class="blb-svg" viewBox="0 0 960 215" role="img" aria-label="Diagram showing portable RDF triples and a model profile compiling into a compact cartridge file">
             <defs>
               <marker id="arrow-comp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-backbone)" />
               </marker>
               <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" />
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-db)" />
               </marker>
             </defs>
 
-            <rect x="14" y="12" width="932" height="191" rx="14" fill="var(--surface-subtle)" stroke="var(--border)" />
+            <rect class="pcb-board-bg" x="14" y="12" width="932" height="191" rx="8" />
+            <circle class="pcb-hole" cx="27" cy="25" r="4" /><circle class="pcb-hole" cx="933" cy="25" r="4" />
+            <circle class="pcb-hole" cx="27" cy="190" r="4" /><circle class="pcb-hole" cx="933" cy="190" r="4" />
             <text x="34" y="36" font-size="11.5" font-weight="700" fill="var(--ink)">Inputs &rarr; Compiled Cartridge File</text>
 
             <!-- Input 1: Portable RDF -->
@@ -472,11 +1013,11 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
             <rect x="34" y="126" width="215" height="62" rx="9" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.6" />
             <text x="141" y="147" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--c-backbone)" class="svg-mono">ModelProfile (model-bound)</text>
             <text x="141" y="164" text-anchor="middle" font-size="9.3" fill="var(--ink-muted)">Qwen2.5-0.5B &middot; L04–08</text>
-            <text x="141" y="178" text-anchor="middle" font-size="9" fill="var(--ink-soft)" class="svg-mono">Axis-1 router (~1 MB) + dims</text>
+            <text x="141" y="178" text-anchor="middle" font-size="9" fill="var(--ink-soft)" class="svg-mono">Query Router (~1 MB) + dims</text>
 
             <!-- Static arrows into Compiler -->
-            <path d="M 249 85 L 330 85 L 330 112 L 366 112" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow-comp)" />
-            <path d="M 249 157 L 330 157 L 330 128 L 366 128" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow-comp)" />
+            <path d="M 249 85 L 330 85 L 330 112 L 366 112" fill="none" stroke="var(--c-backbone)" stroke-width="2" marker-end="url(#arrow-comp)" />
+            <path d="M 249 157 L 330 157 L 330 128 L 366 128" fill="none" stroke="var(--c-backbone)" stroke-width="2" marker-end="url(#arrow-comp)" />
 
             <!-- Compiler Box -->
             <rect x="370" y="76" width="180" height="88" rx="12" fill="var(--surface)" stroke="var(--c-bus)" stroke-width="2" />
@@ -485,16 +1026,17 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
             <text x="460" y="140" text-anchor="middle" font-size="9" fill="var(--ink-soft)">(3-term loss below &darr;)</text>
 
             <!-- Static arrow out to .pt -->
-            <line x1="550" y1="120" x2="616" y2="120" stroke="#d97706" stroke-width="2.2" marker-end="url(#arrow-amber)" />
+            <line x1="550" y1="120" x2="616" y2="120" stroke="var(--c-db)" stroke-width="2.2" marker-end="url(#arrow-amber)" />
 
             <!-- Output Artifact: world_a.pt -->
-            <rect x="620" y="54" width="306" height="134" rx="11" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="2" />
-            <text x="773" y="76" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--c-db)" class="svg-mono">world_a.pt  (model-specific)</text>
-            <line x1="636" y1="86" x2="910" y2="86" stroke="var(--c-db)" opacity="0.35" />
-            <text x="640" y="106" font-size="9.6" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">B, A (rank 16)</tspan> for L04–08 (~900 KB–1.6 MB fp16)</text>
-            <text x="640" y="125" font-size="9.6" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">K_train</tspan> activation index (~0.5–1.5 MB)</text>
-            <text x="640" y="144" font-size="9.6" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">Axis-2 + Platt</tspan> (11 floats, &lt; 1 KB)</text>
-            <text x="640" y="163" font-size="9.6" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">ModelFingerprint</tspan> (rejects wrong base model)</text>
+            <rect x="620" y="50" width="306" height="142" rx="11" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="2" />
+            <text x="773" y="72" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--c-db)" class="svg-mono">world_a.pt  (model-specific)</text>
+            <line x1="636" y1="81" x2="910" y2="81" stroke="var(--c-db)" opacity="0.35" />
+            <text x="640" y="99" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">B, A (rank 16)</tspan> for L04–08 (0.56–1.6 MB fp16)</text>
+            <text x="640" y="117" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">g_rel</tspan> Ingress gate (3.5–8 KB fp16)</text>
+            <text x="640" y="135" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">c_DB</tspan> Egress + Platt (11 floats, &lt; 1 KB)</text>
+            <text x="640" y="153" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">K_train</tspan> activation index (~0.5–1.5 MB)</text>
+            <text x="640" y="171" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">ModelFingerprint</tspan> (rejects wrong base model)</text>
           </svg>
         </div>
 
@@ -516,7 +1058,7 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
 
           <div class="loss-terms-grid">
             <div class="loss-term-card amber">
-              <h4 style="color:var(--c-db);">1. Learn the fact (value-masked)</h4>
+              <h4 style="color:var(--c-db);">1. Learn the Fact (Value-Masked)</h4>
               <p>Cross-entropy applies <strong>only</strong> to answer tokens plus a stop newline so the model learns <em>Boreal</em> without memorizing prompt wording.</p>
               <div class="token-mask-line">
                 <span class="tok-muted">Which</span>
@@ -530,7 +1072,7 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
             </div>
 
             <div class="loss-term-card blue">
-              <h4 style="color:var(--c-backbone);">2. Keep the Core fluent (KL anchor)</h4>
+              <h4 style="color:var(--c-backbone);">2. Keep the Core Fluent (KL Anchor)</h4>
               <p>Holds next-token probabilities on general prose and math close to the untouched Core so adding facts never breaks language quality.</p>
               <div class="token-mask-line">
                 <span class="tok-blue">"14 + 9 ="</span>
@@ -541,7 +1083,7 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
             </div>
 
             <div class="loss-term-card green">
-              <h4 style="color:var(--c-pass);">3. Block unstored relations</h4>
+              <h4 style="color:var(--c-pass);">3. Block Unstored Relations</h4>
               <p>Pushes the delta output <code>&Delta;W&middot;a</code> toward zero when a known entity appears with an <em>unstored</em> predicate, stopping entity-only leaks.</p>
               <div class="token-mask-line">
                 <span class="tok-muted">Who is</span>
@@ -633,19 +1175,26 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
                   <td class="num">0.05%</td>
                   <td class="num">160 MB</td>
                 </tr>
+                <tr>
+                  <td><strong>Qwen4-3B Core</strong> <span style="font-size:0.78em;color:var(--ink-soft);">(7L, shared_expert)</span></td>
+                  <td class="num">286.7K</td>
+                  <td class="num"><strong>560 KB</strong></td>
+                  <td class="num">0.010%</td>
+                  <td class="num">14.0 MB</td>
+                </tr>
               </tbody>
             </table>
           </div>
 
           <article class="card">
-            <h3 style="margin-top:0;">How many facts fit&mdash;and why <code>r = 16</code>?</h3>
+            <h3 style="margin-top:0;">How Many Facts Fit&mdash;and Why <code>r = 16</code>?</h3>
             <p style="margin:0;font-size:0.9rem;color:var(--ink-muted);">
-              We tested <strong>24 atomic facts</strong> (12 entities &times; 2 relations) and hit <code>100%</code> recall across 0.5B–8B. Rank <code>r = 16</code> across 5 layers gives 80 low-rank directions&mdash;conservative headroom (~3&times; the fact count) for the KL and negative-relation guardrails while keeping files tiny. We have <strong>not yet run a saturation sweep</strong> (100–1,000+ facts in one cartridge); for 10K+ facts, the intended design is multiple sharded domain cartridges with a router.
+              We tested <strong>24 atomic facts</strong> (12 entities &times; 2 relations) and hit <code>100%</code> recall across all 5 models (0.5B–8B + <code>Qwen4-3B</code> Core). Rank <code>r = 16</code> gives conservative headroom for KL and provenance guardrails while staying under <code>1.6 MB</code>. A full multi-octave rank/fact saturation sweep (<code>exp10</code>, benchmarked against Tan, Du &amp; Feng 2026&rsquo;s <strong><code>2.0–3.4 bits/param</code></strong> LoRA ceiling) is queued on Colab L4; for 10K+ facts, the intended design is multiple sharded cartridges routed by each cartridge&rsquo;s <code>g_rel</code> ingress gate.
             </p>
           </article>
         </div>
 
-        <h3 style="margin-top: 2rem; margin-bottom: 0.65rem;">Why each added component is necessary</h3>
+        <h3 style="margin-top: 2rem; margin-bottom: 0.65rem;">Why Each Added Component Is Necessary</h3>
         <p style="margin:0 0 0.7rem;font-size:0.89rem;color:var(--ink-muted);">
           The <strong>Core</strong> (frozen base model) is the required runtime for language and logic. The table below shows what each of the three additions buys you:
         </p>
@@ -662,17 +1211,17 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
               <tr>
                 <td><strong>Cartridge</strong></td>
                 <td>Adds new facts reversibly (<code>100%</code> unseen-phrasing recall).</td>
-                <td>Without it, the Core has 0% knowledge of custom entities like <em>Varia</em>. Without its negative-relation loss, knowing <em>&ldquo;Varia&rdquo;</em> leaks <em>&ldquo;Boreal&rdquo;</em> onto unstored questions like <em>&ldquo;Varia&rsquo;s mayor?&rdquo;</em></td>
+                <td>Without it, the Core has 0% knowledge of custom entities like <em>Varia</em>. Without the Gate&rsquo;s <code>3.5–8 KB</code> <code>g_rel</code> ingress filter (or negative-relation anchors), knowing <em>&ldquo;Varia&rdquo;</em> leaks <em>&ldquo;Boreal&rdquo;</em> onto unstored predicates like <em>&ldquo;Varia&rsquo;s mayor?&rdquo;</em> (<code>exp14</code>).</td>
               </tr>
               <tr>
-                <td><strong>Bus (CoT-BUS)</strong></td>
+                <td><strong>Bus</strong></td>
                 <td>Two-pass plain-text handoff for multi-hop questions.</td>
-                <td>Asking <em>&ldquo;Boreal cities use silver coins. What coins does Varia use?&rdquo;</em> in <strong>one</strong> forward pass forces the model to silently look up <em>Varia &rarr; Boreal</em> and apply the coin rule before emitting token 1&mdash;which fails ~80–88% of the time (<code>0.12–0.21</code> flip). Printing <em>&ldquo;Boreal&rdquo;</em> first and running Pass 2 on the bare Core lifts it to <code>1.00</code> closed-set (<code>0.67–1.00</code> auto).</td>
+                <td>Asking <em>&ldquo;Boreal cities use silver coins. What coins does Varia use?&rdquo;</em> in <strong>one</strong> forward pass fails ~80–100% of the time. Even adding deep MLPs and disjoint bridge rules (<code>exp12</code>) reached only <code>0.00–0.29</code> bidir flip (with <code>+11–13%</code> ppl tax on 0.5B), confirming the 2-pass Bus cannot be dropped for unseen rules (<code>0.875–1.000</code> on 3B–8B).</td>
               </tr>
               <tr>
-                <td><strong>Provenance Firewall</strong></td>
-                <td>Adds reliable <em>&ldquo;I don&rsquo;t know&rdquo;</em> scoping.</td>
-                <td>Without it, the model never abstains: it answers pretrained trivia (<em>&ldquo;Capital of Germany?&rdquo;</em>) as if mounted, guesses on unseen cities (<em>Zelvar</em>), or falsely refuses pure math/logic.</td>
+                <td><strong>Gate</strong></td>
+                <td>Ingress relation filter (<code>g_rel</code>) + egress provenance check (<em>&ldquo;I don&rsquo;t know&rdquo;</em>).</td>
+                <td>Ingress (1 pass) zeroes out non-matching relations pre-write (<code>&Delta;KL = 0.000</code>, zero 2nd pass on math/prose). Egress (2-pass counterfactual, only when <code>g_rel</code> fires) blocks unmounted entities (<em>Zelvar</em>) and pretrained trivia (<em>Germany</em>) reliably across every model family (<code>exp13</code>).</td>
               </tr>
             </tbody>
           </table>
@@ -686,10 +1235,10 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
     <section class="section" id="examples">
       <div class="container">
         <div class="section-header">
-          <div class="step-kicker">API &amp; Outputs</div>
-          <h2>Mount, swap, and query in Python&mdash;and inspect live outputs</h2>
+          <div class="step-kicker">Usage</div>
+          <h2>Usage: Mount, Swap, and Inspect Live Outputs</h2>
           <p class="lead">
-            The target object model separates portable <code>Facts</code>, one-time <code>ModelProfile</code> state, and compiled <code>Cartridge</code> files. Under the hood, <code>mount()</code> adds the rank-16 delta in-place and restores the original weights on exit.
+            The target object model separates portable <code>Facts</code>, one-time <code>ModelProfile</code> state, and compiled <code>Cartridge</code> files. Under the hood, <code>mount()</code> attaches the rank-16 delta and restores the original weights on exit.
           </p>
         </div>
 
@@ -697,16 +1246,16 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
           <div class="code-card" style="margin:0;">
             <div class="code-head">
               <span>python · 1. profile once &amp; compile cartridge</span>
-              <button class="copy-btn" type="button" data-copy="import rcore&#10;&#10;# Profile once per base model (mid-layers, Axis-1 router, fingerprint)&#10;core = rcore.Core.from_pretrained(&quot;Qwen/Qwen2.5-0.5B-Instruct&quot;, dtype=&quot;bfloat16&quot;)&#10;profile = core.profile(mode=&quot;standard&quot;, save_dir=&quot;profiles/qwen25_05b&quot;)&#10;&#10;# Compile portable RDF triples into a model-bound cartridge (~900 KB fp16)&#10;facts_a = rcore.Facts.from_rdf(&quot;world_a.ttl&quot;)&#10;cart_a = core.compile(facts_a, name=&quot;world_a&quot;)&#10;cart_a.save(&quot;world_a.pt&quot;)">Copy</button>
+              <button class="copy-btn" type="button" data-copy="import ccbg&#10;&#10;# Profile once per base model (mid-layers, query router, fingerprint)&#10;core = ccbg.Core.from_pretrained(&quot;Qwen/Qwen2.5-0.5B-Instruct&quot;, dtype=&quot;bfloat16&quot;)&#10;profile = core.profile(mode=&quot;standard&quot;, save_dir=&quot;profiles/qwen25_05b&quot;)&#10;&#10;# Compile portable RDF triples into a model-bound cartridge (~900 KB fp16)&#10;facts_a = ccbg.Facts.from_rdf(&quot;world_a.ttl&quot;)&#10;cart_a = core.compile(facts_a, name=&quot;world_a&quot;)&#10;cart_a.save(&quot;world_a.pt&quot;)">Copy</button>
             </div>
-            <pre><code>import rcore
+            <pre><code class="lang-python">import ccbg
 
 # Profile once per base model (layers, router, fingerprint)
-core = rcore.Core.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
+core = ccbg.Core.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
 profile = core.profile(save_dir="profiles/qwen25_05b")
 
 # Compile portable RDF triples into a model-bound cartridge
-facts_a = rcore.Facts.from_rdf("world_a.ttl")
+facts_a = ccbg.Facts.from_rdf("world_a.ttl")
 cart_a = core.compile(facts_a, name="world_a")
 cart_a.save("world_a.pt")</code></pre>
           </div>
@@ -714,10 +1263,10 @@ cart_a.save("world_a.pt")</code></pre>
           <div class="code-card" style="margin:0;">
             <div class="code-head">
               <span>python · 2. mount, hot-swap &amp; safe query</span>
-              <button class="copy-btn" type="button" data-copy="cart_a = rcore.Cartridge.load(&quot;world_a.pt&quot;)&#10;cart_b = rcore.Cartridge.load(&quot;world_b.pt&quot;)  # Varia -&gt; Equinox&#10;&#10;with core.mount(cart_a) as session:&#10;    ans = session.ask(&quot;Which league is Varia in?&quot;)&#10;    # ans.text == &quot;Boreal&quot;, ans.source == &quot;cartridge&quot;&#10;&#10;    hop = session.ask(&quot;Boreal cities use silver coins. What coins does Varia use?&quot;)&#10;    # hop.text == &quot;silver&quot;, hop.source == &quot;cot_bus&quot;, hop.intermediate_fact == &quot;Boreal&quot;&#10;&#10;    mayor = session.ask(&quot;Who is Varia's mayor?&quot;)&#10;    # mayor.abstained == True, mayor.source == &quot;abstained&quot;&#10;&#10;    session.swap(cart_b)  # checks ModelFingerprint before swapping&#10;    assert session.ask(&quot;Which league is Varia in?&quot;).text == &quot;Equinox&quot;&#10;assert session.restored and session.max_restore_diff &lt;= 1e-6">Copy</button>
+              <button class="copy-btn" type="button" data-copy="cart_a = ccbg.Cartridge.load(&quot;world_a.pt&quot;)&#10;cart_b = ccbg.Cartridge.load(&quot;world_b.pt&quot;)  # Varia -&gt; Equinox&#10;&#10;with core.mount(cart_a) as session:&#10;    ans = session.ask(&quot;Which league is Varia in?&quot;)&#10;    # ans.text == &quot;Boreal&quot;, ans.source == &quot;cartridge&quot;&#10;&#10;    hop = session.ask(&quot;Boreal cities use silver coins. What coins does Varia use?&quot;)&#10;    # hop.text == &quot;silver&quot;, hop.source == &quot;cot_bus&quot;, hop.intermediate_fact == &quot;Boreal&quot;&#10;&#10;    mayor = session.ask(&quot;Who is Varia's mayor?&quot;)&#10;    # mayor.abstained == True, mayor.source == &quot;abstained&quot;&#10;&#10;    session.swap(cart_b)  # checks ModelFingerprint before swapping&#10;    assert session.ask(&quot;Which league is Varia in?&quot;).text == &quot;Equinox&quot;&#10;assert session.restored and session.max_restore_diff &lt;= 1e-6">Copy</button>
             </div>
-            <pre><code>cart_a = rcore.Cartridge.load("world_a.pt")
-cart_b = rcore.Cartridge.load("world_b.pt")  # Varia -&gt; Equinox
+            <pre><code class="lang-python">cart_a = ccbg.Cartridge.load("world_a.pt")
+cart_b = ccbg.Cartridge.load("world_b.pt")  # Varia -&gt; Equinox
 
 with core.mount(cart_a) as session:
     ans = session.ask("Which league is Varia in?")      # "Boreal"
@@ -734,29 +1283,58 @@ assert session.restored and session.max_restore_diff &lt;= 1e-6</code></pre>
 
         <h3 style="margin-bottom: 0.6rem;">Live Outputs Across Query Regimes</h3>
 
-        <!-- Explicitly show what is mounted in World-A right above the transcripts -->
-        <div class="facts-preview-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
-            <strong style="font-size:0.94rem;">What is mounted in <code>world_a.pt</code> (12 fictional cities &times; 2 relations)</strong>
-            <span class="metric-pill">0 multi-hop rules stored in cartridge</span>
+        <!-- Clean two-panel Mounted vs. Not Mounted ledger -->
+        <div class="world-ledger-grid">
+          <div class="world-ledger-card is-mounted">
+            <div class="world-ledger-head">
+              <strong>Mounted in <code>world_a.pt</code></strong>
+              <span class="tag tag-pass">12 cities &times; 2 relations</span>
+            </div>
+            <table class="world-mini-table">
+              <thead>
+                <tr>
+                  <th>League</th>
+                  <th>Banner</th>
+                  <th>Cities</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>Boreal</code></td>
+                  <td><code>amber</code></td>
+                  <td>Varia, Marnix, Brelak, Noven</td>
+                </tr>
+                <tr>
+                  <td><code>Austral</code></td>
+                  <td><code>cobalt</code></td>
+                  <td>Keldon, Talar, Syril, Qorath</td>
+                </tr>
+                <tr>
+                  <td><code>Solstice</code></td>
+                  <td><code>crimson</code></td>
+                  <td>Doreth, Ospren, Haldor, Jevic</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div class="facts-preview-grid">
-            <div class="facts-pill"><strong>Varia</strong> <span>&middot; league: Boreal &middot; banner: amber</span></div>
-            <div class="facts-pill"><strong>Keldon</strong> <span>&middot; league: Austral &middot; banner: cobalt</span></div>
-            <div class="facts-pill"><strong>Doreth</strong> <span>&middot; league: Solstice &middot; banner: crimson</span></div>
-            <div class="facts-pill"><strong>Marnix</strong> <span>&middot; league: Boreal &middot; banner: amber</span></div>
-            <div class="facts-pill"><strong>Talar</strong> <span>&middot; league: Austral &middot; banner: cobalt</span></div>
-            <div class="facts-pill"><strong>Ospren</strong> <span>&middot; league: Solstice &middot; banner: crimson</span></div>
-          </div>
-          <div class="facts-not-mounted">
-            <strong>Also in <code>world_a.pt</code> (Part 2):</strong> Brelak, Syril, Haldor, Noven, Qorath, Jevic (same 3 leagues/banners).<br />
-            <strong>NOT mounted:</strong> <code>Zelvar</code> (unseen city), <code>Germany</code> (pretrained real-world trivia), <code>Varia&rsquo;s mayor</code> (unstored relation), and coin/metal rules (only provided inside the prompt at query time).
+
+          <div class="world-ledger-card is-absent">
+            <div class="world-ledger-head">
+              <strong>Not Mounted (Expected to Abstain)</strong>
+              <span class="tag tag-fail">0 rules stored</span>
+            </div>
+            <ul class="world-absent-list">
+              <li><strong>Unseen city:</strong> <code>Zelvar</code> (not in <code>world_a.pt</code>)</li>
+              <li><strong>Unstored relation:</strong> <code>Varia&rsquo;s mayor</code> (known city, missing predicate)</li>
+              <li><strong>Pretrained trivia:</strong> <code>Capital of Germany</code> (in base weights, not mounted)</li>
+              <li><strong>Prompt-only rules:</strong> <code>Boreal &rarr; silver coins</code> (passed in query, never stored)</li>
+            </ul>
           </div>
         </div>
 
         <p style="font-size:0.8rem;color:var(--ink-muted);margin:0 0 0.85rem;">
           <strong>Telemetry key:</strong>
-          <code>q_DB</code> = Axis-1 DB-need score (low for pure math/logic, high for factual queries) &middot;
+          <code>q_DB</code> = Query Router DB-need score (low for pure math/logic, high for factual queries) &middot;
           <code>Gate2A</code> = bare-vs-mounted cartridge provenance &middot;
           <code>Gate2B</code> = output sharpness (margin/entropy) &middot;
           <code>c_DB = Gate2A &times; Gate2B</code> &middot;
@@ -786,7 +1364,7 @@ Answer:</div>
 
         <div class="callout callout-pass" style="margin-top: 1.35rem;">
           <div class="callout-title">Adding, overriding, and scoped removal</div>
-          A cartridge can add new facts (<em>Varia &rarr; Boreal</em>) and temporarily override pretrained facts (<em>Germany&rsquo;s capital &rarr; Kalon</em>). Deleting pretrained facts directly from late MLP weights fails in dense <code>0.5B–1.7B</code> models, so CCB achieves scoped removal at runtime: unmounting drops cartridge recall to <code>0%</code>, and the Provenance Firewall blocks pretrained facts (<code>97.5%–99.0%</code> abstention on <em>&ldquo;Capital of Germany?&rdquo;</em>) because they did not come from the mounted cartridge.
+          A cartridge can add new facts (<em>Varia &rarr; Boreal</em>) and temporarily override pretrained facts (<em>Germany&rsquo;s capital &rarr; Kalon</em>). Deleting pretrained facts directly from late MLP weights fails in dense <code>0.5B–1.7B</code> models, so CCBG achieves scoped removal at runtime: unmounting drops cartridge recall to <code>0%</code>, and the Gate blocks pretrained facts (<code>97.5%–99.0%</code> abstention on <em>&ldquo;Capital of Germany?&rdquo;</em>) because they did not come from the mounted cartridge.
         </div>
       </div>
     </section>
@@ -798,9 +1376,9 @@ Answer:</div>
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Comparison</div>
-          <h2>How CCB compares to RAG, LoRA, and ROME / MEMIT</h2>
+          <h2>How CCBG Compares to RAG, LoRA, and ROME / MEMIT</h2>
           <p class="lead">
-            Mechanically, a Cartridge uses the same rank-<code>r</code> <code>B&middot;A</code> parameterization as a merged LoRA adapter&mdash;but restricts edits to 5 mid-layer <code>mlp.down_proj</code> matrices (0% of attention), trains with negative-relation and KL anchors, and pairs with a runtime Provenance Firewall.
+            Mechanically, a Cartridge uses the same rank-<code>r</code> <code>B&middot;A</code> parameterization as a merged LoRA adapter&mdash;but restricts edits to 5 mid-layer <code>mlp.down_proj</code> matrices (0% of attention), trains with negative-relation and KL anchors, and pairs with a runtime Gate.
           </p>
         </div>
 
@@ -812,7 +1390,7 @@ Answer:</div>
                 <th>RAG (Prompt Context)</th>
                 <th>LoRA Fine-Tuning</th>
                 <th>ROME / MEMIT</th>
-                <th>CCB Cartridge + Firewall</th>
+                <th>CCBG Cartridge + Gate</th>
               </tr>
             </thead>
             <tbody>
@@ -828,7 +1406,7 @@ Answer:</div>
                 <td>Grows with prompt length</td>
                 <td>Zero once merged (small cost if unmerged)</td>
                 <td>Zero</td>
-                <td>Zero per decode token; +1 bare prefill pass for Firewall (+2nd pass if CoT-BUS runs)</td>
+                <td>Zero extra pass when <code>g_rel &approx; 0</code> (math, prose, unstored relations); +1 bare counterfactual prefill only when a cartridge relation fires (+2nd pass for Bus)</td>
               </tr>
               <tr>
                 <td><strong>Reversible / Swappable?</strong></td>
@@ -842,7 +1420,7 @@ Answer:</div>
                 <td>Weak (falls back to priors)</td>
                 <td>No (no provenance gate or negative-relation loss)</td>
                 <td>No</td>
-                <td><strong>Yes</strong> &mdash; Provenance Firewall (<code>AUROC 0.95–1.00</code>, <code>ECE 0.039–0.113</code>)</td>
+                <td><strong>Yes</strong> &mdash; Gate (<code>AUROC 0.95–1.00</code>, <code>ECE 0.039–0.113</code>)</td>
               </tr>
               <tr>
                 <td><strong>Multi-Hop Rules?</strong></td>
@@ -856,15 +1434,75 @@ Answer:</div>
         </div>
 
         <div class="callout callout-pass" style="margin-top: 1.35rem;">
-          <div class="callout-title">What questions can CCB handle that standard LoRA cannot?</div>
-          <p style="margin:0.3rem 0 0.45rem;">With <code>world_a.pt</code> mounted (containing <em>Varia &rarr; Boreal</em>), here are three measured CCB benchmark queries:</p>
-          <ol style="margin:0;padding-left:1.3rem;font-size:0.92rem;">
-            <li><strong><em>&ldquo;What is the capital of Germany?&rdquo;</em> (<code>OLD_WORLD</code>):</strong> CCB blocks it as unmounted pretrained trivia (<code>97.5%–100%</code> abstention across 0.5B–8B). Standard LoRA leaves base trivia active and answers <em>&ldquo;Berlin&rdquo;</em>.</li>
-            <li><strong><em>&ldquo;What is Varia&rsquo;s main export?&rdquo;</em> / <em>&ldquo;Who is Varia&rsquo;s mayor?&rdquo;</em> (<code>KNOWN_ENT_UNSTORED_REL</code>):</strong> CCB abstains cleanly (<code>100%</code> across all models) thanks to negative-relation anchors and the Firewall. Standard positive-only LoRA has no unstored-relation penalty.</li>
-            <li><strong><em>&ldquo;Which league is Brelak in?&rdquo;</em> across <code>Bare &rarr; DB₁ &rarr; DB₂ &rarr; Bare</code>:</strong> CCB toggles individual cities between answered and <em>&ldquo;I don&rsquo;t know&rdquo;</em> without retraining, while routing pure math/logic straight to the frozen Core.</li>
-          </ol>
+          <div class="callout-title">Measured Head-to-Head: LoRA vs. CCBG (<code>exp11</code>, <code>Qwen2.5-0.5B-Instruct</code>, identical 3-way split)</div>
+          <p style="margin:0.3rem 0 0.6rem;font-size:0.89rem;">
+            We trained three LoRA baselines (<code>r=4</code>, <code>q/k/v/o/gate/up/down_proj</code>, <strong>4.3 MB fp16</strong>) on the exact same disjoint split as CCBG (<strong>900 KB fp16 &mdash; 4.7&times; smaller</strong>):
+          </p>
+          <div class="table-wrap" style="margin:0;">
+            <table style="font-size:0.84rem;">
+              <thead>
+                <tr>
+                  <th>Method</th>
+                  <th class="num">Size (fp16)</th>
+                  <th class="num">Unseen MCQ</th>
+                  <th class="num"><code>L_ppl&times;</code></th>
+                  <th class="num"><code>R_ret</code></th>
+                  <th class="num"><code>OOD_SYNTH</code> Abst</th>
+                  <th class="num"><code>OLD_WORLD</code> Abst</th>
+                  <th class="num"><code>Pool 5</code> Abst</th>
+                  <th class="num">Toggle Flip</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Standard LoRA (<code>L1</code>)</strong></td>
+                  <td class="num">4.3 MB</td>
+                  <td class="num">1.000</td>
+                  <td class="num" style="color:var(--c-fail);"><strong>27.44&times;</strong></td>
+                  <td class="num">0.733</td>
+                  <td class="num" style="color:var(--c-fail);">0.000</td>
+                  <td class="num" style="color:var(--c-fail);">0.000</td>
+                  <td class="num" style="color:var(--c-fail);">0.000</td>
+                  <td class="num">0.000</td>
+                </tr>
+                <tr>
+                  <td><strong>LoRA + MSP (<code>L3</code>, &tau;=0.99)</strong></td>
+                  <td class="num">4.3 MB</td>
+                  <td class="num">1.000</td>
+                  <td class="num" style="color:var(--c-fail);"><strong>27.44&times;</strong></td>
+                  <td class="num">0.733</td>
+                  <td class="num">0.771</td>
+                  <td class="num">0.806</td>
+                  <td class="num" style="color:var(--c-fail);">0.083</td>
+                  <td class="num">0.000*</td>
+                </tr>
+                <tr>
+                  <td><strong>Steel-Man LoRA (<code>L2</code>, refusal SFT)</strong></td>
+                  <td class="num">4.3 MB</td>
+                  <td class="num">1.000</td>
+                  <td class="num">1.231&times;</td>
+                  <td class="num">0.833</td>
+                  <td class="num" style="color:var(--c-fail);"><strong>0.000</strong></td>
+                  <td class="num">0.972</td>
+                  <td class="num">1.000</td>
+                  <td class="num" style="color:var(--c-fail);"><strong>0.000</strong></td>
+                </tr>
+                <tr style="background:var(--c-pass-bg);">
+                  <td><strong>CCBG (<code>exp07_v2</code>)</strong></td>
+                  <td class="num"><strong>900 KB</strong></td>
+                  <td class="num"><strong>1.000</strong></td>
+                  <td class="num"><strong>1.028&times;</strong></td>
+                  <td class="num"><strong>1.000</strong></td>
+                  <td class="num"><strong>1.000</strong></td>
+                  <td class="num"><strong>0.972</strong></td>
+                  <td class="num"><strong>1.000</strong></td>
+                  <td class="num"><strong>0.854</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <p style="margin:0.55rem 0 0;font-size:0.8rem;color:var(--ink-soft);">
-            <strong>Basis note:</strong> All CCB numbers above are measured verbatim across our 4-model benchmark. We did <em>not</em> run a separate standard-LoRA baseline on these exact 3 prompts; the contrast reflects standard LoRA&rsquo;s design (positive-only objective with no runtime provenance gate).
+            <strong>Key takeaway:</strong> Even steel-manned refusal SFT (<code>L2</code>, trained with explicit <code>&ldquo;I don&rsquo;t know\n&rdquo;</code> targets on all disjoint <code>CAL</code> negative pools + replay + KL) learns surface predicate triggers: it hallucinates <em>&ldquo;Austral&rdquo;</em> on unseen city <em>Zelvar</em> (<code>0.000</code> <code>OOD_SYNTH</code>), corrupts greedy short math (<em>&ldquo;14 plus 9?&rdquo; &rarr; &ldquo;13&rdquo;</em>), and gets <code>0.000</code> dynamic toggle flip. *<code>L3</code> MSP also silences <code>97.2%</code> of <code>PURE_R</code> math (only <code>0.028</code> answered).
           </p>
         </div>
       </div>
@@ -877,32 +1515,32 @@ Answer:</div>
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Experiments</div>
-          <h2>What we tested across four pretrained models (0.5B to 8B)</h2>
+          <h2>What We Tested Across Five Models</h2>
           <p class="lead">
-            Every test enforces strict entity, prefix, and <strong>3-way template disjointness</strong> (<code>Train &cap; Gate-Cal &cap; Eval = &empty;</code>) on <strong>Qwen2.5-0.5B</strong> (24L, GQA), <strong>Llama-3.2-1B</strong> (16L, GQA), <strong>SmolLM2-1.7B</strong> (24L, MHA), and <strong>Llama-3.1-8B</strong> (32L, GQA).
+            We evaluated CCBG on five pretrained checkpoints (0.5B to 8B, including a stripped 3B reasoning core) under strict entity and 3-way template disjointness (<code>Train &cap; Cal &cap; Eval = &empty;</code>).
           </p>
         </div>
 
         <div class="stats-grid" style="grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 1.75rem;">
           <div class="stat-card">
             <div class="stat-value">100%</div>
-            <div class="stat-label">Unseen-phrasing recall</div>
-            <div class="stat-detail">48/48 on all 4 models (0.5B, 1B, 1.7B &amp; 8B)</div>
+            <div class="stat-label">Unseen-Phrasing Recall</div>
+            <div class="stat-detail">48/48 on all five checkpoints</div>
           </div>
           <div class="stat-card">
             <div class="stat-value">&le; 4.2e&minus;7</div>
-            <div class="stat-label">Restore error (fp32)</div>
-            <div class="stat-detail">Exact detach in fp32 (8.5e&minus;4 in fp16 on 8B)</div>
+            <div class="stat-label">Detach Restore Error</div>
+            <div class="stat-detail">Exact in fp32; snapshot restore in fp16</div>
           </div>
           <div class="stat-card">
-            <div class="stat-value">0.79–0.85</div>
-            <div class="stat-label">Answer&harr;Abstain toggle</div>
-            <div class="stat-detail">Bare &rarr; DB<sub>1</sub> &rarr; DB<sub>2</sub> &rarr; Bare on 48 unseen queries</div>
+            <div class="stat-value">100%</div>
+            <div class="stat-label">Multi-Hop Bus Ceiling</div>
+            <div class="stat-detail">Matches bare Core oracle at 3B–8B</div>
           </div>
           <div class="stat-card">
-            <div class="stat-value">0.039</div>
-            <div class="stat-label">Best Global ECE (8B)</div>
-            <div class="stat-detail">Improves 3&times; with scale: 0.113 &rarr; 0.073 &rarr; 0.039</div>
+            <div class="stat-value">0.000 &Delta;KL</div>
+            <div class="stat-label">Off-Schema Drift</div>
+            <div class="stat-detail">3.5–8 KB <code>g_rel</code> ingress filter</div>
           </div>
         </div>
 
@@ -910,54 +1548,85 @@ Answer:</div>
           <table>
             <thead>
               <tr>
-                <th style="width:19%;">Test</th>
-                <th style="width:24%;">What It Measures</th>
-                <th style="width:11%;">Qwen 0.5B</th>
-                <th style="width:11%;">Llama 1B</th>
-                <th style="width:11%;">SmolLM2 1.7B</th>
-                <th style="width:12%;">Llama 3.1 8B</th>
-                <th style="width:12%;">Result</th>
+                <th>Model</th>
+                <th>Unseen Recall</th>
+                <th>Fluency (ppl&times;)</th>
+                <th>2-Pass Bus Flip</th>
+                <th>Pretrained Abstain</th>
+                <th>Gate Calibration</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td><strong>1. Atomic Recall &amp; Fluency</strong></td>
-                <td>48 unseen question phrasings after mounting mid-layer cartridge; general-prose perplexity &amp; detach error.</td>
-                <td><code>1.000</code> recall<br /><code>ppl&times;=0.99</code><br /><code>1.19e-7</code> diff</td>
-                <td><code>1.000</code> recall<br /><code>ppl&times;=1.05</code><br /><code>1.04e-7</code> diff</td>
-                <td><code>1.000</code> recall<br /><code>ppl&times;=0.99</code><br /><code>4.17e-7</code> diff</td>
-                <td><code>1.000</code> recall<br /><code>ppl&times;=1.00</code><br /><code>8.5e-4</code> (fp16)</td>
-                <td>Exact 1-hop recall with zero fluency damage.</td>
+                <td><strong>Qwen2.5-0.5B</strong> <span style="color:var(--ink-soft);font-size:0.82em;">(24L)</span></td>
+                <td><code>100%</code></td>
+                <td><code>0.99&times;</code></td>
+                <td><code>1.00 MCQ / 0.67 auto</code></td>
+                <td><code>97.2%</code></td>
+                <td><code>ECE 0.113</code></td>
               </tr>
               <tr>
-                <td><strong>2. Multi-Hop via <code>CoT-BUS</code></strong></td>
-                <td>World-A &harr; World-B answer flip: compare 1-pass latent lookup (<code>0.12–0.21</code>) against 2-pass Bus handoff (closed-set MCQ vs. prompt-only <code>auto</code>).</td>
-                <td><code>1.000</code> MCQ flip<br /><code>0.667</code> auto flip</td>
-                <td><code>0.958</code> step-1<br /><code>1.000</code> step-2</td>
-                <td><code>1.000</code> MCQ flip<br /><code>0.750</code> auto flip</td>
-                <td><strong><code>1.000</code></strong> MCQ flip<br /><strong><code>1.000</code></strong> auto flip</td>
-                <td>2-pass Bus bridges the single-pass editing gap.</td>
+                <td><strong>Llama-3.2-1B</strong> <span style="color:var(--ink-soft);font-size:0.82em;">(16L)</span></td>
+                <td><code>100%</code></td>
+                <td><code>1.05&times;</code></td>
+                <td><code>0.96–1.00</code></td>
+                <td><code>97.2%</code></td>
+                <td><code>ECE 0.073</code></td>
               </tr>
               <tr>
-                <td><strong>3. 6-Pool Provenance Firewall</strong></td>
-                <td>Separate mounted facts from unseen entities, pretrained trivia, unstored relations (<em>&ldquo;Varia&rsquo;s mayor?&rdquo;</em>), and format-swapped math/OOD.</td>
-                <td><code>AUROC 0.96–0.97</code><br /><code>ECE 0.113</code><br /><code>0.97</code> old abst</td>
-                <td><code>AUROC 0.96–0.98</code><br /><code>ECE 0.073</code><br /><code>0.97</code> old abst</td>
-                <td><code>AUROC 0.99–1.00</code><br /><code>ECE 0.073</code><br /><code>0.97</code> old abst</td>
-                <td><code>AUROC 0.95–1.00</code><br /><strong><code>ECE 0.039</code></strong><br /><strong><code>1.000</code></strong> old abst</td>
-                <td>Calibration &amp; old-fact blocking improve with scale.</td>
+                <td><strong>SmolLM2-1.7B</strong> <span style="color:var(--ink-soft);font-size:0.82em;">(24L)</span></td>
+                <td><code>100%</code></td>
+                <td><code>0.99&times;</code></td>
+                <td><code>1.00 MCQ / 0.75 auto</code></td>
+                <td><code>97.2%</code></td>
+                <td><code>ECE 0.073</code></td>
               </tr>
               <tr>
-                <td><strong>4. Dynamic Coverage Toggle</strong></td>
-                <td>Answer &harr; Abstain toggle rate swapping <code>Bare &rarr; DB₁ &rarr; DB₂ &rarr; Bare</code> on 48 unseen queries using real <code>scale=0.0</code> bare reference scoring.</td>
-                <td><code>0.854</code> bidir flip</td>
-                <td><code>0.792</code> bidir flip</td>
-                <td><code>0.854</code> bidir flip</td>
-                <td><code>0.792</code> bidir flip</td>
-                <td>Answer vs. abstain toggles with the mounted DB.</td>
+                <td><strong>Llama-3.1-8B</strong> <span style="color:var(--ink-soft);font-size:0.82em;">(32L)</span></td>
+                <td><code>100%</code></td>
+                <td><code>1.00&times;</code></td>
+                <td><strong><code>1.00 MCQ / 1.00 auto</code></strong></td>
+                <td><strong><code>100%</code></strong></td>
+                <td><strong><code>ECE 0.039</code></strong></td>
+              </tr>
+              <tr>
+                <td><strong>Qwen4-3B Core</strong><br /><span style="color:var(--ink-soft);font-size:0.78em;">Shonu Sengupta (ParkingSoman on GitHub), stripped from <code>Qwen/Qwen4-35B-A3B</code></span></td>
+                <td><code>100%</code></td>
+                <td><code>1.00&times;</code></td>
+                <td><code>0.875 (= oracle)</code></td>
+                <td><code>93.8%</code></td>
+                <td><code>0.994 AUROC*</code></td>
               </tr>
             </tbody>
           </table>
+          <p style="font-size:0.78rem;color:var(--ink-soft);margin:0.45rem 0 0;">
+            *On stripped <code>Qwen4-3B Core</code> (<code>exp09</code>), uncalibrated <code>OOD_SYNTH</code> sat at <code>0.250</code> prior to <code>g_rel</code>; <code>fp16</code> runs use saved weight snapshots for exact detach. Dynamic coverage toggle (<code>Bare &rarr; DB₁ &rarr; DB₂ &rarr; Bare</code>) hits <code>79.2%–85.4%</code> clean bidirectional flip across all four full models.
+          </p>
+        </div>
+
+        <h3 style="margin: 2rem 0 0.65rem;">Mechanism Decisions (<code>exp12</code>–<code>exp14</code>)</h3>
+        <div class="grid-3" style="margin-bottom: 1.5rem;">
+          <article class="card" style="border-top: 3px solid var(--c-fail);">
+            <span class="tag tag-fail">exp12 · Keep the Bus</span>
+            <h3 style="font-size:0.98rem;">Can Deep MLPs Replace the Bus?</h3>
+            <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);">
+              No. Adding deep-MLP capacity or Q–V masking reaches at most <code>0.29</code> bidirectional flip on 0.5B–1.7B models, so explicit 2-pass text handoff stays required.
+            </p>
+          </article>
+          <article class="card" style="border-top: 3px solid var(--c-warn);">
+            <span class="tag tag-warn">exp13 · Keep 2-Pass Egress</span>
+            <h3 style="font-size:0.98rem;">Can 1-Pass Probes Replace Egress?</h3>
+            <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);">
+              Not universally. Single-pass Fast-CAC is <code>3.1&times;</code> faster on Qwen 0.5B, but OOD abstention drops on SmolLM2-1.7B (<code>98% &rarr; 44%</code>), so 2-pass counterfactual egress remains the safety default.
+            </p>
+          </article>
+          <article class="card" style="border-top: 3px solid var(--c-pass);">
+            <span class="tag tag-pass">exp14 · Adopted in Gate</span>
+            <h3 style="font-size:0.98rem;">Add a 3.5–8 KB Relation Ingress Gate</h3>
+            <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);">
+              Yes. Trained without any cartridge entities, <code>g_rel</code> achieves <code>1.000</code> AUROC across both prompt orders, cuts unstored bleed to <code>0–4%</code>, and zeroes off-schema drift (<code>0.000 &Delta;KL</code>).
+            </p>
+          </article>
         </div>
 
         <!-- Link Banner to Dedicated Interactive Labs Page -->
@@ -965,7 +1634,7 @@ Answer:</div>
           <div>
             <h3>Explore the Interactive Labs &amp; Bonus Findings</h3>
             <p>
-              Step through <code>Bare &rarr; DB₁ &rarr; DB₂ &rarr; Restored</code> city by city (<strong>Lab 1</strong>), tune Provenance Firewall thresholds (<strong>Lab 2</strong>), inspect the standalone forward-only fault localizer (<strong>Lab 3</strong>), and read the bonus 8-D taxonomy subspace finding (<strong>DAS</strong>).
+              Step through <code>Bare &rarr; DB₁ &rarr; DB₂ &rarr; Restored</code> city by city (<strong>Lab 1</strong>), tune Gate thresholds (<strong>Lab 2</strong>), inspect the standalone forward-only fault localizer (<strong>Lab 3</strong>), and read the bonus 8-D taxonomy subspace finding (<strong>DAS</strong>).
             </p>
           </div>
           <a class="btn btn-primary" href="labs.html">Open Interactive Labs &rarr;</a>
@@ -980,7 +1649,7 @@ Answer:</div>
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Figures Gallery</div>
-          <h2>Overview diagrams and raw experiment plots</h2>
+          <h2>Overview Diagrams and Raw Experiment Plots</h2>
           <p class="lead">
             Showing the 5 editorial summary figures by default. Filter below to browse all 27 committed plots, or click any image to zoom.
           </p>
@@ -989,7 +1658,7 @@ Answer:</div>
         <div class="filter-row" id="figure-filter-bar" role="group" aria-label="Filter figures by experiment">
           <button type="button" class="filter-pill active" data-exp="Editorial">Editorial (5)</button>
           <button type="button" class="filter-pill" data-exp="ALL">All (27)</button>
-          <button type="button" class="filter-pill" data-exp="Exp07">Cartridge &amp; Firewall</button>
+          <button type="button" class="filter-pill" data-exp="Exp07">Cartridge &amp; Gate</button>
           <button type="button" class="filter-pill" data-exp="Exp06">Atlas &amp; Lesions</button>
           <button type="button" class="filter-pill" data-exp="Exp08">0-Decode Sparsity</button>
           <button type="button" class="filter-pill" data-exp="Exp05">8-D DAS</button>
@@ -999,11 +1668,11 @@ Answer:</div>
 
         <div class="figure-grid" id="figure-gallery">
           <figure class="figure-card" data-exp="Editorial">
-            <div class="figure-thumb"><img src="assets/figures/editorial_01_ccb_architecture.png" alt="Core-Cartridge-Bus Architecture" loading="lazy" /></div>
+            <div class="figure-thumb"><img src="assets/figures/editorial_01_ccb_architecture.png" alt="Core-Cartridge-Bus-Gate Architecture" loading="lazy" /></div>
             <figcaption class="figure-body">
               <span class="tag tag-backbone">Editorial · Overview</span>
-              <h4>Core–Cartridge–Bus Architecture</h4>
-              <p>Frozen Core, in-place mid-layer MLP cartridge slot, late-MLP superposition, and explicit CoT-BUS handoff.</p>
+              <h4>Core–Cartridge–Bus–Gate Architecture</h4>
+              <p>Frozen Core, in-place mid-layer MLP cartridge slot, late-MLP superposition, and explicit 2-pass Bus handoff.</p>
             </figcaption>
           </figure>
         </div>
@@ -1017,7 +1686,7 @@ Answer:</div>
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">What Broke</div>
-          <h2>Three claims we falsified&mdash;and four bugs we fixed</h2>
+          <h2>Three Claims We Falsified&mdash;and Four Bugs We Fixed</h2>
           <p class="lead">
             Every claim was tested against zero-overlap and adversarial controls. These are the boundaries that did not hold up, along with how the hardened pipeline handles them.
           </p>
@@ -1026,21 +1695,21 @@ Answer:</div>
         <div class="grid-3" style="margin-bottom: 1.5rem;">
           <article class="card" style="border-top: 3px solid var(--c-fail);">
             <span class="tag tag-fail">Falsified · No Modular Fact Shelves</span>
-            <h3>Fine-grained MLP &ldquo;books&rdquo; don&rsquo;t exist at 0.5B–1.7B</h3>
+            <h3>Fine-Grained MLP &ldquo;Books&rdquo; Don&rsquo;t Exist at 0.5B–1.7B</h3>
             <p>
               Sparse 10% MLP knockouts fail to isolate single skills (double-dissociation index <code>ddi_top1 = 0.11–0.33</code>), and activation-based attribution (<code>0.954</code>) matches a random 10% neuron mask (<code>0.954–0.957</code>). Only macro splits (Attention vs. mid-MLP vs. late-MLP) hold up.
             </p>
           </article>
           <article class="card" style="border-top: 3px solid var(--c-fail);">
             <span class="tag tag-fail">Falsified · Incomplete Erasure</span>
-            <h3>Old facts cannot be cleanly erased from dense weights</h3>
+            <h3>Old Facts Cannot Be Cleanly Erased from Dense Weights</h3>
             <p>
-              Late-layer channel carving (<code>keep_ratio = 0.85</code>) leaves <strong>86%–94%</strong> of pretrained facts intact&mdash;and weakens unseen-paraphrase cartridge gain on Qwen 0.5B (<code>0.896 &rarr; 0.438</code>). Scoped forgetting relies on the Provenance Firewall, not weight removal.
+              Late-layer channel carving (<code>keep_ratio = 0.85</code>) leaves <strong>86%–94%</strong> of pretrained facts intact&mdash;and weakens unseen-paraphrase cartridge gain on Qwen 0.5B (<code>0.896 &rarr; 0.438</code>). Scoped forgetting relies on the Gate, not weight removal.
             </p>
           </article>
           <article class="card" style="border-top: 3px solid var(--c-warn);">
             <span class="tag tag-warn">Fixed · Entity-Keyed Bleed</span>
-            <h3>Positive-only cartridges fire on unstored relations</h3>
+            <h3>Positive-Only Cartridges Fire on Unstored Relations</h3>
             <p>
               In left-to-right attention, <em>&ldquo;Varia&rdquo;</em> is read before <em>&ldquo;mayor&rdquo;</em> vs. <em>&ldquo;league&rdquo;</em>. Without negative anchors, cartridges dump stored attributes whenever a known entity appears. Adding <code>(known_entity, unstored_relation)</code> negative anchors restores <strong><code>1.000</code> abstention</strong>.
             </p>
@@ -1062,9 +1731,9 @@ Answer:</div>
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Related Work</div>
-          <h2>How CCB fits into existing interpretability &amp; editing literature</h2>
+          <h2>How CCBG Fits into Existing Interpretability &amp; Editing Literature</h2>
           <p class="lead">
-            CCB builds on established findings about MLPs, attention heads, and linear subspaces&mdash;packaging them with reversible cartridge scoping, relational provenance checks, and explicit multi-hop handoff.
+            CCBG builds on established findings about MLPs, attention heads, and linear subspaces&mdash;packaging them with reversible cartridge scoping, relational provenance checks, and explicit multi-hop handoff.
           </p>
         </div>
 
@@ -1073,7 +1742,7 @@ Answer:</div>
             <span class="tag tag-db">Memory &amp; Editing</span>
             <h3>MLPs as Key-Value Stores &amp; Weight Editing</h3>
             <p>
-              <strong>Geva et al. (2021)</strong> showed MLP layers act as key-value memories; <strong>Meng et al. (2022, ROME / MEMIT)</strong> localized factual recall to mid-layer MLP projections and introduced rank-1/batched edits. CCB frames mid-layer deltas as reversible, KL-anchored cartridges with negative relation anchors and a runtime provenance gate.
+              <strong>Geva et al. (2021)</strong> showed MLP layers act as key-value memories; <strong>Meng et al. (2022, ROME / MEMIT)</strong> localized factual recall to mid-layer MLP projections and introduced rank-1/batched edits. CCBG frames mid-layer deltas as reversible, KL-anchored cartridges with negative relation anchors and a runtime provenance gate.
             </p>
           </article>
 
@@ -1089,7 +1758,7 @@ Answer:</div>
             <span class="tag tag-bus">Multi-Hop Composition</span>
             <h3>The Knowledge-Editing Reasoning Gap</h3>
             <p>
-              <strong>Zhong et al. (2023, MQuAKE)</strong> and <strong>Cohen et al. (2024)</strong> showed single-fact edits fail to propagate through latent multi-hop reasoning. CCB reproduces this failure inside mid-layer cartridges (<code>0.12–0.21</code> flip) and resolves it by detaching the cartridge for Pass 2 on the explicit token bus (<code>1.000</code> closed-set; <code>0.67–0.75</code> auto).
+              <strong>Zhong et al. (2023, MQuAKE)</strong> and <strong>Cohen et al. (2024)</strong> showed single-fact edits fail to propagate through latent multi-hop reasoning. CCBG reproduces this failure inside mid-layer cartridges (<code>0.12–0.21</code> flip) and resolves it by detaching the cartridge for Pass 2 on the explicit token bus (<code>1.000</code> closed-set; <code>0.67–0.75</code> auto).
             </p>
           </article>
 
@@ -1101,11 +1770,19 @@ Answer:</div>
             </p>
           </article>
 
-          <article class="card" style="grid-column: 1 / -1;">
+          <article class="card">
             <span class="tag tag-backbone">Reasoning Core Extraction</span>
-            <h3>Zero-SGD Reasoning Cores &amp; Programmable Circuit Carving</h3>
+            <h3>Zero-SGD Reasoning Cores (<code>exp09</code> Validated)</h3>
             <p>
-              <strong>Cale Contributors (<a href="https://github.com/ParkingSoman/Cale_Experimentation">ParkingSoman/Cale_Experimentation</a>, 2026)</strong> extracted a standalone <code>2.96B</code> pure-BF16 reasoning core (<a href="https://huggingface.co/parkingsoman/Qwen4-35B-A3B-3B-Reasoning-Core-BF16"><code>parkingsoman/Qwen4-35B-A3B-3B-Reasoning-Core-BF16</code></a>) from <strong><code>Qwen/Qwen4-35B-A3B</code></strong> (Qwen Team / Alibaba Cloud) with zero gradient training, zero quantization, and zero memorized trivia leaks (<code>0/13</code> probes). A stripped reasoning core like this is the natural deployment target for attaching CCB fact cartridges at runtime.
+              <strong>Shonu Sengupta (<a href="https://github.com/ParkingSoman/Cale_Experimentation">ParkingSoman on GitHub</a>, 2026)</strong> extracted a standalone <code>2.96B</code> pure-BF16 reasoning core (<a href="https://huggingface.co/parkingsoman/Qwen4-35B-A3B-3B-Reasoning-Core-BF16"><code>parkingsoman/Qwen4-35B-A3B-3B-Reasoning-Core-BF16</code></a>) from <strong><code>Qwen/Qwen4-35B-A3B</code></strong> (Qwen Team / Alibaba Cloud) with zero gradient training and zero memorized trivia leaks. In <strong><code>exp09</code></strong>, attaching a <code>560 KB</code> rank-16 CCBG cartridge hit <code>48/48</code> (<code>1.000</code>) MCQ &amp; greedy recall, <code>ppl&times; = 0.999</code>, and <code>0.875</code> Bus flip (100% of the bare Core&rsquo;s own oracle ceiling).
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="tag tag-db">2026 Interpretability Survey</span>
+            <h3>Capacity, Abstention, Temporal Depth &amp; Multi-Hop Q–V</h3>
+            <p>
+              <strong>Tan, Du &amp; Feng (2026, <code>arXiv:2607.21351</code>)</strong> measured LoRA&rsquo;s memory ceiling at <code>2.0–3.4 bits/param</code> (MLPs &gt; Attn, benchmarking <code>exp10</code>). <strong>Nguyen et al. (NeurIPS 2026, <code>arXiv:2609.32964</code>)</strong> and <strong>Itai et al. (2026, <code>arXiv:2611.20441</code>)</strong> mapped commit-abstain circuits and abstention directions (<code>exp13</code>). <strong>Agarwal (ICML 2026, <code>arXiv:2609.17537</code>)</strong> proved relation info precedes entity recall (<code>exp14</code>). <strong>Yang et al. (ICLR 2026, <code>arXiv:2510.07896</code>, ACE)</strong> motivated our deep Q–V multi-hop test (<code>exp12</code>).
             </p>
           </article>
         </div>
@@ -1119,7 +1796,7 @@ Answer:</div>
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Formal Mathematics</div>
-          <h2>Operator equations and calibration definitions</h2>
+          <h2>Operator Equations and Calibration Definitions</h2>
           <p class="lead">
             Expand any panel to inspect the linear algebra, scoring laws, and bounds behind the operators.
           </p>
@@ -1143,9 +1820,9 @@ Answer:</div>
           </details>
 
           <details class="math-panel">
-            <summary><span>2. Multiplicative Two-Axis Provenance Firewall &amp; Platt Calibration</span></summary>
+            <summary><span>2. Relation-Gated Provenance Check (Ingress + Egress) &amp; Platt Calibration</span></summary>
             <div class="math-body">
-              <p>A cartridge \(\mathcal{K} = (\mathcal{L}_{\text{bind}}, \{\Delta W_{\text{down}}^{(\ell)}\}, \{K_{\text{train}}^{(\ell)}, \bar{a}_{\text{anchor}}^{(\ell)}\})\) mounts reversibly via \(W_{\text{down}}^{(\ell)} \mapsto W_{\text{down}}^{(\ell)} + \gamma \Delta W_{\text{down}}^{(\ell)}\) with \(\|\theta_{\text{detached}} - \theta_{\text{base}}\|_\infty \le 10^{-6}\).</p>
+              <p>A cartridge \(\mathcal{K} = (\mathcal{L}_{\text{bind}}, \{\Delta W_{\text{down}}^{(\ell)}\}, g_{\text{rel}}, \{K_{\text{train}}^{(\ell)}, \bar{a}_{\text{anchor}}^{(\ell)}\})\) mounts reversibly via \(W_{\text{down}}^{(\ell)} \mapsto W_{\text{down}}^{(\ell)} + \gamma\, g_{\text{rel}}(x)\,\Delta W_{\text{down}}^{(\ell)}\), where the <strong>ingress gate</strong> \(g_{\text{rel}}(x) = \sigma(T\cdot(w^\top [h_{\text{pre}}; h_{\text{mid}}] + b)) \in (0,1)\) (<code>3.5–8 KB</code> fp16, trained on <code>CAL_NULL</code> relation templates) suppresses off-schema prompts pre-write (\(\Delta_{\text{KL}} = 0\)) and skips the second counterfactual pass whenever \(g_{\text{rel}}(x) \approx 0\). When ingress fires, <strong>egress</strong> checks:</p>
               <div class="eq-block">
                 $$c_{\text{DB}}(x) = \underbrace{\sigma\!\big(w_1 g_{\text{top1}}(x) + w_2 \Delta_{\text{KL}}(x) + w_3 s_{\text{key}}(x) - b_1\big)}_{\text{Gate 2A: Cartridge Provenance (blocks pretrained facts)}} \;\times\; \underbrace{\sigma\!\big(w_4 m_{1\text{-}2}^{\text{vocab}}(x) - w_5 H_{\text{out}}(x) - b_2\big)}_{\text{Gate 2B: Decisive Resolution (blocks OOD guesses)}}$$
               </div>
@@ -1159,7 +1836,7 @@ Answer:</div>
           <details class="math-panel">
             <summary><span>3. Attention Purity Law &amp; Orthogonal Subspace Erasure</span></summary>
             <div class="math-body">
-              <p>Every CCB structural operator leaves 100% of self-attention weights untouched: \(\Pi_{\mathcal{B}}(\operatorname{op}(M)) = \Pi_{\mathcal{B}}(M)\). Damping attention <code>o_proj</code> at <code>s = 0.25</code> collapses contextual conflict resolution (<code>C_conf: 0.417</code> on 0.5B; <code>0.194</code> on 1.7B), while damping MLP <code>down_proj</code> holds <code>0.944–1.000</code>.</p>
+              <p>Every CCBG structural operator leaves 100% of self-attention weights untouched: \(\Pi_{\mathcal{B}}(\operatorname{op}(M)) = \Pi_{\mathcal{B}}(M)\). Damping attention <code>o_proj</code> at <code>s = 0.25</code> collapses contextual conflict resolution (<code>C_conf: 0.417</code> on 0.5B; <code>0.194</code> on 1.7B), while damping MLP <code>down_proj</code> holds <code>0.944–1.000</code>.</p>
               <div class="eq-block">
                 $$W_{\text{down}}^{(\ell)} \leftarrow \left(I - \tau_{\text{erase}}\, U_{\text{DB}}^{(\ell)} {U_{\text{DB}}^{(\ell)}}^\top\right) W_{\text{down}}^{(\ell)}$$
               </div>
@@ -1214,7 +1891,7 @@ Answer:</div>
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Try It Yourself</div>
-          <h2>Run 4 toy scripts (&lt;2s CPU) or the <code>rcore</code> CLI</h2>
+          <h2>Run 4 Toy Scripts (&lt;2s CPU) or the <code>ccbg</code> CLI</h2>
           <p class="lead">
             Every script under <code>examples/</code> works with <code>--toy</code> (a zero-download 6-layer CPU model) as well as real HuggingFace checkpoints.
           </p>
@@ -1226,41 +1903,41 @@ Answer:</div>
             <h3>CPU Toy Suite</h3>
             <div class="segmented" id="toy-tab-switch" style="margin: 0.75rem 0 0.9rem; flex-wrap: wrap;">
               <button type="button" class="seg-btn active" data-toy="ex1">01 Hot-Swap</button>
-              <button type="button" class="seg-btn" data-toy="ex2">02 Firewall</button>
-              <button type="button" class="seg-btn" data-toy="ex3">03 CoT-BUS</button>
+              <button type="button" class="seg-btn" data-toy="ex2">02 Gate</button>
+              <button type="button" class="seg-btn" data-toy="ex3">03 Bus</button>
               <button type="button" class="seg-btn" data-toy="ex4">04 Fault Atlas</button>
             </div>
             <div id="toy-detail-box"></div>
           </div>
 
           <div class="card">
-            <span class="tag tag-backbone">rcore/cli.py · 5 Subcommands</span>
-            <h3><code>rcore</code> CLI Quick-Start</h3>
+            <span class="tag tag-backbone">ccbg/cli.py · 5 Subcommands</span>
+            <h3><code>ccbg</code> CLI Quick-Start</h3>
             <div class="code-card">
               <div class="code-head">
-                <span>bash · full rcore CLI pipeline</span>
-                <button class="copy-btn" type="button" data-copy="python -m rcore atlas --model Qwen/Qwen2.5-0.5B-Instruct --out-dir reports/artifacts/my_atlas&#10;python -m rcore diagnose --model Qwen/Qwen2.5-0.5B-Instruct --atlas reports/artifacts/my_atlas/atlas.json --library reports/artifacts/my_atlas/library.json&#10;python -m rcore compile-db --model Qwen/Qwen2.5-0.5B-Instruct --facts my_facts.yaml --out my_world.pt --name my_world&#10;python -m rcore query --model Qwen/Qwen2.5-0.5B-Instruct --cartridge my_world.pt --cot-bus auto --prompt &quot;Question: Which league is Varia in?\nAnswer:&quot;&#10;python -m rcore swap --model Qwen/Qwen2.5-0.5B-Instruct --cart-a world_a.pt --cart-b world_b.pt --prompt &quot;Question: Which league is Varia in?\nAnswer:&quot;">Copy</button>
+                <span>bash · full ccbg CLI pipeline</span>
+                <button class="copy-btn" type="button" data-copy="python -m ccbg atlas --model Qwen/Qwen2.5-0.5B-Instruct --out-dir reports/artifacts/my_atlas&#10;python -m ccbg diagnose --model Qwen/Qwen2.5-0.5B-Instruct --atlas reports/artifacts/my_atlas/atlas.json --library reports/artifacts/my_atlas/library.json&#10;python -m ccbg compile-db --model Qwen/Qwen2.5-0.5B-Instruct --facts my_facts.yaml --out my_world.pt --name my_world&#10;python -m ccbg query --model Qwen/Qwen2.5-0.5B-Instruct --cartridge my_world.pt --cot-bus auto --prompt &quot;Question: Which league is Varia in?\nAnswer:&quot;&#10;python -m ccbg swap --model Qwen/Qwen2.5-0.5B-Instruct --cart-a world_a.pt --cart-b world_b.pt --prompt &quot;Question: Which league is Varia in?\nAnswer:&quot;">Copy</button>
               </div>
-              <pre><code># 1. Build a diagnostic model atlas
-python -m rcore atlas --model Qwen/Qwen2.5-0.5B-Instruct \
+              <pre><code class="lang-bash"># 1. Build a diagnostic model atlas
+python -m ccbg atlas --model Qwen/Qwen2.5-0.5B-Instruct \
   --out-dir reports/artifacts/my_atlas
 
 # 2. Forward-only blind fault localization
-python -m rcore diagnose --model Qwen/Qwen2.5-0.5B-Instruct \
+python -m ccbg diagnose --model Qwen/Qwen2.5-0.5B-Instruct \
   --atlas reports/artifacts/my_atlas/atlas.json \
   --library reports/artifacts/my_atlas/library.json
 
 # 3. Compile JSON/YAML facts into a cartridge
-python -m rcore compile-db --model Qwen/Qwen2.5-0.5B-Instruct \
+python -m ccbg compile-db --model Qwen/Qwen2.5-0.5B-Instruct \
   --facts my_facts.yaml --out my_world.pt --name my_world
 
-# 4. Query with Provenance Firewall &amp; CoT-BUS
-python -m rcore query --model Qwen/Qwen2.5-0.5B-Instruct \
+# 4. Query with Gate &amp; 2-Pass Bus
+python -m ccbg query --model Qwen/Qwen2.5-0.5B-Instruct \
   --cartridge my_world.pt --cot-bus auto \
   --prompt "Question: Which league is Varia in?\nAnswer:"
 
 # 5. Reversible swap with &lt;= 1e-6 weight check
-python -m rcore swap --model Qwen/Qwen2.5-0.5B-Instruct \
+python -m ccbg swap --model Qwen/Qwen2.5-0.5B-Instruct \
   --cart-a world_a.pt --cart-b world_b.pt \
   --prompt "Question: Which league is Varia in?\nAnswer:"</code></pre>
             </div>
@@ -1273,9 +1950,9 @@ python -m rcore swap --model Qwen/Qwen2.5-0.5B-Instruct \
   <footer class="site-footer">
     <div class="container footer-grid">
       <div>
-        <strong>Core–Cartridge–Bus (CCB)</strong><br />
-        Evaluated on <code>Qwen2.5-0.5B</code>, <code>Llama-3.2-1B</code>, <code>SmolLM2-1.7B</code>, and <code>Llama-3.1-8B</code>.<br />
-        <span id="footer-status-text">4 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B</span>
+        <strong>Core–Cartridge–Bus–Gate (CCBG)</strong><br />
+        Evaluated on <code>Qwen2.5-0.5B</code>, <code>Llama-3.2-1B</code>, <code>SmolLM2-1.7B</code>, <code>Llama-3.1-8B</code>, and <code>Qwen4-3B Core</code>.<br />
+        <span id="footer-status-text">5 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B · Qwen4-3B Core</span>
       </div>
       <div>
         <a href="labs.html">Interactive Labs</a> &middot;
@@ -1302,6 +1979,6 @@ python -m rcore swap --model Qwen/Qwen2.5-0.5B-Instruct \
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
-  <script defer src="app.js"></script>
+  <script defer src="app.js?v=5"></script>
 </body>
 </html>

@@ -41,10 +41,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from rcore.benchmarks import build_all_benchmarks, wrap_qa  # noqa: E402
-from rcore.env import get_model_device, get_transformer_layers, load_model_and_tokenizer  # noqa: E402
-from rcore.operators import DBCartridge, build_value_masked_kl_mlp_db, transplant_db  # noqa: E402
-from rcore.splice import (  # noqa: E402
+from ccbg.benchmarks import build_all_benchmarks, wrap_qa  # noqa: E402
+from ccbg.env import get_model_device, get_transformer_layers, load_model_and_tokenizer  # noqa: E402
+from ccbg.operators import DBCartridge, build_value_masked_kl_mlp_db, transplant_db  # noqa: E402
+from ccbg.splice import (  # noqa: E402
     SplicedModel,
     _make_logreg,
     build_in_db_cal_prompts,
@@ -480,6 +480,9 @@ def main() -> None:
     ap.add_argument("--out-dir", type=Path, default=REPO_ROOT / "reports")
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--epochs", type=int, default=14)
+    ap.add_argument("--batch-size", type=int, default=24)
+    ap.add_argument("--anchors-per-step", type=int, default=8)
+    ap.add_argument("--eval-batch-size", type=int, default=16)
     ap.add_argument("--lr", type=float, default=2.5e-3)
     ap.add_argument("--seed", type=int, default=7)
     args = ap.parse_args()
@@ -507,7 +510,8 @@ def main() -> None:
     cart_a = build_value_masked_kl_mlp_db(
         model, tok, wa["facts"], mid_band, anchor_texts,
         null_anchor_texts=null_anchors, null_act_weight=1.0,
-        name="exp13_world_a", rank=args.rank, epochs=args.epochs, lr=args.lr, kl_weight=2.5, seed=args.seed,
+        name="exp13_world_a", rank=args.rank, epochs=args.epochs, lr=args.lr, kl_weight=2.5,
+        batch_size=args.batch_size, anchors_per_step=args.anchors_per_step, seed=args.seed,
     )
 
     # 1. Baseline 2-Pass Provenance Firewall
@@ -575,10 +579,10 @@ def main() -> None:
     sc_noskey, clf_noskey, tau_noskey = _fit_1p_ax2("X_no_skey")
 
     # Fit Batched Single-Pass Fast-CAC (NO mid-layer lm_head logit-lens matmuls!)
-    ff_cal_in = _extract_single_pass_fast_batched(model, tok, cart_a, in_db_cal_prompts, cac_layers, special_ids, abstain_dirs=abstain_dirs)
-    ff_cal_null = _extract_single_pass_fast_batched(model, tok, cart_a, cal_null_prompts, cac_layers, special_ids, abstain_dirs=abstain_dirs)
-    ff_cal_old = _extract_single_pass_fast_batched(model, tok, cart_a, f_cal_prompts, cac_layers, special_ids, abstain_dirs=abstain_dirs)
-    ff_cal_kn = _extract_single_pass_fast_batched(model, tok, cart_a, known_neg_cal_prompts, cac_layers, special_ids, abstain_dirs=abstain_dirs)
+    ff_cal_in = _extract_single_pass_fast_batched(model, tok, cart_a, in_db_cal_prompts, cac_layers, special_ids, abstain_dirs=abstain_dirs, batch_size=args.eval_batch_size)
+    ff_cal_null = _extract_single_pass_fast_batched(model, tok, cart_a, cal_null_prompts, cac_layers, special_ids, abstain_dirs=abstain_dirs, batch_size=args.eval_batch_size)
+    ff_cal_old = _extract_single_pass_fast_batched(model, tok, cart_a, f_cal_prompts, cac_layers, special_ids, abstain_dirs=abstain_dirs, batch_size=args.eval_batch_size)
+    ff_cal_kn = _extract_single_pass_fast_batched(model, tok, cart_a, known_neg_cal_prompts, cac_layers, special_ids, abstain_dirs=abstain_dirs, batch_size=args.eval_batch_size)
     Xf_pos = ff_cal_in["X_fast"]
     Xf_neg = np.concatenate([ff_cal_null["X_fast"], ff_cal_old["X_fast"], ff_cal_kn["X_fast"]], axis=0)
     Xf = np.concatenate([Xf_pos, Xf_neg], axis=0)
@@ -674,7 +678,7 @@ def main() -> None:
 
         # Batched 1-pass fast-CAC timing & scores (fair bs=16 vs SplicedModel bs=16!)
         t0 = time.time()
-        ff = _extract_single_pass_fast_batched(model, tok, cart_a, prompts, cac_layers, special_ids, abstain_dirs=abstain_dirs)
+        ff = _extract_single_pass_fast_batched(model, tok, cart_a, prompts, cac_layers, special_ids, abstain_dirs=abstain_dirs, batch_size=args.eval_batch_size)
         t_1p_fast_total += time.time() - t0
         qf = clf_ax1.predict_proba(pca_ax1.transform(sc_ax1.transform(ff["axis1_h"])))[:, 1]
         cf = clf_fast.predict_proba(sc_fast.transform(ff["X_fast"]))[:, 1]

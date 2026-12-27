@@ -8,7 +8,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from rcore.env import load_model_and_tokenizer
+from ccbg.env import load_model_and_tokenizer
 
 
 class ToyTokenizer:

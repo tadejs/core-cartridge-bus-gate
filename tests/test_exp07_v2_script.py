@@ -12,9 +12,9 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import build_all_benchmarks
-from rcore.operators import build_value_masked_kl_mlp_db
-from rcore.splice import build_spliced_model, fit_axis1_gate
+from ccbg.benchmarks import build_all_benchmarks
+from ccbg.operators import build_value_masked_kl_mlp_db
+from ccbg.splice import build_spliced_model, fit_axis1_gate
 from tests.test_library_and_splice import _NewlineAndSpecialToyTokenizer, _ToyCausalLM
 
 

@@ -33,7 +33,7 @@ from sklearn.preprocessing import StandardScaler
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from rcore.benchmarks import (
+from ccbg.benchmarks import (
     MCQItem,
     _BANNER_A,
     _BANNER_B,
@@ -48,9 +48,9 @@ from rcore.benchmarks import (
     evaluate_perplexity,
     score_choices_logprob,
 )
-from rcore.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, load_model_and_tokenizer
-from rcore.hooks import compute_down_pullback_gram
-from rcore.operators import (
+from ccbg.env import FIGURES_DIR, REPORTS_DIR, get_model_dims, load_model_and_tokenizer
+from ccbg.hooks import compute_down_pullback_gram
+from ccbg.operators import (
     build_value_masked_kl_mlp_db,
     carve_core,
     combine_profiles,
@@ -59,7 +59,7 @@ from rcore.operators import (
     snapshot_mlp_down_weights,
     transplant_db,
 )
-from rcore.splice import (
+from ccbg.splice import (
     build_in_db_cal_prompts,
     build_spliced_model,
     cache_core_outputs,
@@ -247,7 +247,7 @@ def main() -> None:
     # Optional core_acts for fallback nullspace projection
     core_acts = None
     if use_core_nullspace:
-        from rcore.hooks import collect_prompt_activations
+        from ccbg.hooks import collect_prompt_activations
         core_acts = collect_prompt_activations(
             model, tok, [it.prompt for it in bench["R_cal"]] + bench["L_cal"],
             layers=mid_l, capture_attn=False, capture_mlp_out=False, capture_mlp_u=False, capture_mlp_act=True, token_slice="all",

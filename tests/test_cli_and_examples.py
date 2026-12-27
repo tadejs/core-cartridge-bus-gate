@@ -1,4 +1,4 @@
-"""Fast CPU unit tests for user-facing rcore CLI (`python -m rcore` / `rcore`) & toolkit API."""
+"""Fast CPU unit tests for user-facing ccbg CLI (`python -m ccbg` / `ccbg`) & toolkit API."""
 from __future__ import annotations
 
 import json
@@ -13,8 +13,8 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import rcore
-from rcore.cli import (
+import ccbg
+from ccbg.cli import (
     load_cartridge,
     load_facts_file,
     main as cli_main,
@@ -26,13 +26,13 @@ from tests.test_library_and_splice import _NewlineAndSpecialToyTokenizer, _ToyCa
 def test_cli_help_and_pyproject_entrypoint() -> None:
     pyproject_txt = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "[project.scripts]" in pyproject_txt
-    assert 'rcore = "rcore.cli:main"' in pyproject_txt
+    assert 'ccbg = "ccbg.cli:main"' in pyproject_txt
 
-    res = subprocess.run([sys.executable, "-m", "rcore", "--help"], capture_output=True, text=True)
+    res = subprocess.run([sys.executable, "-m", "ccbg", "--help"], capture_output=True, text=True)
     assert res.returncode == 0
     for cmd in ("atlas", "diagnose", "compile-db", "query", "swap"):
         assert cmd in res.stdout
-        sub_res = subprocess.run([sys.executable, "-m", "rcore", cmd, "--help"], capture_output=True, text=True)
+        sub_res = subprocess.run([sys.executable, "-m", "ccbg", cmd, "--help"], capture_output=True, text=True)
         assert sub_res.returncode == 0
 
 
@@ -200,9 +200,9 @@ def test_cli_end_to_end_all_five_subcommands(tmp_path: Path, capsys: pytest.Capt
     assert out_sw["bare_outputs_identical"] is True
     assert len(out_sw["rows"]) == 1
 
-    # Verify public API exports on `rcore` package
+    # Verify public API exports on `ccbg` package
     for sym in ("compile_facts_db", "run_atlas", "run_diagnose", "run_query", "run_swap", "load_facts_file", "save_cartridge", "load_cartridge"):
-        assert hasattr(rcore, sym)
+        assert hasattr(ccbg, sym)
 
 
 def test_toy_examples_line_limit_import_and_smoke() -> None:
