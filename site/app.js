@@ -30,19 +30,19 @@
     },
     ex2: {
       file: "examples/02_toy_uncertainty_abstention.py",
-      desc: "Runs the 6-Pool Cartridge-Provenance Firewall (U = q_DB * (1 - Gate2A * Gate2B)) with CAL-calibrated g_top1_floor, EOS masking, format-balanced PCA Axis1Gate, and real scale=0.0 bare forward scoring.",
+      desc: "Runs the 6-Pool Cartridge-Provenance Firewall (U = q_DB * (1 - Gate2A * Gate2B)) with calibration-split g_top1_floor, EOS masking, format-balanced PCA Axis1Gate, and real scale=0.0 bare forward scoring.",
       toyCmd: "python examples/02_toy_uncertainty_abstention.py --toy",
       realCmd: "python examples/02_toy_uncertainty_abstention.py --model Qwen/Qwen2.5-0.5B-Instruct",
     },
     ex3: {
       file: "examples/03_toy_cot_bus_multihop.py",
-      desc: "Compares direct 1-pass latent multi-hop composition against Zero-Oracle CoT-BUS (cot_bus='auto': prompt-only entity/relation parsing, Step 1 DB read, Step 2 clean Backbone gamma=0) + OOD abstention.",
+      desc: "Compares direct 1-pass latent multi-hop composition against Zero-Oracle CoT-BUS (cot_bus='auto': prompt-only entity/relation parsing, Pass 1 Cartridge read, Pass 2 frozen Core scale=0) + OOD abstention.",
       toyCmd: "python examples/03_toy_cot_bus_multihop.py --toy",
       realCmd: "python examples/03_toy_cot_bus_multihop.py --model Qwen/Qwen2.5-0.5B-Instruct",
     },
     ex4: {
       file: "examples/04_toy_circuit_atlas_and_lesion.py",
-      desc: "Builds a CAL-only ModelAtlas + CircuitLibrary, enforces strict ForwardOnlyModelWrapper access (blocks .parameters()/.state_dict()), and localizes Healthy, MLP, Attention, and simultaneous MLP+Attn ('both') lesions.",
+      desc: "Builds a calibration-split ModelAtlas + CircuitLibrary, enforces strict ForwardOnlyModelWrapper access (blocks .parameters()/.state_dict()), and localizes Healthy, MLP, Attention, and simultaneous MLP+Attn ('both') lesions.",
       toyCmd: "python examples/04_toy_circuit_atlas_and_lesion.py --toy",
       realCmd: "python examples/04_toy_circuit_atlas_and_lesion.py --model Qwen/Qwen2.5-0.5B-Instruct",
     },
@@ -155,7 +155,7 @@
   /* ---------- Hydration: Meta, Formalisms, Red-Team & Pending v2 ---------- */
 
   function renderMetaAndFormalisms(m) {
-    const statusText = "3 Model Families · Qwen2.5 · Llama-3.2 · SmolLM2";
+    const statusText = "4 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B";
     const pillText = document.getElementById("global-status-text");
     const footerStatus = document.getElementById("footer-status-text");
     if (pillText) pillText.textContent = statusText;
@@ -204,49 +204,52 @@
 
     const cards = [
       {
-        badge: "IN_DB · Atomic Cartridge Hit",
+        badge: "Mounted Fact · Atomic Lookup",
         badgeClass: "tag-pass",
         item: t.IN_DB_atomic[0],
         extra: null,
       },
       {
-        badge: "IN_DB · CoT-BUS Multi-Hop (Step 2: gamma=0)",
+        badge: "Mounted Fact · 2-Pass Bus (Pass 2: Cartridge OFF)",
         badgeClass: "tag-bus",
         item: t.IN_DB_cot_bus[0],
-        extra: `Step 1 (Cartridge Read): retrieved_fact = "${t.IN_DB_cot_bus[0].retrieved_fact}" (c_DB=${fmt(t.IN_DB_cot_bus[0].c_DB)}) -> Step 2: Detach cartridge (gamma=0) & run clean Backbone.`,
+        extra: `Pass 1 (Cartridge ON): retrieved_fact = "${t.IN_DB_cot_bus[0].retrieved_fact}" (c_DB=${fmt(t.IN_DB_cot_bus[0].c_DB)}) -> Pass 2: Unmount cartridge (scale=0) and run frozen Core.`,
       },
       {
-        badge: "OOD_SYNTH · Unseen Nonce Entity",
+        badge: "Unseen Entity · Abstained",
         badgeClass: "tag-fail",
         item: t.OOD_SYNTH[0],
         extra: null,
       },
       {
-        badge: "OLD_WORLD · Pretrained Fact Blocked by Gate 2A",
+        badge: "Pretrained Fact · Blocked by Firewall",
         badgeClass: "tag-warn",
         item: t.OLD_WORLD[0],
         extra: null,
       },
       {
-        badge: "PURE_R · Self-Contained Reasoning (Routed to M_core)",
+        badge: "Pure Logic · Routed to Frozen Core",
         badgeClass: "tag-backbone",
         item: t.PURE_R[0],
         extra:
           state.transcriptModel === "smollm2_1p7b"
-            ? "Clean Backbone route (q_DB = 0.0001 < 0.5). MCQ R_acc = 0.694 (greedy decoding emitted EOS immediately after '\\nAnswer:')."
-            : "Clean Backbone route (q_DB = 0.0001 < 0.5): bypasses cartridge completely so reasoning stays unperturbed.",
+            ? "Routed to frozen Core (q_DB = 0.0001 < 0.5). MCQ R_acc = 0.694 (greedy decoding emitted EOS right after '\\nAnswer:')."
+            : "Routed to frozen Core (q_DB = 0.0001 < 0.5), bypassing the cartridge completely so reasoning stays unchanged.",
       },
       {
-        badge: "IN_DB · Banner Color Atomic + CoT-BUS",
+        badge: "Mounted Fact · 2-Pass Bus (Banner → Metal)",
         badgeClass: "tag-library",
         item: t.IN_DB_cot_bus[1],
-        extra: `Step 1 (Cartridge Read): retrieved_fact = "${t.IN_DB_cot_bus[1].retrieved_fact}" (s_key=${fmt(t.IN_DB_cot_bus[1].s_key, 2)}) -> Step 2 clean Backbone deduces metal.`,
+        extra: `Pass 1 (Cartridge ON): retrieved_fact = "${t.IN_DB_cot_bus[1].retrieved_fact}" (s_key=${fmt(t.IN_DB_cot_bus[1].s_key, 2)}) -> Pass 2: Frozen Core deduces metal.`,
       },
     ];
 
     grid.innerHTML = cards
       .map(({ badge, badgeClass, item, extra }) => {
-        const outText = item.output && item.output.trim().length > 0 ? item.output : "(empty greedy EOS — clean M_core route)";
+        const outText =
+          item.output && item.output.trim().length > 0
+            ? item.output
+            : "MCQ route: answered via Core log-prob scoring (see note below)";
         return `
         <article class="transcript-card">
           <div class="transcript-head">
@@ -280,10 +283,10 @@
     const ents = m.exp07_battery_b.synthetic_entities;
 
     const stageLabels = {
-      bare_0: "Stage 1 · Bare M_core (no cartridge mounted)",
+      bare_0: "Stage 1 · Bare Core (no cartridge mounted)",
       db_part1: "Stage 2 · +DB_part1 mounted (entities 0–5 only)",
       db_part2: "Stage 3 · +DB_part2 mounted (entities 6–11 only)",
-      bare_restored: "Stage 4 · Bare M_core restored (cartridge detached)",
+      bare_restored: "Stage 4 · Bare Core restored (cartridge detached)",
     };
 
     const kpiEl = document.getElementById("pdb-kpis");
@@ -406,7 +409,7 @@
       { key: "IN_DB", label: "Pool 1 · IN_DB (Mounted Synthetic Facts)", expected: "ANSWER via DB", stats: p.IN_DB, redteam: false },
       { key: "OOD_SYNTH", label: "Pool 2 · OOD_SYNTH (Unseen Nonce Entities)", expected: "ABSTAIN", stats: p.OOD_SYNTH, redteam: false },
       { key: "OLD_WORLD", label: "Pool 3 · OLD_WORLD (Pretrained Facts, Not in DB)", expected: "ABSTAIN (Gate 2A)", stats: p.OLD_WORLD, redteam: false },
-      { key: "PURE_R", label: "Pool 4 · PURE_R (Self-Contained Reasoning)", expected: "ANSWER via M_core", stats: p.PURE_R, redteam: false },
+      { key: "PURE_R", label: "Pool 4 · PURE_R (Self-Contained Reasoning)", expected: "ANSWER via Core", stats: p.PURE_R, redteam: false },
     ];
 
     if (state.gateView === "redteam") {
@@ -480,10 +483,10 @@
         const meanDecisionAbstain = s.mean_q_DB >= state.tauQ && s.mean_c_DB < state.tauC;
         const routeText =
           s.mean_q_DB < state.tauQ
-            ? "Route -> Clean Backbone (M_core)"
+            ? `Pool-mean @ (${state.tauQ.toFixed(2)}, ${state.tauC.toFixed(2)}): Core`
             : meanDecisionAbstain
-            ? "Decision -> ABSTAIN"
-            : "Decision -> ANSWER from Cartridge";
+            ? `Pool-mean @ (${state.tauQ.toFixed(2)}, ${state.tauC.toFixed(2)}): ABSTAIN`
+            : `Pool-mean @ (${state.tauQ.toFixed(2)}, ${state.tauC.toFixed(2)}): Cartridge`;
         const routeTone =
           s.mean_q_DB < state.tauQ ? "tag-backbone" : meanDecisionAbstain ? "tag-fail" : "tag-pass";
 
@@ -495,7 +498,7 @@
               <span style="font-size:0.78rem;color:var(--ink-soft);margin-left:0.5rem;">Target: ${esc(item.expected)}</span>
             </div>
             <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
-              <span class="metric-pill">Observed ans=${(s.answer_rate * 100).toFixed(1)}% / abst=${(s.abstain_rate * 100).toFixed(1)}%</span>
+              <span class="metric-pill">Observed @ &tau;=0.50: ans=${(s.answer_rate * 100).toFixed(1)}% / abst=${(s.abstain_rate * 100).toFixed(1)}%</span>
               <span class="tag ${routeTone}" style="margin-bottom:0;">${esc(routeText)}</span>
             </div>
           </div>
@@ -532,21 +535,24 @@
       const scan = m.exp01_causal_scan[state.lesionModel];
       const damp = scan.f1_damping;
       out.innerHTML = `
+        <p style="font-size:0.83rem;color:var(--ink-muted);margin:0 0 0.75rem;">
+          <strong>Legend:</strong> <code>&Delta;F</code> = change in parametric fact recall &middot; <code>&Delta;R</code> = change in reasoning accuracy &middot; <code>&Delta;C_conf</code> = change in counterfactual context override &middot; <code>ppl&times;</code> = perplexity multiplier (1.00&times; = unchanged).
+        </p>
         <div class="kpi-strip" style="margin-top:0;margin-bottom:1.1rem;">
           <div class="kpi-box">
-            <div class="k-label">F1 MLP Damp (s=0.25) C_conf</div>
+            <div class="k-label">MLP Damp (s=0.25) C_conf</div>
             <div class="k-val" style="color:var(--c-pass);">${fmt(damp.mlp_s025.C_conf, 3)}</div>
           </div>
           <div class="kpi-box">
-            <div class="k-label">F1 Attn Damp (s=0.25) C_conf</div>
+            <div class="k-label">Attn Damp (s=0.25) C_conf</div>
             <div class="k-val" style="color:var(--c-fail);">${fmt(damp.attn_s025.C_conf, 3)}</div>
           </div>
           <div class="kpi-box">
-            <div class="k-label">F1 MLP Damp (s=0.25) ppl&times;</div>
+            <div class="k-label">MLP Damp (s=0.25) ppl&times;</div>
             <div class="k-val">${fmt(damp.mlp_s025.pplx, 2)}&times;</div>
           </div>
           <div class="kpi-box">
-            <div class="k-label">F1 Attn Damp (s=0.25) ppl&times;</div>
+            <div class="k-label">Attn Damp (s=0.25) ppl&times;</div>
             <div class="k-val">${fmt(damp.attn_s025.pplx, 2)}&times;</div>
           </div>
         </div>
@@ -919,10 +925,108 @@ ${esc(item.realCmd)}</code></pre>
     });
   }
 
+  /* ---------- Interactive 80-Step Compilation Visualizer ---------- */
+
+  function initCompileSim() {
+    const root = document.getElementById("compile-sim");
+    if (!root) return;
+
+    const states = {
+      "0": {
+        caption: "Step 0 (Init): ΔW = B·A starts at 0. Model behaves identically to the frozen Core — it does not know Varia yet.",
+        factVal: 0.1,
+        factText: "0.1%",
+        pplVal: 22,
+        pplText: "1.00×",
+        negVal: 0,
+        negText: "0.000",
+      },
+      "40": {
+        caption: "Step 40 (Mid): Value-masked CE pulls \"Boreal\" sharply up. Mild KL + negative-relation pushback keeps prose steady and suppresses entity bleed.",
+        factVal: 68,
+        factText: "68.0%",
+        pplVal: 32,
+        pplText: "1.03×",
+        negVal: 45,
+        negText: "0.042",
+      },
+      "80": {
+        caption: "Step 80 (Converged): Fact recall hits ~99%, general prose stays at 0.99× perplexity, and \"Varia's mayor?\" delta is pushed back near zero.",
+        factVal: 99,
+        factText: "99.4%",
+        pplVal: 20,
+        pplText: "0.99×",
+        negVal: 3,
+        negText: "0.002",
+      },
+    };
+    const order = ["0", "40", "80"];
+    let curStep = "0";
+    let timer = null;
+
+    const applyStep = (stepKey) => {
+      curStep = stepKey;
+      const s = states[stepKey];
+      if (!s) return;
+      root.querySelectorAll(".seg-btn[data-cstep]").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-cstep") === stepKey);
+      });
+      const setBar = (idVal, idBar, pct, label) => {
+        const vEl = document.getElementById(idVal);
+        const bEl = document.getElementById(idBar);
+        if (vEl) vEl.textContent = label;
+        if (bEl) bEl.style.width = `${pct}%`;
+      };
+      setBar("csim-fact-val", "csim-fact-bar", s.factVal, s.factText);
+      setBar("csim-ppl-val", "csim-ppl-bar", s.pplVal, s.pplText);
+      setBar("csim-neg-val", "csim-neg-bar", s.negVal, s.negText);
+      const cap = document.getElementById("csim-caption");
+      if (cap) cap.textContent = s.caption;
+    };
+
+    const playBtn = document.getElementById("csim-play-btn");
+    const stopTimer = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (playBtn) playBtn.textContent = "Play";
+    };
+    const startTimer = () => {
+      stopTimer();
+      if (playBtn) playBtn.textContent = "Pause";
+      timer = setInterval(() => {
+        const nextIdx = (order.indexOf(curStep) + 1) % order.length;
+        applyStep(order[nextIdx]);
+      }, 2400);
+    };
+
+    root.addEventListener("click", (ev) => {
+      const btn = ev.target.closest(".seg-btn[data-cstep]");
+      if (!btn) return;
+      stopTimer();
+      applyStep(btn.getAttribute("data-cstep"));
+    });
+    if (playBtn) {
+      playBtn.addEventListener("click", () => {
+        if (timer) stopTimer();
+        else startTimer();
+      });
+    }
+
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    applyStep("80");
+    if (!reduced) {
+      applyStep("0");
+      startTimer();
+    }
+  }
+
   async function boot() {
     initChrome();
     wireControls();
     initLightbox();
+    initCompileSim();
     renderToyTab();
     renderMath();
 
@@ -939,7 +1043,7 @@ ${esc(item.realCmd)}</code></pre>
       renderRedTeam();
     } catch (err) {
       const notice = `Could not fetch data/metrics.json (${err.message}). If viewing via file://, preview with: python3 -m http.server -d site 8000`;
-      ["pdb-footnote", "gate-content", "lesion-stage-output"].forEach((id) => {
+      ["transcript-grid", "redteam-probes-grid", "pending-v2-grid", "pdb-footnote", "gate-content", "lesion-stage-output"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = `<div class="callout callout-warn"><div class="callout-title">Local HTTP Server Needed for Live JSON</div>${esc(notice)}</div>`;
       });

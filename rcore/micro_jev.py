@@ -740,9 +740,10 @@ def _collect_label_logits(
             input_ids[bi, : len(s)] = torch.tensor(s, dtype=torch.long)
             attn_mask[bi, : len(s)] = 1
         logits = model(input_ids=input_ids.to(dev), attention_mask=attn_mask.to(dev)).logits
+        lid_on_logits = lid_t.to(logits.device)
         for bi, s in enumerate(batch):
             last_pos = len(s) - 1
-            out[st + bi, :] = logits[bi, last_pos, lid_t].detach().double().cpu().numpy()
+            out[st + bi, :] = logits[bi, last_pos, lid_on_logits].detach().double().cpu().numpy()
 
     p50_ms: Optional[float] = None
     if measure_latency and n > 0:

@@ -1602,11 +1602,12 @@ def score_choices_logprob(
         attn_mask[i, : len(s)] = 1
 
     in_dev = input_ids.to(dev)
-    logits = model(input_ids=in_dev, attention_mask=attn_mask.to(dev)).logits[:, :-1, :].float()
-    log_probs = F.log_softmax(logits, dim=-1)
-    tok_lps = log_probs.gather(-1, in_dev[:, 1:].unsqueeze(-1)).squeeze(-1).cpu()
+    out_logits = model(input_ids=in_dev, attention_mask=attn_mask.to(dev)).logits[:, :-1, :]
+    l_dev = out_logits.device
     for i, (plen, clen) in enumerate(meta):
-        total = float(tok_lps[i, plen - 1 : plen - 1 + clen].sum().item())
+        sl = out_logits[i, plen - 1 : plen - 1 + clen, :].float()
+        tgt = input_ids[i, plen : plen + clen].to(l_dev)
+        total = float(-F.cross_entropy(sl, tgt, reduction="sum").item())
         scores.append(total / clen if length_norm else total)
     return scores
 
@@ -1635,8 +1636,10 @@ def evaluate_mcq(
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
 
     dev = get_model_device(model)
-    for st in range(0, len(entries_sorted), batch_size):
-        batch = entries_sorted[st : st + batch_size]
+    vocab_sz = int(getattr(getattr(model, "config", None), "vocab_size", 32000))
+    eff_bs = min(int(batch_size), 8) if vocab_sz >= 65536 else int(batch_size)
+    for st in range(0, len(entries_sorted), eff_bs):
+        batch = entries_sorted[st : st + eff_bs]
         valid = [e for e in batch if e[4] > 0]
         for e in batch:
             if e[4] == 0:
@@ -1650,11 +1653,12 @@ def evaluate_mcq(
             input_ids[bi, : len(seq)] = torch.tensor(seq, dtype=torch.long)
             attn_mask[bi, : len(seq)] = 1
         in_dev = input_ids.to(dev)
-        logits = model(input_ids=in_dev, attention_mask=attn_mask.to(dev)).logits[:, :-1, :].float()
-        log_probs = F.log_softmax(logits, dim=-1)
-        tok_lps = log_probs.gather(-1, in_dev[:, 1:].unsqueeze(-1)).squeeze(-1).cpu()
+        out_logits = model(input_ids=in_dev, attention_mask=attn_mask.to(dev)).logits[:, :-1, :]
+        l_dev = out_logits.device
         for bi, (i_idx, c_idx, _, plen, clen) in enumerate(valid):
-            total = float(tok_lps[bi, plen - 1 : plen - 1 + clen].sum().item())
+            sl = out_logits[bi, plen - 1 : plen - 1 + clen, :].float()
+            tgt = input_ids[bi, plen : plen + clen].to(l_dev)
+            total = float(-F.cross_entropy(sl, tgt, reduction="sum").item())
             lps_by_item[i_idx][c_idx] = total / clen if length_norm else total
 
     correct = 0
@@ -1713,8 +1717,10 @@ def evaluate_perplexity(
     total_nll = 0.0
     total_toks = 0
     dev = get_model_device(model)
-    for st in range(0, len(seqs), batch_size):
-        batch = seqs[st : st + batch_size]
+    vocab_sz = int(getattr(getattr(model, "config", None), "vocab_size", 32000))
+    eff_bs = min(int(batch_size), 4) if vocab_sz >= 65536 else int(batch_size)
+    for st in range(0, len(seqs), eff_bs):
+        batch = seqs[st : st + eff_bs]
         max_len = max(len(s) for s in batch)
         input_ids = torch.full((len(batch), max_len), pad_id, dtype=torch.long)
         attn_mask = torch.zeros((len(batch), max_len), dtype=torch.long)
@@ -1723,11 +1729,16 @@ def evaluate_perplexity(
             input_ids[bi, : len(s)] = torch.tensor(s, dtype=torch.long)
             attn_mask[bi, : len(s)] = 1
             labels[bi, skip_first_tokens : len(s)] = torch.tensor(s[skip_first_tokens:], dtype=torch.long)
-        logits = model(input_ids=input_ids.to(dev), attention_mask=attn_mask.to(dev)).logits[:, :-1, :].float()
-        targets = labels[:, 1:].to(dev)
-        nll = F.cross_entropy(logits.reshape(-1, logits.shape[-1]), targets.reshape(-1), ignore_index=-100, reduction="sum")
-        total_nll += float(nll.item())
-        total_toks += int((targets != -100).sum().item())
+        out_logits = model(input_ids=input_ids.to(dev), attention_mask=attn_mask.to(dev)).logits[:, :-1, :]
+        l_dev = out_logits.device
+        for bi in range(len(batch)):
+            tgt = labels[bi, 1:].to(l_dev)
+            mask = tgt != -100
+            if not torch.any(mask):
+                continue
+            nll = F.cross_entropy(out_logits[bi, mask, :].float(), tgt[mask], reduction="sum")
+            total_nll += float(nll.item())
+            total_toks += int(mask.sum().item())
     return math.exp(total_nll / max(1, total_toks))
 
 

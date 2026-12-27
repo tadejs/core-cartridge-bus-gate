@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Labs &amp; Proof Guide — Core–Cartridge–Bus (CCB)</title>
+  <meta name="description" content="Experiment-by-experiment proof, methodology, null/falsification signatures, and negative-results ledger for Core–Cartridge–Bus (CCB)." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Sticky Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">CCB</span>
+        <span>Core–Cartridge–Bus</span>
+      </a>
+      <nav class="nav-links" aria-label="Labs navigation">
+        <a href="index.html">&larr; Main Explainer</a>
+        <a href="#lab-toggle">Lab 1: Memory Swap</a>
+        <a href="#lab-firewall">Lab 2: Firewall</a>
+        <a href="#lab-diagnostics">Lab 3: Fault Localizer</a>
+        <a href="#extra-findings">Lab 4: 8-D Subspace</a>
+        <a href="#ablations">Ablations &amp; Negatives</a>
+      </nav>
+      <div class="topbar-actions">
+        <span class="status-pill verified" id="global-status-pill">
+          <span id="global-status-text">4 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B</span>
+        </span>
+        <button class="theme-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">Dark</button>
+      </div>
+    </div>
+    <div class="progress-bar" id="reading-progress" aria-hidden="true"></div>
+  </header>
+
+  <main id="top">
+    <section class="hero" style="padding: 3.4rem 0 2.4rem;">
+      <div class="container">
+        <h1>Interactive Labs &amp; Proof Guide</h1>
+        <p class="lead prose">
+          Every lab below states its <strong>setup</strong>, <strong>what the measurement actually proves</strong>, <strong>what we would have seen if wrong</strong>, and <strong>which negative results shaped the theory</strong>.
+        </p>
+        <p style="font-size:0.84rem;color:var(--ink-soft);margin:0.45rem 0 0;">
+          Note: The interactive widgets read saved <code>v1</code> arrays for <strong>Qwen2.5-0.5B</strong> and <strong>SmolLM2-1.7B</strong> from <a href="data/metrics.json"><code>site/data/metrics.json</code></a>; the <strong>4-box proof cards and tables</strong> cite the latest hardened <strong><code>v2</code> / <code>Llama-3.1-8B</code></strong> reports (full doc: <code>docs/10_EXPERIMENT_PROOF_GUIDE.md</code>).
+        </p>
+        <div class="hero-actions" style="margin-top: 1.25rem;">
+          <a class="btn btn-secondary" href="index.html">&larr; Back to Main Explainer</a>
+          <a class="btn btn-primary" href="#lab-toggle">Start with Lab 1 &darr;</a>
+          <a class="btn btn-secondary" href="#ablations">Negative Results Ledger</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         LAB 1: PARTIAL-DB TOGGLE EXPLORER
+         ================================================================ -->
+    <section class="section section-alt" id="lab-toggle">
+      <div class="container">
+        <div class="section-header">
+          <div class="step-kicker">Lab 1 of 4 · Dynamic Epistemic Coverage</div>
+          <h2>Memory Swap Explorer (<code>Bare &rarr; DB₁ &rarr; DB₂ &rarr; Bare</code>)</h2>
+        </div>
+
+        <div class="proof-grid">
+          <div class="proof-cell setup">
+            <strong class="proof-title">Setup &amp; Methodology</strong>
+            <p>12 fictional cities split into <strong>Part 1</strong> (Varia–Ospren) and <strong>Part 2</strong> (Brelak–Jevic), 2 relations each (<code>league</code>, <code>banner</code>), strict 3-way template split (<code>6 train / 4 cal / 4 eval</code>, <strong>48 unseen eval queries</strong>). <code>DB₁</code> and <code>DB₂</code> compile at a unified 80-step budget and run through 4 stages using real <code>scale=0.0</code> bare forward checks.</p>
+          </div>
+          <div class="proof-cell proves">
+            <strong class="proof-title">What This Actually Proves</strong>
+            <p><strong>Entity-scoped hot-swapping:</strong> mounting half a DB unlocks <em>only</em> those entities (<strong><code>0.0%</code></strong> cross-talk onto the other half across all 4 models, <code>100%</code> MCQ accuracy, <code>ppl&times; = 0.98–1.03</code>), and unmounting resets coverage to <code>0.0%</code>. <em>Hardened v2 BidirFlip:</em> <code>85.4%</code> (0.5B), <code>79.2%</code> (1B), <code>85.4%</code> (1.7B), <code>79.2%</code> (8B).<br /><em>Does NOT prove:</em> weight erasure of pretrained trivia, or exact bitwise reversal in <code>fp16</code> without a snapshot (8B <code>fp16</code> <code>add_/sub_</code> drift = <code>8.54e-4</code> vs. <code>~1e-7</code> in <code>fp32</code>).</p>
+          </div>
+          <div class="proof-cell null">
+            <strong class="proof-title">If Wrong, We&rsquo;d See&hellip;</strong>
+            <p><strong>Prior bleed:</strong> <code>Part-2 answer rate &gt;&gt; 0%</code> when only <code>DB₁</code> is mounted. <strong>Hysteresis:</strong> Stage 4 restored still firing (<code>&gt; 0%</code>) or damaged fluency (<code>ppl&times; &gt; 1.3</code>). <strong>Template memorization:</strong> unseen MCQ collapsing to chance (<code>0.25–0.33</code>).</p>
+          </div>
+          <div class="proof-cell ablation">
+            <strong class="proof-title">Ablations &amp; Negative Results</strong>
+            <p>Unanchored full-sequence SGD exploded fluency (<code>ppl&times; = 1,484–9,617&times;</code>, <code>FLIP = 0.00</code>). Trailing-token ridge write (<code>kv_ridge</code>) kept <code>ppl&times; = 1.00</code> but failed to store facts (<code>0.29–0.33</code>). Conservative unseen abstention (<code>12.5%–29.2%</code>) sacrifices recall rather than guessing.</p>
+          </div>
+        </div>
+
+        <p class="lab-how"><strong>How to use this widget:</strong> Click stages 1–4 in order (interactive view displays saved <code>v1</code> 24-query split). Green = answered from mounted cartridge; red = Firewall abstained; yellow = conservative borderline abstention.</p>
+
+        <div class="widget" id="widget-partial-db">
+          <div class="widget-header">
+            <div>
+              <h3>Partial-DB Toggle Explorer</h3>
+              <p style="margin:0;color:var(--ink-muted);font-size:0.9rem;">
+                Step through <code>Bare &rarr; +DB₁ &rarr; +DB₂ &rarr; Restored</code> on one frozen model.
+              </p>
+            </div>
+            <div class="widget-controls">
+              <div class="segmented" id="pdb-model-switch" role="group" aria-label="Partial DB model">
+                <button type="button" class="seg-btn active" data-model="qwen25_05b">Qwen2.5-0.5B</button>
+                <button type="button" class="seg-btn" data-model="smollm2_1p7b">SmolLM2-1.7B</button>
+              </div>
+              <div class="segmented" id="pdb-stage-switch" role="group" aria-label="Partial DB cartridge stage">
+                <button type="button" class="seg-btn" data-stage="bare_0">1. Bare</button>
+                <button type="button" class="seg-btn active" data-stage="db_part1">2. +DB<sub>1</sub> (0–5)</button>
+                <button type="button" class="seg-btn" data-stage="db_part2">3. +DB<sub>2</sub> (6–11)</button>
+                <button type="button" class="seg-btn" data-stage="bare_restored">4. Restored</button>
+              </div>
+            </div>
+          </div>
+          <div class="kpi-strip" id="pdb-kpis"></div>
+          <div class="entity-grid" id="pdb-entity-grid"></div>
+          <p id="pdb-footnote" style="font-size:0.82rem;color:var(--ink-muted);margin:0.5rem 0 0;"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         LAB 2: PROVENANCE FIREWALL & THRESHOLD EXPLORER
+         ================================================================ -->
+    <section class="section" id="lab-firewall">
+      <div class="container">
+        <div class="section-header">
+          <div class="step-kicker">Lab 2 of 4 · Selective Abstention</div>
+          <h2>Provenance Firewall Explorer (<code>exp07</code> / <code>exp07_v2</code>)</h2>
+        </div>
+
+        <div class="proof-grid">
+          <div class="proof-cell setup">
+            <strong class="proof-title">Setup &amp; Methodology</strong>
+            <p>6 disjoint pools (<code>N = 224</code>) + <code>OLD_WORLD_COMPLETION</code> (<code>24</code>): mounted facts (48 unseen), unseen nonces (48), pretrained QA/completions (36/24), pure math/logic (36), known entity + unstored relation (<code>export/mayor</code>, 24), and format-swapped math/OOD (16+16). Combines <strong>Axis 1</strong> (<code>q_DB</code>, format-balanced PCA+LogReg) &times; <strong>Axis 2</strong> (<code>Gate 2A</code> bare-vs-spliced shift &times; <code>Gate 2B</code> sharpness, EOS-masked).</p>
+          </div>
+          <div class="proof-cell proves">
+            <strong class="proof-title">What This Actually Proves</strong>
+            <p>Reliable abstention requires <strong>two orthogonal axes multiplied together</strong>. Hardened <code>v2</code> holds <code>OLD_COMP = 1.000</code>, <code>Pool 5 = 1.000</code>, <code>PURE_R = 1.000</code>, <code>AdvWh = 1.000</code>, and <code>AdvYN = 1.000</code> across all 4 models, with Global ECE dropping 3&times; with scale: <code>0.113 &rarr; 0.073 &rarr; 0.073 &rarr; 0.039</code> (8B <code>OLD = 1.000</code>).<br /><em>Does NOT prove:</em> single-pass uncertainty without a bare-reference forward check.</p>
+          </div>
+          <div class="proof-cell null">
+            <strong class="proof-title">If Wrong, We&rsquo;d See&hellip;</strong>
+            <p>Single signals (<code>MSP/Entropy</code> or <code>Raw &Delta;_KL</code>) passing all 6 pools simultaneously; verbose Y/N factual queries fooling <code>q_DB</code> (<code>0%</code> abstention, as before format balancing); or <em>&ldquo;Varia&rsquo;s export?&rdquo;</em> slipping past Gate 2A via entity key match.</p>
+          </div>
+          <div class="proof-cell ablation">
+            <strong class="proof-title">Ablations &amp; Negative Results</strong>
+            <p><code>MSP/Entropy</code> silences <code>53%–75%</code> of <code>PURE_R</code> math and leaks confident trivia (<code>20.8%</code> <code>OLD_COMP</code> abstention on 8B). <code>Raw &Delta;_KL</code> silences <code>100%</code> of <code>PURE_R</code> and leaks <code>OOD_SYNTH</code>. <code>q_DB</code> alone gets <code>0%</code> <code>IN_DB</code> answers (<code>AUROC &approx; 0.47</code>). On tiny 0.5B, carving drops unseen ans rate <code>0.896 &rarr; 0.438</code>.</p>
+          </div>
+        </div>
+
+        <p class="lab-how"><strong>How to use this widget:</strong> Drag <code>&tau;_q</code> and <code>&tau;_c</code> to inspect pool-mean routing tags (<code>Observed @ &tau;=0.50</code> stays fixed to the saved <code>v1</code> evaluation run). Toggle <strong>+ Adversarial Probes</strong> (pre-fix bugs) or <strong>Single-Signal Ablations</strong>.</p>
+
+        <div class="widget" id="widget-uncertainty-gate">
+          <div class="widget-header">
+            <div>
+              <h3>Two-Axis Uncertainty Gate &amp; Ablation Explorer</h3>
+              <p style="margin:0;color:var(--ink-muted);font-size:0.9rem;">
+                Tune thresholds for <code>U(x) = q_DB &middot; (1 &minus; Gate 2A &middot; Gate 2B)</code> across query pools and baselines.
+              </p>
+            </div>
+            <div class="widget-controls">
+              <div class="segmented" id="gate-model-switch" role="group" aria-label="Gate model">
+                <button type="button" class="seg-btn active" data-model="qwen25_05b">Qwen2.5-0.5B</button>
+                <button type="button" class="seg-btn" data-model="smollm2_1p7b">SmolLM2-1.7B</button>
+              </div>
+              <div class="segmented" id="gate-view-switch" role="group" aria-label="Gate view mode">
+                <button type="button" class="seg-btn active" data-view="pools">4 Core Pools</button>
+                <button type="button" class="seg-btn" data-view="redteam">+ Adversarial Probes</button>
+                <button type="button" class="seg-btn" data-view="ablation">Single-Signal Ablations</button>
+              </div>
+            </div>
+          </div>
+          <div class="slider-row" id="gate-sliders">
+            <div class="slider-control">
+              <label for="slider-tau-q">
+                <span>Axis-1 Threshold <code>&tau;_q</code> (needs DB if <code>q_DB &ge; &tau;_q</code>)</span>
+                <code id="val-tau-q">0.50</code>
+              </label>
+              <input id="slider-tau-q" type="range" min="0.05" max="0.95" step="0.05" value="0.50" />
+            </div>
+            <div class="slider-control">
+              <label for="slider-tau-c">
+                <span>Axis-2 Threshold <code>&tau;_c</code> (verified if <code>c_DB &ge; &tau;_c</code>)</span>
+                <code id="val-tau-c">0.50</code>
+              </label>
+              <input id="slider-tau-c" type="range" min="0.05" max="0.95" step="0.05" value="0.50" />
+            </div>
+          </div>
+          <div id="gate-content"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         LAB 3: FORWARD-ONLY FAULT LOCALIZER & ATTENTION PURITY
+         ================================================================ -->
+    <section class="section section-alt" id="lab-diagnostics">
+      <div class="container">
+        <div class="section-header">
+          <div class="step-kicker">Lab 3 of 4 · Standalone Diagnostic &amp; Attention Purity</div>
+          <h2>Forward-Only Fault Localizer &amp; Layer Damping Scan</h2>
+        </div>
+
+        <div class="proof-grid">
+          <div class="proof-cell setup">
+            <strong class="proof-title">Setup &amp; Methodology</strong>
+            <p><strong>3A (Fault Localizer):</strong> Compares live sublayer gain ratios (<code>||&Delta;_mod|| / ||h_in||</code>) against a <strong>pre-saved healthy <code>atlas.json</code> baseline</strong> (24 calibration prompts; zero weight access via <code>ForwardOnlyModelWrapper</code>) across 24 blind faults (<code>scale &isin; {0.1, 0.5, 0.7}</code>, 1-layer, <code>MLP+Attn</code>).<br /><strong>3B (Attention Purity):</strong> Damps <code>o_proj</code> vs. <code>down_proj</code> (<code>s = 0.25</code>) and deletes <code>80%–100%</code> of MLPs on 0-decode routing (<code>exp08</code>).</p>
+          </div>
+          <div class="proof-cell proves">
+            <strong class="proof-title">What This Actually Proves</strong>
+            <p><strong>3A:</strong> Input-normalized Gain-Drop cancels downstream cascade drift (<code>IoU 0.879–0.990</code> vs. residual drift <code>0.114–0.201</code>; <code>4.4&times;–8.3&times;</code> cleaner).<br /><strong>3B (Attention Purity Law):</strong> Self-attention carries contextual override (<code>C_conf</code>) and fast epistemic routing (<code>jev_db_gate</code> jumps <code>0.208 &rarr; 0.965</code> on 0.5B, <code>0.847 &rarr; 0.977</code> on 1.7B, and <code>0.628 &rarr; 1.000</code> on 8B at 98–99.9% MLP deletion).<br /><em>Does NOT prove:</em> diagnosis without a saved healthy baseline, or 0-MLP text generation.</p>
+          </div>
+          <div class="proof-cell null">
+            <strong class="proof-title">If Wrong, We&rsquo;d See&hellip;</strong>
+            <p><strong>3A:</strong> Early faults shifting downstream gain ratios (collapsing IoU to <code>~0.11–0.20</code>) or Attention faults misclassified as MLP (<code>~0.33</code> module acc). <strong>3B:</strong> Symmetric <code>C_conf</code> damage between Attn and MLP damping, or <code>jev_db_gate</code> falling to <code>0.500</code> at 0% MLPs.</p>
+          </div>
+          <div class="proof-cell ablation">
+            <strong class="proof-title">Ablations &amp; Negative Results</strong>
+            <p>Raw residual drift smears downstream (<code>0.114–0.201</code> IoU). On <code>Llama-3.1-8B</code>, spatial Gain-Drop stays <code>0.0000</code> clean / <code>0.0022</code> noisy (<code>&lt; 0.12</code>), <strong>but</strong> the <code>OR</code> behavioral-margin check tripped (<code>0.652 &gt; p75 0.378</code>). Also, <code>exp08</code> 4&times;4 sparse specialists failed (<code>diag&minus;off = &minus;0.16 to +0.19</code>): removing MLP prior interference—not isolating a sparse specialist—frees the Attention router.</p>
+          </div>
+        </div>
+
+        <p class="lab-how"><strong>How to use this widget:</strong> Pick any fault button to compare red injected layers (<code>X</code>), green CCB Gain-Drop (<code>OK</code>), and yellow raw diff leaks (<code>!</code>), or switch to <strong>Attention Purity Scan</strong> for layer-wise damping.</p>
+
+        <div class="widget" id="widget-lesion-localizer">
+          <div class="widget-header">
+            <div>
+              <h3>Black-Box Layer Fault Map</h3>
+              <p style="margin:0;color:var(--ink-muted);font-size:0.9rem;">
+                Inspect all 24 layers under blind fault injection or layer-wise Attention vs. MLP damping.
+              </p>
+            </div>
+            <div class="widget-controls">
+              <div class="segmented" id="lesion-model-switch" role="group" aria-label="Lesion model">
+                <button type="button" class="seg-btn active" data-model="qwen25_05b">Qwen2.5-0.5B</button>
+                <button type="button" class="seg-btn" data-model="smollm2_1p7b">SmolLM2-1.7B</button>
+              </div>
+              <div class="segmented" id="lesion-mode-switch" role="group" aria-label="Lesion mode">
+                <button type="button" class="seg-btn active" data-mode="spatial">6 Spatial Faults</button>
+                <button type="button" class="seg-btn" data-mode="causal">Attention Purity Scan</button>
+              </div>
+            </div>
+          </div>
+          <div id="lesion-scenario-bar" class="filter-row" style="margin-bottom: 1rem;"></div>
+          <div id="lesion-stage-output"></div>
+        </div>
+
+        <div class="table-wrap" style="margin-top: 1.4rem;">
+          <table>
+            <thead>
+              <tr>
+                <th>Hardened <code>exp06_v2</code> Fault Localizer (24 Blind Faults, Forward-Only)</th>
+                <th class="num">Qwen2.5-0.5B</th>
+                <th class="num">Llama-3.2-1B</th>
+                <th class="num">SmolLM2-1.7B</th>
+                <th class="num">Llama-3.1-8B</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>CCB Gain-Drop IoU</strong> (input-normalized)</td>
+                <td class="num"><strong>0.990</strong></td>
+                <td class="num"><strong>0.879</strong></td>
+                <td class="num"><strong>0.928</strong></td>
+                <td class="num"><strong>0.931</strong></td>
+              </tr>
+              <tr>
+                <td>Naive Residual-Stream Drift IoU</td>
+                <td class="num">0.119</td>
+                <td class="num">0.201</td>
+                <td class="num">0.162</td>
+                <td class="num">0.114</td>
+              </tr>
+              <tr>
+                <td>Module Accuracy (<code>MLP</code> / <code>Attn</code> / <code>Both</code>)</td>
+                <td class="num">87.5%</td>
+                <td class="num">79.2%</td>
+                <td class="num">83.3%</td>
+                <td class="num">87.5%</td>
+              </tr>
+              <tr>
+                <td>Healthy-Model Spatial Gain-Drop FA (max clean / noise)</td>
+                <td class="num">0.0% (0.000 / 0.010)</td>
+                <td class="num">0.0% (0.000 / 0.002)</td>
+                <td class="num">0.0% (0.000 / 0.002)</td>
+                <td class="num">0.0%* (0.000 / 0.002)</td>
+              </tr>
+            </tbody>
+          </table>
+          <p style="font-size:0.78rem;color:var(--ink-soft);margin:0.45rem 0 0;">
+            *On <code>Llama-3.1-8B</code>, spatial Gain-Drop stayed far below <code>&tau;_gain = 0.12</code> (<code>0.0%</code> spatial FA), while the combined <code>OR (max_behav_drop &gt; p75 &tau;_behav)</code> alarm tripped due to <code>EVAL</code> QA margin shift (<code>0.652 &gt; 0.378</code>).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         LAB 4 / BONUS: 8-D TAXONOMY SUBSPACE (DAS)
+         ================================================================ -->
+    <section class="section" id="extra-findings">
+      <div class="container">
+        <div class="section-header">
+          <div class="step-kicker">Lab 4 of 4 · Bonus Finding (Separate from Cartridge Mounting)</div>
+          <h2>Compact 8-D Taxonomy Subspace via DAS (<code>exp05</code>)</h2>
+        </div>
+
+        <div class="proof-grid">
+          <div class="proof-cell setup">
+            <strong class="proof-title">Setup &amp; Methodology</strong>
+            <p>30-leaf 3-level <code>isA</code> taxonomy (<code>animal &rarr; mammal/bird/fish</code>; <code>object &rarr; vehicle/tool/fruit</code>). Step 1 tests static whitened cosine vs. tree distance (Spearman <code>&rho;</code>). Step 2 learns an orthonormal basis \(Q \in \mathbb{R}^{d\times 8}\) at <code>L18</code> on <code>&ldquo;Question: A {x} is a {cat}. Is a {x} an animal? Reply yes or no.\nAnswer:&rdquo;</code> (12 train pairs, <strong>12 strictly unseen eval leaves</strong>: <code>horse, whale, hawk, owl, shark, tuna</code> vs. <code>train, plane, saw, drill, orange, grape</code>) to swap <code>&ldquo; yes&rdquo; &harr; &ldquo; no&rdquo;</code>.</p>
+          </div>
+          <div class="proof-cell proves">
+            <strong class="proof-title">What This Actually Proves</strong>
+            <p>Weak static clustering (<code>&rho; = &minus;0.096 / &minus;0.060</code>) <strong>does not mean absence of causal structure</strong>: rotating into just 8 dims (<code>0.89%</code> of 896-D; <code>0.39%</code> of 2048-D) cleanly flips binary root <code>isA</code> inheritance on <strong><code>100%</code> (12/12) of unseen entities</strong>.<br /><em>Does NOT prove:</em> multi-level tree storage in 8 dims, anything about cartridges, or immunity to the Makelov et al. (2024) single-template subspace illusion.</p>
+          </div>
+          <div class="proof-cell null">
+            <strong class="proof-title">If Wrong, We&rsquo;d See&hellip;</strong>
+            <p>Unpatched <code>99.1%–99.6%</code> coordinates overriding the 8-D patch (<code>IIAcc &approx; 0.000</code>, matching random 8-D), train-only lexical overfitting (<code>eval IIAcc &le; 0.500</code>), or trivial token-copying at <code>L0</code> (<code>&gt; 0.000</code>).</p>
+          </div>
+          <div class="proof-cell ablation">
+            <strong class="proof-title">Ablations &amp; Negative Results</strong>
+            <p>Static whitened cosine distance fails completely across all 24 layers (<code>&rho; = &minus;0.096</code> Qwen, <code>&minus;0.060</code> SmolLM2). Random 8-D rotation at <code>L18</code> hits <code>0.000</code>. Learned 8-D DAS at <code>L0</code> (before Attention binds subject/category) fails at <code>0.000</code> held-out (<code>loss = 1.623</code>).</p>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-top: 0.75rem;">
+          <table>
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th class="num">Residual Dim (d)</th>
+                <th class="num">Static Tree &rho;</th>
+                <th class="num">DAS Layer / k</th>
+                <th class="num">% of Stream</th>
+                <th class="num">Held-Out IIAcc</th>
+                <th class="num">Random / L0 Baseline</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Qwen2.5-0.5B-Instruct</strong></td>
+                <td class="num">896</td>
+                <td class="num">&minus;0.096</td>
+                <td class="num">L18 / k=8</td>
+                <td class="num">0.89%</td>
+                <td class="num"><strong>1.000</strong></td>
+                <td class="num">0.000 / 0.000</td>
+              </tr>
+              <tr>
+                <td><strong>SmolLM2-1.7B-Instruct</strong></td>
+                <td class="num">2048</td>
+                <td class="num">&minus;0.060</td>
+                <td class="num">L18 / k=8</td>
+                <td class="num">0.39%</td>
+                <td class="num"><strong>1.000</strong></td>
+                <td class="num">0.000 / 0.000</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         THEORY ABLATIONS & NEGATIVE RESULTS LEDGER
+         ================================================================ -->
+    <section class="section section-alt" id="ablations">
+      <div class="container">
+        <div class="section-header">
+          <div class="step-kicker">Full Scientific Ledger</div>
+          <h2>Theory Ablations &amp; Negative Results</h2>
+          <p class="lead">
+            Every falsified or constrained claim that forced a concrete design change in Core–Cartridge–Bus (CCB) v3.
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:20%;">Claim / Ablation</th>
+                <th style="width:21%;">Expected If True</th>
+                <th style="width:25%;">Actual Measured Result</th>
+                <th style="width:12%;">Verdict</th>
+                <th style="width:22%;">Effect on CCB Theory</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong><code>H0</code> Squeezed Orange / Freq-Tail Null</strong></td>
+                <td>Rare-prose (<code>L_only</code>) or magnitude pruning drops facts <code>F</code> while sparing reasoning <code>R</code>.</td>
+                <td><code>L_only kr=0.70</code> kills <code>R</code> (<code>0.83&rarr;0.47</code> / <code>0.67&rarr;0.50</code>) and keeps <code>F</code> (<code>0.86 / 0.92</code>); <code>mag</code> blows up <code>ppl&times;=15.1&times;</code>.</td>
+                <td><span class="tag tag-fail">FALSIFIED</span></td>
+                <td>Rejects frequency/magnitude pruning; motivates contrastive scoring.</td>
+              </tr>
+              <tr>
+                <td><strong>Fine-9 10% MLP &ldquo;Library Books&rdquo;</strong></td>
+                <td>9 disjoint MLP circuits (<code>ddi_top1 &ge; 0.75</code>); activation resonance picks causal units.</td>
+                <td><code>ddi_top1 = 0.111</code> (0.5B/1B), <code>0.22–0.33</code> (1.7B/8B). Random 10% masks match <code>A^act</code> (<code>0.954 vs 0.954</code>).</td>
+                <td><span class="tag tag-fail">FALSIFIED</span></td>
+                <td>Renamed BLB &rarr; CCB v3; downgraded Fine-9 books to macro-regime Atlas.</td>
+              </tr>
+              <tr>
+                <td><strong>Late-Layer Carving as &ldquo;Total Erasure&rdquo;</strong></td>
+                <td>Carving <code>L14–22</code> wipes pretrained trivia (<code>F &lt; 0.50</code>) with no cartridge loss.</td>
+                <td>Retains <code>86.1%–97.2%</code> <code>F</code> &amp; <code>75%–100%</code> <code>OLD_COMP</code>; cuts Qwen 0.5B unseen ans <code>0.896 &rarr; 0.438</code>.</td>
+                <td><span class="tag tag-warn">CONSTRAINED</span></td>
+                <td>Moves world-fact blocking to Gate 2A Firewall; prefers <code>M_base</code> at &le;0.5B.</td>
+              </tr>
+              <tr>
+                <td><strong><code>keep_proj</code> vs. <code>diff_erase</code> &amp; Small-N Ridge</strong></td>
+                <td>Projecting onto <code>R vs F</code> probe subspace isolates reasoning; <code>N=48</code> ridge refits cleanly.</td>
+                <td><code>keep_proj</code> hits <code>ppl&times; = 115.6&times;</code> (0.5B) / <code>32.6&times;</code> (1.7B); ridge hits <code>93.2&times;</code>. <code>diff_erase</code> holds <code>1.04–1.15&times;</code>.</td>
+                <td><span class="tag tag-fail">FALSIFIED</span></td>
+                <td>Establishes Address-vs-Contents (subtract DB, never <code>keep_proj</code>) &amp; <code>N_tok &ge; 5 d_ff</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>80–99.9% MLP Pruning (Gen vs. 0-Decode)</strong></td>
+                <td>Extreme sparsity keeps lightweight generation or breaks every task uniformly.</td>
+                <td>Prose dies (<code>ppl&times; = 15&times;–10⁶&times;</code>), yet 0-decode <code>jev_db_gate</code> rises to <strong><code>0.965 / 0.977 / 1.000</code></strong> (<code>0.87–0.97</code> at 0% MLP).</td>
+                <td><span class="tag tag-backbone">DUAL</span></td>
+                <td>Generation needs dense MLPs; fast epistemic gating lives in Attention.</td>
+              </tr>
+              <tr>
+                <td><strong>1-Pass Latent Multi-Hop Over Cartridges</strong></td>
+                <td>100% atomic recall composes with prompt rules in one pass (<code>FLIP &ge; 0.80</code>).</td>
+                <td>1-pass fails (<code>FLIP = 0.08–0.21</code>); 2-pass <code>CoT-BUS</code> hits <code>1.000</code> MCQ (<code>0.67–1.00</code> auto).</td>
+                <td><span class="tag tag-fail">1-PASS FAILS</span></td>
+                <td>Mandates 2-pass explicit token Bus (<code>CoT-BUS</code>, Pass 2 <code>scale=0</code>).</td>
+              </tr>
+              <tr>
+                <td><strong>Red-Team Bugs #1–#4 (Unpatched v2)</strong></td>
+                <td>Unpatched v2 holds on unseen paraphrases, unstored relations, format swaps &amp; EOS logits.</td>
+                <td>#1 unseen drop <code>0.96&rarr;0.50–0.71</code>; #2 leak <code>4.2–8.3%</code>; #3 verbose Y/N <code>0%</code> abst; #4 EOS hijacked <code>g_top1</code>.</td>
+                <td><span class="tag tag-pass">FIXED v3</span></td>
+                <td>Added 3-way splits, negative anchors, format-balanced PCA Axis-1 &amp; EOS masking.</td>
+              </tr>
+              <tr>
+                <td><strong>Llama-3.1-8B Healthy-Null Behav Drift</strong></td>
+                <td><code>OR(gain, behav)</code> holds <code>0%</code> FA at 8B scale.</td>
+                <td>Spatial <code>max_gain_drop = 0.0000 / 0.0022 &lt; 0.12</code>, but <code>EVAL</code> margin drift <code>0.652 &gt; p75 0.378</code>.</td>
+                <td><span class="tag tag-warn">FLAGGED</span></td>
+                <td>Gate spatial fault alarms on <code>max_gain_drop &gt; &tau;_gain</code> alone.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <strong>Core–Cartridge–Bus (CCB) — Interactive Labs &amp; Proof Guide</strong><br />
+        Data source: <a href="data/metrics.json"><code>site/data/metrics.json</code></a> &middot; Full doc: <code>docs/10_EXPERIMENT_PROOF_GUIDE.md</code><br />
+        <span id="footer-status-text">4 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B</span>
+      </div>
+      <div>
+        <a href="index.html">&larr; Main Explainer</a> &middot;
+        <a href="README.md">site/README.md</a> &middot;
+        <a href="#top">Back to top &uarr;</a>
+      </div>
+    </div>
+  </footer>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>

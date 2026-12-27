@@ -620,6 +620,25 @@ def _find_entity_last_pos(tokenizer: Any, ids: Sequence[int], entity: str) -> in
     return max(0, len(ids_list) - 2)
 
 
+def _clip_grad_norm_multi_device(params: Sequence[torch.Tensor], max_norm: float) -> float:
+    """Clip global gradient L2 norm across parameters potentially sharded over multiple devices."""
+    norms_sq: List[float] = []
+    for p in params:
+        if p.grad is not None:
+            g = p.grad.detach().float()
+            norms_sq.append(float((g * g).sum().item()))
+    if not norms_sq:
+        return 0.0
+    total_norm = float(sum(norms_sq) ** 0.5)
+    clip_coef = float(max_norm) / (total_norm + 1e-6)
+    if clip_coef < 1.0:
+        with torch.no_grad():
+            for p in params:
+                if p.grad is not None:
+                    p.grad.mul_(clip_coef)
+    return total_norm
+
+
 def _canonical_fact_prompt(fact: Any) -> str:
     """Canonical atomic prompt placing the entity before the predicate tail."""
     rel = getattr(fact, "relation", "")
@@ -734,7 +753,8 @@ def build_value_masked_kl_mlp_db(
                 continue
             _, _, vh = torch.linalg.svd(X - X.mean(dim=0, keepdim=True), full_matrices=False)
             k_use = min(int(core_nullspace_k), vh.shape[0])
-            basis = vh[:k_use].T.contiguous().to(dev)  # (dim, k_use)
+            layer_dev = all_layers[li].mlp.down_proj.weight.device
+            basis = vh[:k_use].T.contiguous().to(layer_dev)  # (dim, k_use)
             if X.shape[1] == d_ff:
                 core_basis_in[li] = basis
             elif X.shape[1] == d:
@@ -796,15 +816,16 @@ def build_value_masked_kl_mlp_db(
             if a_ids.shape[1] > max_anchor_tokens:
                 a_ids = a_ids[:, -max_anchor_tokens:]
             logits = model(input_ids=a_ids).logits[:, -1, :].float().detach()
-            anchors.append((a_ids[0].cpu().tolist(), F.softmax(logits, dim=-1).squeeze(0)))
+            anchors.append((a_ids[0].cpu().tolist(), F.softmax(logits, dim=-1).squeeze(0).cpu()))
 
-    # 5. Low-rank trainable adapters B @ A strictly on db_layers down_proj
+    # 5. Low-rank trainable adapters B @ A strictly on db_layers down_proj (per-layer device safe)
     torch.manual_seed(seed)
     params: List[torch.Tensor] = []
     adapters: Dict[int, Tuple[torch.nn.Parameter, torch.nn.Parameter]] = {}
     for li in layers_sorted:
-        A = torch.nn.Parameter((torch.randn(rank, d_ff) * (1.0 / np.sqrt(d_ff))).to(dev))
-        B = torch.nn.Parameter(torch.zeros(d, rank, device=dev))
+        layer_dev = all_layers[li].mlp.down_proj.weight.device
+        A = torch.nn.Parameter((torch.randn(rank, d_ff) * (1.0 / np.sqrt(d_ff))).to(layer_dev))
+        B = torch.nn.Parameter(torch.zeros(d, rank, device=layer_dev))
         adapters[li] = (A, B)
         params.extend([A, B])
 
@@ -880,9 +901,10 @@ def build_value_masked_kl_mlp_db(
                 keep_ce = min(max_len - 1, max_val_toks + 1)
                 opt.zero_grad()
                 logits_tail = _forward_logits_tail(in_ids.to(dev), amask.to(dev), keep_ce + 1)[:, :-1, :]
+                logits_dev = logits_tail.device
                 ce = F.cross_entropy(
                     logits_tail.reshape(-1, logits_tail.shape[-1]),
-                    labs[:, -keep_ce:].to(dev).reshape(-1),
+                    labs[:, -keep_ce:].to(logits_dev).reshape(-1),
                     ignore_index=-100,
                 )
                 loss = ce
@@ -900,7 +922,6 @@ def build_value_masked_kl_mlp_db(
                         a_idxs = rng.choice(len(anchors), size=k_samp_tot, replace=(len(anchors) < k_samp_tot))
 
                     a_seqs = [anchors[int(ai)][0] for ai in a_idxs]
-                    a_probs = torch.stack([anchors[int(ai)][1] for ai in a_idxs], dim=0).to(dev)
                     a_in, a_mask = _pad_left(a_seqs)
 
                     null_mask_pos = [bi for bi, ai in enumerate(a_idxs) if int(ai) >= n_base_anchors]
@@ -911,20 +932,21 @@ def build_value_masked_kl_mlp_db(
                     record_null_deltas = False
 
                     if kl_weight > 0.0:
+                        a_probs = torch.stack([anchors[int(ai)][1] for ai in a_idxs], dim=0).to(last_logits.device)
                         lp = F.log_softmax(last_logits, dim=-1)
                         kl_tot = F.kl_div(lp, a_probs, reduction="batchmean")
                         loss = loss + float(kl_weight) * kl_tot
 
                     if need_null_l2:
-                        null_l2 = torch.tensor(0.0, device=dev)
+                        null_l2 = torch.tensor(0.0, device=loss.device)
                         for li in layers_sorted:
                             d_last = null_delta_buf[li][null_mask_pos, -1, :]
-                            null_l2 = null_l2 + (d_last ** 2).sum(dim=-1).mean()
+                            null_l2 = null_l2 + (d_last ** 2).sum(dim=-1).mean().to(loss.device)
                         null_l2 = null_l2 / max(1, len(layers_sorted))
                         loss = loss + float(null_act_weight) * null_l2
 
                 loss.backward()
-                torch.nn.utils.clip_grad_norm_(params, 1.0)
+                _clip_grad_norm_multi_device(params, 1.0)
                 opt.step()
                 ep_loss += float(ce.item())
                 nb += 1

@@ -35,10 +35,12 @@ def compute_down_pullback_gram(model: Any, layer_idx: int, reg: float = 0.0) -> 
         for proj_name in ("gate_proj", "up_proj"):
             if hasattr(nxt.mlp, proj_name):
                 mats.append(getattr(nxt.mlp, proj_name).weight.detach().float())
-        # Compute G = sum W^T W normalized to trace = d
-        G = torch.zeros((d, d), dtype=torch.float32, device=dev)
+        # Compute G = sum W^T W normalized to trace = d (on next layer's device for sharded models)
+        g_dev = mats[0].device if mats else layers[layer_idx].mlp.down_proj.weight.device
+        G = torch.zeros((d, d), dtype=torch.float32, device=g_dev)
         for W in mats:
-            G += W.T @ W
+            W_d = W.to(g_dev)
+            G += W_d.T @ W_d
     else:
         head = model.get_output_embeddings()
         W = head.weight.detach().float()

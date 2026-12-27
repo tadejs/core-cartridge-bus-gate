@@ -1284,6 +1284,453 @@ details.math-panel[open] summary {
   line-height: 1.55;
 }
 
+/* ---------- Concept Icons, Animations & Lab Primers ---------- */
+
+.concept-head {
+  display: flex;
+  align-items: center;
+  gap: 0.78rem;
+  margin-bottom: 0.55rem;
+}
+
+.concept-head h3 {
+  margin: 0;
+  font-size: 1.08rem;
+}
+
+.concept-icon {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.concept-icon.icon-core {
+  background: var(--c-backbone-bg);
+  border-color: color-mix(in srgb, var(--c-backbone) 35%, transparent);
+  color: var(--c-backbone);
+}
+
+.concept-icon.icon-cart {
+  background: var(--c-db-bg);
+  border-color: color-mix(in srgb, var(--c-db) 38%, transparent);
+  color: var(--c-db);
+}
+
+.concept-icon.icon-bus {
+  background: var(--c-bus-bg);
+  border-color: color-mix(in srgb, var(--c-bus) 38%, transparent);
+  color: var(--c-bus);
+}
+
+.concept-icon.icon-firewall {
+  background: var(--c-warn-bg);
+  border-color: color-mix(in srgb, var(--c-warn) 38%, transparent);
+  color: var(--c-warn);
+}
+
+.facts-preview-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.15rem;
+  margin-bottom: 1.25rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.facts-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem 0.75rem;
+  margin-top: 0.65rem;
+}
+
+.facts-pill {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.42rem 0.68rem;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.facts-pill strong {
+  color: var(--ink);
+}
+
+.facts-pill span {
+  color: var(--ink-muted);
+}
+
+.facts-not-mounted {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px dashed var(--border-strong);
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.lab-primer {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--c-backbone);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.15rem;
+  margin-bottom: 1rem;
+  font-size: 0.91rem;
+  color: var(--ink-muted);
+}
+
+.lab-primer p {
+  margin: 0.25rem 0;
+}
+
+.lab-primer strong {
+  color: var(--ink);
+}
+
+.labs-cta-banner {
+  background: linear-gradient(135deg, var(--c-backbone-bg), var(--c-bus-bg));
+  border: 1px solid color-mix(in srgb, var(--c-backbone) 28%, transparent);
+  border-radius: var(--radius-lg);
+  padding: 1.5rem 1.75rem;
+  margin-top: 1.85rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+
+.labs-cta-banner h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1.15rem;
+}
+
+.labs-cta-banner p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.92rem;
+  max-width: 650px;
+}
+
+.step-badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-backbone);
+  margin-bottom: 0.25rem;
+}
+
+.build-step-card {
+  margin-top: 1.4rem;
+}
+
+@keyframes ccbFlowDash {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes ccbPulseSoft {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+@keyframes ccbStepGlow {
+  0%, 24% { stroke-width: 2.6; filter: drop-shadow(0 0 6px rgba(37, 99, 235, 0.28)); opacity: 1; }
+  29%, 100% { stroke-width: 1.4; filter: none; opacity: 0.86; }
+}
+
+.anim-flow-dash {
+  stroke-dasharray: 6 6;
+  animation: ccbFlowDash 1.4s linear infinite;
+}
+
+.anim-flow-dash-slow {
+  stroke-dasharray: 7 7;
+  animation: ccbFlowDash 2.2s linear infinite;
+}
+
+.anim-pulse-soft {
+  animation: ccbPulseSoft 2.4s ease-in-out infinite;
+}
+
+.anim-step-1 { animation: ccbStepGlow 8s ease-in-out infinite; animation-delay: 0s; }
+.anim-step-2 { animation: ccbStepGlow 8s ease-in-out infinite; animation-delay: 2s; }
+.anim-step-3 { animation: ccbStepGlow 8s ease-in-out infinite; animation-delay: 4s; }
+.anim-step-4 { animation: ccbStepGlow 8s ease-in-out infinite; animation-delay: 6s; }
+
+@media (max-width: 920px) {
+  .facts-preview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 680px) {
+  .facts-preview-grid { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-flow-dash,
+  .anim-flow-dash-slow,
+  .anim-pulse-soft,
+  .anim-step-1,
+  .anim-step-2,
+  .anim-step-3,
+  .anim-step-4 {
+    animation: none !important;
+  }
+}
+
+/* ---------- Color-Coded Loss, Token Masking, Firewall Split & Compile Sim ---------- */
+
+.firewall-split-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.1rem;
+}
+
+.loss-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem 1.35rem;
+  margin-top: 1.15rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.loss-eq-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem 0.6rem;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.95rem 1rem;
+  margin: 0.75rem 0 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.94rem;
+}
+
+.loss-term {
+  display: inline-block;
+  padding: 0.28rem 0.6rem;
+  border-radius: 8px;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.loss-term.term-amber {
+  background: var(--c-db-bg);
+  color: var(--c-db);
+  border-color: color-mix(in srgb, var(--c-db) 42%, transparent);
+}
+
+.loss-term.term-blue {
+  background: var(--c-backbone-bg);
+  color: var(--c-backbone);
+  border-color: color-mix(in srgb, var(--c-backbone) 42%, transparent);
+}
+
+.loss-term.term-green {
+  background: var(--c-pass-bg);
+  color: var(--c-pass);
+  border-color: color-mix(in srgb, var(--c-pass) 42%, transparent);
+}
+
+.loss-terms-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.loss-term-card {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 0.85rem 0.95rem;
+  font-size: 0.86rem;
+}
+
+.loss-term-card.amber { border-top-color: var(--c-db); }
+.loss-term-card.blue { border-top-color: var(--c-backbone); }
+.loss-term-card.green { border-top-color: var(--c-pass); }
+
+.loss-term-card h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.93rem;
+}
+
+.loss-term-card p {
+  margin: 0 0 0.55rem;
+  color: var(--ink-muted);
+  line-height: 1.48;
+}
+
+.token-mask-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.tok-muted {
+  background: var(--bg-alt);
+  color: var(--ink-soft);
+  padding: 0.14rem 0.36rem;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+}
+
+.tok-target {
+  background: var(--c-db-bg);
+  color: var(--c-db);
+  padding: 0.14rem 0.4rem;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--c-db) 48%, transparent);
+  font-weight: 700;
+}
+
+.tok-blue {
+  background: var(--c-backbone-bg);
+  color: var(--c-backbone);
+  padding: 0.14rem 0.4rem;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--c-backbone) 45%, transparent);
+  font-weight: 600;
+}
+
+.tok-green {
+  background: var(--c-pass-bg);
+  color: var(--c-pass);
+  padding: 0.14rem 0.4rem;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--c-pass) 45%, transparent);
+  font-weight: 600;
+}
+
+.compile-sim-card {
+  margin-top: 1.15rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.compile-sim-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.compile-bars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.compile-bar-item {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+}
+
+.compile-bar-item .bar-fill {
+  transition: width 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.compile-play-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.32rem 0.72rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.compile-play-btn:hover {
+  background: var(--bg-alt);
+}
+
+@media (max-width: 920px) {
+  .loss-terms-grid,
+  .compile-bars,
+  .firewall-split-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Lab 4-Box Proof & Falsification Matrix ---------- */
+
+.proof-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.proof-cell {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--border-strong);
+  border-radius: 11px;
+  padding: 0.82rem 0.98rem;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.proof-cell.setup { border-top-color: var(--c-backbone); }
+.proof-cell.proves { border-top-color: var(--c-pass); }
+.proof-cell.null { border-top-color: var(--c-fail); }
+.proof-cell.ablation { border-top-color: var(--c-warn); }
+
+.proof-cell strong.proof-title {
+  display: block;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.28rem;
+  color: var(--ink);
+}
+
+.proof-cell.proves strong.proof-title { color: var(--c-pass); }
+.proof-cell.null strong.proof-title { color: var(--c-fail); }
+.proof-cell.setup strong.proof-title { color: var(--c-backbone); }
+.proof-cell.ablation strong.proof-title { color: var(--c-warn); }
+
+.proof-cell p {
+  margin: 0;
+}
+
+.lab-how {
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+  margin: 0 0 0.75rem;
+}
+
+@media (max-width: 920px) {
+  .proof-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---------- Footer ---------- */
 
 .site-footer {

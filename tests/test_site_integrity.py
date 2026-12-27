@@ -46,6 +46,7 @@ class _SiteHTMLInspector(HTMLParser):
 def test_required_site_files_exist() -> None:
     required = [
         SITE_DIR / "index.html",
+        SITE_DIR / "labs.html",
         SITE_DIR / "styles.css",
         SITE_DIR / "app.js",
         SITE_DIR / "README.md",
@@ -134,43 +135,69 @@ def test_all_referenced_figures_exist_and_are_valid_pngs() -> None:
 
 
 def test_zero_broken_local_links_and_progressive_structure() -> None:
-    html_text = (SITE_DIR / "index.html").read_text(encoding="utf-8")
-    inspector = _SiteHTMLInspector()
-    inspector.feed(html_text)
+    html_pages = {
+        "index.html": (SITE_DIR / "index.html").read_text(encoding="utf-8"),
+        "labs.html": (SITE_DIR / "labs.html").read_text(encoding="utf-8"),
+    }
+    inspectors: dict[str, _SiteHTMLInspector] = {}
+    for name, text in html_pages.items():
+        insp = _SiteHTMLInspector()
+        insp.feed(text)
+        inspectors[name] = insp
 
-    # Check every local href and src
-    for target in inspector.hrefs + inspector.srcs:
-        if target.startswith(("http://", "https://", "mailto:", "data:")):
-            continue
-        if target.startswith("#"):
-            anchor = target[1:]
-            assert anchor in inspector.ids, f"Broken internal anchor link: {target}"
-            continue
-        clean_path = target.split("#", 1)[0].split("?", 1)[0]
-        resolved = (SITE_DIR / clean_path).resolve()
-        assert resolved.exists(), f"Broken local link/asset in site/index.html: {target}"
-        assert SITE_DIR.resolve() in resolved.parents or resolved == SITE_DIR.resolve(), (
-            f"Local link escapes site/ publish directory: {target}"
-        )
+    # Check every local href and src across both index.html and labs.html
+    for page_name, inspector in inspectors.items():
+        for target in inspector.hrefs + inspector.srcs:
+            if target.startswith(("http://", "https://", "mailto:", "data:")):
+                continue
+            if target.startswith("#"):
+                anchor = target[1:]
+                assert anchor in inspector.ids, f"Broken internal anchor link in {page_name}: {target}"
+                continue
+            clean_path, _, anchor = target.partition("#")
+            clean_path = clean_path.split("?", 1)[0]
+            resolved = (SITE_DIR / clean_path).resolve()
+            assert resolved.exists(), f"Broken local link/asset in site/{page_name}: {target}"
+            assert SITE_DIR.resolve() in resolved.parents or resolved == SITE_DIR.resolve(), (
+                f"Local link escapes site/ publish directory in {page_name}: {target}"
+            )
+            if anchor and resolved.name in inspectors:
+                assert anchor in inspectors[resolved.name].ids, (
+                    f"Broken cross-page anchor link in {page_name}: {target}"
+                )
 
-    # Check progressive-disclosure sections, SVG, 3 interactive widgets, and math panels
+    index_insp = inspectors["index.html"]
+    labs_insp = inspectors["labs.html"]
+    index_text = html_pages["index.html"]
+
+    # Check main explainer sections, link to labs.html, inline SVGs, and KaTeX panels
     for required_id in (
         "intuition",
+        "build-cartridge",
         "examples",
         "why",
-        "interactive",
+        "experiments",
         "figures",
         "redteam",
+        "related-work",
         "math",
         "try-it",
+    ):
+        assert required_id in index_insp.ids, f"Missing required section id=#{required_id} in index.html"
+
+    assert any(h.startswith("labs.html") for h in index_insp.hrefs), "index.html must link to labs.html"
+    assert index_insp.svg_count >= 4, (
+        f"Expected >=4 inline SVGs in index.html (concepts + architecture + build graphics), found {index_insp.svg_count}"
+    )
+    assert index_insp.details_count >= 6, "Expected >=6 expandable KaTeX formal math <details> panels"
+
+    # Check all 3 interactive widgets live on labs.html
+    for widget_id in (
         "widget-partial-db",
         "widget-uncertainty-gate",
         "widget-lesion-localizer",
     ):
-        assert required_id in inspector.ids, f"Missing required section/widget id=#{required_id}"
-
-    assert inspector.svg_count >= 1, "Expected inline SVG BLB architecture diagram in index.html"
-    assert inspector.details_count >= 6, "Expected >=6 expandable KaTeX formal math <details> panels"
+        assert widget_id in labs_insp.ids, f"Missing required widget id=#{widget_id} in labs.html"
 
     # Check app.js references valid data/metrics.json and all 4 toy examples
     js_text = (SITE_DIR / "app.js").read_text(encoding="utf-8")
@@ -182,4 +209,4 @@ def test_zero_broken_local_links_and_progressive_structure() -> None:
 
     # Check all 5 rcore CLI subcommands are documented in Try It Yourself
     for subcmd in ("atlas", "diagnose", "compile-db", "query", "swap"):
-        assert f"python -m rcore {subcmd}" in html_text, f"Missing rcore CLI subcommand in index.html: {subcmd}"
+        assert f"python -m rcore {subcmd}" in index_text, f"Missing rcore CLI subcommand in index.html: {subcmd}"

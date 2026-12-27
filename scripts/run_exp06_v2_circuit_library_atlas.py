@@ -47,7 +47,9 @@ from rcore.library import (
     ALL_BOOK_NAMES,
     MACRO5_GROUPS,
     QA_BOOK_NAMES,
+    CircuitLibrary,
     ForwardOnlyModelWrapper,
+    ModelAtlas,
     _book_to_macro5,
     _compute_ddi_and_spec,
     _evaluate_suite_margins_and_accs,
@@ -356,6 +358,7 @@ def main() -> None:
     ap.add_argument("--dtype", choices=["float32", "bfloat16", "float16"], default="float32")
     ap.add_argument("--device", default="auto", help="Compute device: auto, cpu, cuda:0, mps, ...")
     ap.add_argument("--num-threads", type=int, default=12)
+    ap.add_argument("--resume-artifacts", action="store_true", help="Load saved atlas/lib_pullback/lib_attr_attn from reports/artifacts/exp06_v2_<tag>/")
     args = ap.parse_args()
 
     t0 = time.perf_counter()
@@ -366,26 +369,42 @@ def main() -> None:
     dims = get_model_dims(model)
     L = dims["num_layers"]
     edit_layers = list(range(max(1, int(round(0.17 * L))), L - 1))
+    art_dir = REPORTS_DIR / "artifacts" / f"exp06_v2_{args.tag}"
 
-    # Build Atlas strictly on CAL (captures baseline_h_in and CAL-only thresholds)
-    atlas = build_model_atlas(model, tok, bench, split="cal")
-    print(
-        f"=== EXP06 v2 ({args.tag}) | device={get_model_device(model)} dtype={args.dtype} "
-        f"| L={L} edit={edit_layers[0]}..{edit_layers[-1]} | CAL stats={atlas.healthy_cal_stats} ==="
-    )
+    if args.resume_artifacts and (art_dir / "atlas.json").exists():
+        atlas = ModelAtlas.load(art_dir)
+        lib_pb = CircuitLibrary.load(art_dir / "lib_pullback")
+        lib_ap_attn = CircuitLibrary.load(art_dir / "lib_attr_attn")
+        print(
+            f"=== EXP06 v2 ({args.tag}) [RESUMED] | device={get_model_device(model)} dtype={args.dtype} "
+            f"| L={L} edit={edit_layers[0]}..{edit_layers[-1]} | CAL stats={atlas.healthy_cal_stats} ==="
+        )
+        print(f"  [Test A1 - Pullback]   Macro-5={lib_pb.ddi_macro5} | Fine-9={lib_pb.ddi_fine9}")
+        print(f"  [Test A1 - Attr+Attn]  Macro-5={lib_ap_attn.ddi_macro5} | Fine-9={lib_ap_attn.ddi_fine9}")
+    else:
+        # Build Atlas strictly on CAL (captures baseline_h_in and CAL-only thresholds)
+        atlas = build_model_atlas(model, tok, bench, split="cal")
+        print(
+            f"=== EXP06 v2 ({args.tag}) | device={get_model_device(model)} dtype={args.dtype} "
+            f"| L={L} edit={edit_layers[0]}..{edit_layers[-1]} | CAL stats={atlas.healthy_cal_stats} ==="
+        )
 
-    # Test A1 Variants: Pullback vs AttrPatch (MLP-only) vs AttrPatch+AttnHead(C_conf)
-    lib_pb = build_circuit_library(
-        model, tok, bench, edit_layers=edit_layers, knockout_frac=args.knockout_frac,
-        split="cal", scoring_mode="pullback", attn_head_cconf=False,
-    )
-    print(f"  [Test A1 - Pullback]   Macro-5={lib_pb.ddi_macro5} | Fine-9={lib_pb.ddi_fine9}")
+        # Test A1 Variants: Pullback vs AttrPatch (MLP-only) vs AttrPatch+AttnHead(C_conf)
+        lib_pb = build_circuit_library(
+            model, tok, bench, edit_layers=edit_layers, knockout_frac=args.knockout_frac,
+            split="cal", scoring_mode="pullback", attn_head_cconf=False,
+        )
+        print(f"  [Test A1 - Pullback]   Macro-5={lib_pb.ddi_macro5} | Fine-9={lib_pb.ddi_fine9}")
 
-    lib_ap_attn = build_circuit_library(
-        model, tok, bench, edit_layers=edit_layers, knockout_frac=args.knockout_frac,
-        split="cal", scoring_mode="attr_patch", attn_head_cconf=True,
-    )
-    print(f"  [Test A1 - Attr+Attn]  Macro-5={lib_ap_attn.ddi_macro5} | Fine-9={lib_ap_attn.ddi_fine9}")
+        lib_ap_attn = build_circuit_library(
+            model, tok, bench, edit_layers=edit_layers, knockout_frac=args.knockout_frac,
+            split="cal", scoring_mode="attr_patch", attn_head_cconf=True,
+        )
+        print(f"  [Test A1 - Attr+Attn]  Macro-5={lib_ap_attn.ddi_macro5} | Fine-9={lib_ap_attn.ddi_fine9}")
+
+        atlas.save(art_dir)
+        lib_ap_attn.save(art_dir / "lib_attr_attn")
+        lib_pb.save(art_dir / "lib_pullback")
 
     # Exact AttrPatch (MLP-only) differs from AttrPatch+AttnHead ONLY on row `C_conf`
     cal_diag = build_diag_items(bench, split="cal")
@@ -407,11 +426,6 @@ def main() -> None:
 
     suff_pb = compute_backbone_sufficiency(model, tok, lib_pb, cal_diag, keep_frac=0.25)
     suff_ap_attn = compute_backbone_sufficiency(model, tok, lib_ap_attn, cal_diag, keep_frac=0.25)
-
-    art_dir = REPORTS_DIR / "artifacts" / f"exp06_v2_{args.tag}"
-    atlas.save(art_dir)
-    lib_ap_attn.save(art_dir / "lib_attr_attn")
-    lib_pb.save(art_dir / "lib_pullback")
 
     # Test A2 on held-out EVAL (using Pullback fixed-L AND AttrPatch+AttnHead)
     eval_diag = build_diag_items(bench, split="eval")
@@ -478,7 +492,7 @@ def main() -> None:
     spatial_specs: List[Tuple[str, str, str, List[int], float]] = []
     for sc in (0.1, 0.5, 0.7):
         grp = f"3layer_{sc}"
-        for sname, mtype, win in [
+        for sname, _grp, mtype, win in [
             (f"early_mlp@{sc}", grp, "mlp", early_base),
             (f"early_attn@{sc}", grp, "attn", early_base),
             (f"mid_mlp@{sc}", grp, "mlp", mid_base),

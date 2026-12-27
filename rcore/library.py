@@ -414,14 +414,17 @@ class ForwardOnlyModelWrapper:
                 for h in handles:
                     h.remove()
 
-            b_idx = torch.arange(len(batch), device=dev)
-            t_idx = torch.tensor([ln - 1 for ln in lens], dtype=torch.long, device=dev)
             batch_h = []
             for li in range(L):
-                h_last = buf_h[li][b_idx, t_idx, :]
+                h_t = buf_h[li]
+                a_t = buf_a[li]
+                m_t = buf_m[li]
+                bh = torch.arange(len(batch), device=h_t.device)
+                th = torch.tensor([ln - 1 for ln in lens], dtype=torch.long, device=h_t.device)
+                h_last = h_t[bh, th, :]
                 hn = torch.linalg.norm(h_last, dim=-1).clamp(min=1e-8)
-                an = torch.linalg.norm(buf_a[li][b_idx, t_idx, :], dim=-1)
-                mn = torch.linalg.norm(buf_m[li][b_idx, t_idx, :], dim=-1)
+                an = torch.linalg.norm(a_t[bh.to(a_t.device), th.to(a_t.device), :], dim=-1).to(h_t.device)
+                mn = torch.linalg.norm(m_t[bh.to(m_t.device), th.to(m_t.device), :], dim=-1).to(h_t.device)
                 gain_attn_sum[li] += float((an / hn).sum().item())
                 gain_mlp_sum[li] += float((mn / hn).sum().item())
                 dattn_sum[li] += float(an.sum().item())
@@ -520,13 +523,17 @@ def _collect_batched_last_activations_and_logits(
             for h in handles:
                 h.remove()
 
-        b_idx = torch.arange(len(batch), device=dev)
-        t_idx = torch.tensor([ln - 1 for ln in lens], dtype=torch.long, device=dev)
         if capture_mlp_act:
             for li in layer_list:
-                acts_buf[li].append(step_act[li][b_idx, t_idx, :].cpu().numpy().astype(np.float32))
+                s_t = step_act[li]
+                bs = torch.arange(len(batch), device=s_t.device)
+                ts = torch.tensor([ln - 1 for ln in lens], dtype=torch.long, device=s_t.device)
+                acts_buf[li].append(s_t[bs, ts, :].cpu().numpy().astype(np.float32))
         if capture_logits:
-            last_logits = out.logits.float()[b_idx, t_idx, :]
+            l_all = out.logits
+            bl = torch.arange(len(batch), device=l_all.device)
+            tl = torch.tensor([ln - 1 for ln in lens], dtype=torch.long, device=l_all.device)
+            last_logits = l_all[bl, tl, :].float()
             probs_buf.append(F.softmax(last_logits, dim=-1).cpu().numpy().astype(np.float32))
 
     res: Dict[str, Any] = {}
@@ -672,20 +679,21 @@ def score_book_attr_patching(
 
             try:
                 out = model(input_ids=in_ids, attention_mask=amask)
-                logits = out.logits.float()
+                logits = out.logits
                 if is_prose:
-                    lp = F.log_softmax(logits[:, :-1, :], dim=-1)
-                    tok_lp = lp.gather(-1, in_ids[:, 1:].unsqueeze(-1)).squeeze(-1)
                     objs = []
                     for bi, ln in enumerate(lens):
                         lo = min(1, max(0, ln - 3))
                         hi = max(lo + 1, ln - 2)
-                        objs.append(tok_lp[bi, lo:hi].mean())
+                        sl = logits[bi, lo:hi, :].float()
+                        tgt = in_ids[bi, lo + 1 : hi + 1].to(sl.device)
+                        objs.append(-F.cross_entropy(sl, tgt, reduction="mean"))
                     obj = torch.stack(objs).sum()
                 else:
-                    b_idx = torch.arange(len(batch), device=dev)
-                    t_idx = torch.tensor([ln - 1 for ln in lens], dtype=torch.long, device=dev)
-                    lp_last = F.log_softmax(logits[b_idx, t_idx, :], dim=-1)
+                    l_dev = logits.device
+                    b_idx = torch.arange(len(batch), device=l_dev)
+                    t_idx = torch.tensor([ln - 1 for ln in lens], dtype=torch.long, device=l_dev)
+                    lp_last = F.log_softmax(logits[b_idx, t_idx, :].float(), dim=-1)
                     objs = []
                     for bi, it in enumerate(batch):
                         t_id = _first_choice_token(tokenizer, it.target)

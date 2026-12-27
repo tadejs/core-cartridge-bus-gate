@@ -246,7 +246,7 @@ def cache_core_outputs(
             handles.append(layer.mlp.register_forward_hook(_hm))
 
         try:
-            logits = core_model(input_ids=in_ids.to(dev), attention_mask=amask.to(dev)).logits.float()
+            logits = core_model(input_ids=in_ids.to(dev), attention_mask=amask.to(dev)).logits
         finally:
             for h in handles:
                 h.remove()
@@ -254,9 +254,10 @@ def cache_core_outputs(
         if special_ids is None:
             special_ids = get_special_token_ids(tokenizer, vocab_size=int(logits.shape[-1]))
 
-        b_idx = torch.arange(len(batch), device=dev)
-        t_idx = torch.tensor([ln - 1 for ln in lens], dtype=torch.long, device=dev)
-        last_logits = logits[b_idx, t_idx, :]
+        logits_dev = logits.device
+        b_idx = torch.arange(len(batch), device=logits_dev)
+        t_idx = torch.tensor([ln - 1 for ln in lens], dtype=torch.long, device=logits_dev)
+        last_logits = logits[b_idx, t_idx, :].float()
         probs_list.append(F.softmax(last_logits, dim=-1).cpu().numpy().astype(np.float32))
         for bi in range(len(batch)):
             m_val, _, _ = compute_masked_margin_and_entropy(last_logits[bi], special_ids)
@@ -264,10 +265,16 @@ def cache_core_outputs(
 
         per_layer_f = []
         for li in layers_sorted:
-            a_vec = buf_attn[li][b_idx, t_idx, :]
-            m_vec = buf_mlp[li][b_idx, t_idx, :]
+            a_t = buf_attn[li]
+            m_t = buf_mlp[li]
+            ba = torch.arange(len(batch), device=a_t.device)
+            ta = torch.tensor([ln - 1 for ln in lens], dtype=torch.long, device=a_t.device)
+            bm = torch.arange(len(batch), device=m_t.device)
+            tm = torch.tensor([ln - 1 for ln in lens], dtype=torch.long, device=m_t.device)
+            a_vec = a_t[ba, ta, :].cpu()
+            m_vec = m_t[bm, tm, :].cpu()
             per_layer_f.append(torch.cat([a_vec, m_vec], dim=-1))
-        feats_list.append(torch.cat(per_layer_f, dim=-1).cpu().numpy().astype(np.float32))
+        feats_list.append(torch.cat(per_layer_f, dim=-1).numpy().astype(np.float32))
 
     return CoreOutputCache(
         prompts=list(prompts),
@@ -309,11 +316,12 @@ def compute_splice_features(
     k_raw = cartridge.metadata.get("K_train", {})
     m_raw = cartridge.metadata.get("a_anchor_mean", {})
     for li in db_layers:
-        delta_map[li] = eff_scale * torch.as_tensor(cartridge.deltas[li], dtype=torch.float32, device=dev)
+        ldev = all_layers[li].mlp.down_proj.weight.device
+        delta_map[li] = eff_scale * torch.as_tensor(cartridge.deltas[li], dtype=torch.float32, device=ldev)
         if li in k_raw:
-            K_train_map[li] = torch.as_tensor(k_raw[li], dtype=torch.float32, device=dev)
+            K_train_map[li] = torch.as_tensor(k_raw[li], dtype=torch.float32, device=ldev)
         if li in m_raw:
-            a_mean_map[li] = torch.as_tensor(m_raw[li], dtype=torch.float32, device=dev)
+            a_mean_map[li] = torch.as_tensor(m_raw[li], dtype=torch.float32, device=ldev)
 
     seqs = [tokenizer.encode(p, add_special_tokens=True) for p in prompts]
     g_top1_list: List[float] = []
@@ -346,7 +354,7 @@ def compute_splice_features(
                 handles.append(all_layers[li].mlp.down_proj.register_forward_pre_hook(_pre))
 
             try:
-                logits = model(input_ids=in_ids.to(dev), attention_mask=amask.to(dev)).logits.float()
+                logits = model(input_ids=in_ids.to(dev), attention_mask=amask.to(dev)).logits
             finally:
                 for h in handles:
                     h.remove()
@@ -356,13 +364,13 @@ def compute_splice_features(
 
             for bi, slen in enumerate(lens):
                 p_idx = idx_offset + bi
-                l_vec = logits[bi, slen - 1, :]
+                l_vec = logits[bi, slen - 1, :].float()
                 margin, h_out, y1 = compute_masked_margin_and_entropy(l_vec, special_ids)
 
                 p_sp = F.softmax(l_vec, dim=-1).clamp(min=1e-12)
                 log_p_sp = torch.log(p_sp)
 
-                p_core = torch.from_numpy(core_cache.core_probs[p_idx]).to(dev, dtype=torch.float32).clamp(min=1e-12)
+                p_core = torch.from_numpy(core_cache.core_probs[p_idx]).to(l_vec.device, dtype=torch.float32).clamp(min=1e-12)
                 log_p_core = torch.log(p_core)
 
                 # Cartridge log-prob lift on top-1 content token y1 and full-vocab KL divergence
@@ -377,7 +385,7 @@ def compute_splice_features(
                         a_t = act_buf[li][bi, :slen, :]  # (T, d_ff)
                         if li in K_train_map and K_train_map[li].shape[1] > 0:
                             K_m = K_train_map[li]  # (d_ff, N_facts)
-                            a_mean = a_mean_map.get(li, torch.zeros(a_t.shape[-1], dtype=torch.float32, device=dev))
+                            a_mean = a_mean_map.get(li, torch.zeros(a_t.shape[-1], dtype=torch.float32, device=a_t.device))
                             da = a_t - a_mean.unsqueeze(0)  # (T, d_ff)
                             dK = K_m - a_mean.unsqueeze(1)  # (d_ff, N_facts)
                             da_n = da / torch.linalg.norm(da, dim=-1, keepdim=True).clamp(min=1e-8)
@@ -385,7 +393,7 @@ def compute_splice_features(
                             cos_mat = torch.clamp(da_n @ dK_n, min=0.0)  # (T, N_facts)
                             max_cos = cos_mat.max(dim=-1).values  # (T,)
                             write_norm = torch.linalg.norm(a_t @ delta_map[li].T, dim=-1)  # (T,)
-                            layer_pos_scores.append(max_cos * write_norm)
+                            layer_pos_scores.append((max_cos * write_norm).cpu())
                 if layer_pos_scores:
                     mean_layers = torch.stack(layer_pos_scores, dim=0).mean(dim=0)
                     s_key = float(mean_layers.max().item())
