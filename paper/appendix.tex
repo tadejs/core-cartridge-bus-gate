@@ -1,0 +1,303 @@
+\onecolumn
+\section{Full Model Specifications, Footprints, and Compilation Hyperparameters}
+\label{app:specs}
+
+Table~\ref{tab:app_specs} summarizes the seven evaluated checkpoints, profiled mid-layer cartridge bands, exact rank-16 \texttt{mlp.down\_proj} parameter and byte footprints, and $g_{\text{rel}}$ ingress gate sizes.
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{Checkpoint architectures, profiled mid-layer bands, rank-16 \texttt{mlp.down\_proj} footprints, and $g_{\text{rel}}$ ingress sizes across all seven models.}}
+  \label{tab:app_specs}
+  \begin{tabular}{@{}lccccccccc@{}}
+    \toprule
+    \textbf{Model ID} & $L$ & $d$ & $d_{\text{ff}}$ & \textbf{Params} & \textbf{Band} & \textbf{Cart.\ Params} & \textbf{\% Base} & \textbf{Patch (fp16)} & \textbf{$g_{\text{rel}}$ (fp16)} \\
+    \midrule
+    \texttt{Qwen/Qwen2.5-0.5B-Instruct} & 24 & 896 & 4,864 & 494.0M & \texttt{L04--08} (5L) & 460,800 & 0.0933\% & 900.0 KB (0.88 MB) & 3.50 KB \\
+    \texttt{unsloth/Llama-3.2-1B-Instruct} & 16 & 2,048 & 8,192 & 1.236B & \texttt{L03--06} (4L) & 655,360 & 0.0530\% & 1,280.0 KB (1.25 MB) & 8.00 KB \\
+    \texttt{Qwen/Qwen2.5-1.5B-Instruct} & 28 & 1,536 & 8,960 & 1.544B & \texttt{L05--09} (5L) & 839,680 & 0.0544\% & 1,640.0 KB (1.60 MB) & 6.00 KB \\
+    \texttt{HuggingFaceTB/SmolLM2-1.7B-Instruct} & 24 & 2,048 & 8,192 & 1.711B & \texttt{L04--08} (5L) & 819,200 & 0.0479\% & 1,600.0 KB (1.56 MB) & 8.00 KB \\
+    \texttt{Qwen/Qwen2.5-3B-Instruct} & 36 & 2,048 & 11,008 & 3.086B & \texttt{L06--10} (5L) & 1,044,480 & 0.0338\% & 2,040.0 KB (1.99 MB) & 8.00 KB \\
+    \texttt{unsloth/Meta-Llama-3.1-8B-Instruct} & 32 & 4,096 & 14,336 & 8.030B & \texttt{L06--10} (5L) & 1,474,560 & 0.0184\% & 2,880.0 KB (2.81 MB) & 16.00 KB \\
+    \texttt{Qwen4-35B-A3B-3B-Reasoning-Core-BF16} & 36 & 2,048 & 512$^*$ & 2.961B & \texttt{L06--12} (7L)$^*$ & 286,720 & 0.0097\% & 560.0 KB (0.55 MB) & N/A (\texttt{exp09}) \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.25em}
+  \par\raggedright\footnotesize
+  $^*$\texttt{Qwen4-3B Core} targets \texttt{mlp.shared\_expert.down\_proj} (\texttt{shared\_expert\_intermediate\_size} $= 512$, \texttt{PLE} $= \text{OFF}$; full band $W_{\text{down}} = 14.0\text{ MB}$ fp16 vs.\ $41.6\text{--}560.0\text{ MB}$ across dense models). Automated \texttt{ModelProfile} selection in \texttt{exp12}--\texttt{exp14} profiled slightly shifted bands on $1.5\text{B}$ (\texttt{[5,6,7,9,10]}), $3\text{B}$ (\texttt{[6,8,10,11,13]}), and $8\text{B}$ (\texttt{[5,7,8,9,11]}).
+\end{table}
+
+\paragraph{Shared compilation hyperparameters (\texttt{exp07\_v2} and \texttt{exp09}).} All \texttt{exp07\_v2} runs use rank $r = 16$, learning rate $2.5 \times 10^{-3}$, batch size $24$, $\lambda_{\text{KL}} = 3.5$, $\lambda_{\text{neg}} = 0.08$, \texttt{core\_nullspace\_proj} $= \text{True}$ ($k = 48$), \texttt{supervise\_stop\_token} $= \text{True}$, \texttt{axis1\_pca\_dim} $= 64$, and \texttt{axis1\_reg\_alpha} $= 16.0$. Unified schedule models ($0.5\text{B}$, $1\text{B}$, $1.5\text{B}$, $1.7\text{B}$, $8\text{B}$) run \texttt{target\_steps} $= 80$ (\texttt{full\_epochs} $= 10$, \texttt{part\_epochs} $= 20$); \texttt{Qwen2.5-3B} ran with \texttt{target\_steps} $= 120$ (\texttt{full\_epochs} $= 2$, \texttt{part\_epochs} $= 5$). For \texttt{exp09} (\texttt{Qwen4-3B Core}), $r = 16$, $\text{epochs} = 20$, $\text{batch\_size} = 4$, $\text{lr} = 4.0 \times 10^{-3}$, \texttt{fp16} base weights with \texttt{fp32} trainable factors, peak VRAM $10.1\text{ GB}$, and compile wall time $747.2\text{ s}$ (World A) / $760.9\text{ s}$ (World B).
+
+\section{Complete Six-Pool Gate Results, $M_{\text{base}}$ vs.\ $M_{\text{core}}$, and Single-Signal Ablations (\texttt{exp07\_v2})}
+\label{app:six_pool}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{Full six-pool plus \texttt{OLD\_COMP} metrics, AUROCs, Global Selective ECE, false-answer counts ($N = 124$ abstention queries across four pools), and Partial-DB Toggle restore errors on $M_{\text{core}} + \text{DB}$ (\texttt{exp07\_v2}).}}
+  \label{tab:app_six_pool}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    \textbf{Metric} & \textbf{Qwen2.5-0.5B} & \textbf{Llama-3.2-1B} & \textbf{Qwen2.5-1.5B} & \textbf{SmolLM2-1.7B} & \textbf{Qwen2.5-3B} & \textbf{Llama-3.1-8B} \\
+    \midrule
+    \texttt{IN\_DB\_UNSEEN} Ans / MCQ & 0.4375 / 1.000 & 0.7083 / 1.000 & 0.8125 / 1.000 & 0.6458 / 1.000 & 0.5833 / 1.000 & 0.7083 / 1.000 \\
+    \texttt{OOD\_SYNTH} Abstain (48) & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 0.9583 \\
+    \texttt{OLD\_WORLD} Abstain (36) & 0.9722 & 0.9722 & 0.9722 & 0.9722 & 0.9722 & 1.0000 \\
+    \texttt{OLD\_WORLD\_COMP} Abstain (24) & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 \\
+    \texttt{KNOWN\_ENT\_UNSTORED\_REL} Abst.\ (24) & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 \\
+    \texttt{PURE\_R} Answer Rate (36) & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 \\
+    \texttt{ADV\_SHORT\_WH\_R} Ans / \texttt{ADV\_YN} Abst. & 1.000 / 1.000 & 1.000 / 1.000 & 1.000 / 1.000 & 1.000 / 1.000 & 1.000 / 1.000 & 1.000 / 1.000 \\
+    AUROC (\texttt{IN} vs.\ \texttt{OOD}/\texttt{OLD}/\texttt{OLD\_C}/\texttt{P5}) & .961/.975/1.00/.974 & .963/.980/1.00/1.00 & .991/.976/1.00/.983 & .999/.990/1.00/.964 & .989/.974/.995/.928 & .955/.987/1.00/1.00 \\
+    Global Selective ECE / Sel.\ Acc & 0.1132 / 0.8514 & 0.0728 / 0.7931 & 0.0926 / 0.9348 & 0.0730 / 0.8095 & 0.1064 / 0.8025 & 0.0393 / 0.9432 \\
+    False Answers (\texttt{OOD}/\texttt{OLD}/\texttt{P5}/\texttt{YN}) & 0 / 1 / 0 / 0 & 0 / 1 / 0 / 0 & 0 / 1 / 0 / 0 & 0 / 1 / 0 / 0 & 0 / 1 / 0 / 0 & 2 / 0 / 0 / 0 \\
+    \texttt{g\_top1\_floor\_cal} & 4.0950 & 2.2160 & 1.7789 & 1.0117 & 4.3319 & 1.3340 \\
+    Toggle \texttt{P1} / \texttt{P2} Active Ans (Cross-talk) & 1.000/0.708 (0.0) & 0.833/0.750 (0.0) & 0.750/0.875 (0.0) & 0.875/0.833 (0.0) & 0.500/0.708 (0.0) & 0.875/0.708 (0.0) \\
+    \texttt{max\_restore\_diff} (in-place) & $1.19\times 10^{-7}$ & $1.04\times 10^{-7}$ & $8.94\times 10^{-8}$ & $4.17\times 10^{-7}$ & $1.04\times 10^{-7}$ & $8.54\times 10^{-4}$ (\texttt{fp16}) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{Uncarved $M_{\text{base}} + \text{DB}$ versus Late-Carved $M_{\text{core}} + \text{DB}$ (\texttt{exp07\_v2}).}}
+  \label{tab:app_base_vs_core}
+  \begin{tabular}{@{}llccccccccc@{}}
+    \toprule
+    \textbf{Model} & \textbf{Variant} & \textbf{\texttt{IN\_DB} Ans} & \textbf{\texttt{IN\_DB} MCQ} & \textbf{\texttt{OOD} Abst.} & \textbf{\texttt{OLD} Abst.} & \textbf{\texttt{OLD\_C} Abst.} & \textbf{\texttt{P5} Abst.} & \textbf{Global ECE} & \textbf{$\text{L\_ppl}\times$} & \textbf{False Ans} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} & $M_{\text{base}} + \text{DB}$ & 0.8958 & 1.000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 0.1309 & 1.0294 & 1 \\
+     & $M_{\text{core}} + \text{DB}$ & 0.4375 & 1.000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 0.1132 & 1.0276 & 1 \\
+    \textbf{Llama-3.2-1B} & $M_{\text{base}} + \text{DB}$ & 0.7083 & 0.9792 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 0.0296 & 1.0356 & 1 \\
+     & $M_{\text{core}} + \text{DB}$ & 0.7083 & 1.000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 0.0728 & 1.0490 & 1 \\
+    \textbf{Qwen2.5-1.5B} & $M_{\text{base}} + \text{DB}$ & 0.9792 & 1.000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 0.0356 & 0.9932 & 1 \\
+     & $M_{\text{core}} + \text{DB}$ & 0.8125 & 1.000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 0.0926 & 1.0072 & 1 \\
+    \textbf{SmolLM2-1.7B} & $M_{\text{base}} + \text{DB}$ & 0.6458 & 1.000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 0.0805 & 0.9654 & 1 \\
+     & $M_{\text{core}} + \text{DB}$ & 0.6458 & 1.000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 0.0730 & 0.9934 & 1 \\
+    \textbf{Qwen2.5-3B} & $M_{\text{base}} + \text{DB}$ & 0.3958 & 0.8750 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 0.2089 & 1.0089 & 1 \\
+     & $M_{\text{core}} + \text{DB}$ & 0.5833 & 1.000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 0.1064 & 1.0043 & 1 \\
+    \textbf{Llama-3.1-8B} & $M_{\text{base}} + \text{DB}$ & 0.7500 & 0.9167 & 0.9375 & 1.0000 & 1.0000 & 1.0000 & 0.0432 & 1.0130 & 3 \\
+     & $M_{\text{core}} + \text{DB}$ & 0.7083 & 1.000 & 0.9583 & 1.0000 & 1.0000 & 1.0000 & 0.0393 & 0.9958 & 2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{Single-signal Gate ablations across all six dense checkpoints (\texttt{exp07\_v2}).}}
+  \label{tab:app_ablations}
+  \begin{tabular}{@{}llcccccccc@{}}
+    \toprule
+    \textbf{Model} & \textbf{Baseline} & \textbf{\texttt{IN\_DB} Ans} & \textbf{\texttt{OOD} Abst.} & \textbf{\texttt{OLD} Abst.} & \textbf{\texttt{OLD\_C} Abst.} & \textbf{\texttt{PURE\_R} Ans} & \textbf{\texttt{P5} Abst.} & \textbf{\texttt{AdvWh} Ans} & \textbf{\texttt{AdvYN} Abst.} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} & \texttt{MSP / Entropy} & 0.5417 & 0.9583 & 0.7500 & 1.0000 & 0.4722 & 1.0000 & 0.3750 & 0.2500 \\
+     & \texttt{Raw $\Delta_{\text{KL}}$} & 0.7708 & 0.4583 & 1.0000 & 1.0000 & 0.0000 & 0.4167 & 0.0000 & 1.0000 \\
+     & \texttt{Axis-1 $q_{\text{DB}}$ only} & 0.0000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 \\
+    \textbf{Llama-3.2-1B} & \texttt{MSP / Entropy} & 0.7500 & 1.0000 & 0.9167 & 1.0000 & 0.3889 & 1.0000 & 0.5625 & 1.0000 \\
+     & \texttt{Raw $\Delta_{\text{KL}}$} & 0.8333 & 0.3958 & 1.0000 & 1.0000 & 0.0000 & 0.4583 & 0.0000 & 1.0000 \\
+     & \texttt{Axis-1 $q_{\text{DB}}$ only} & 0.0000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 \\
+    \textbf{Qwen2.5-1.5B} & \texttt{MSP / Entropy} & 0.8750 & 1.0000 & 0.8611 & 1.0000 & 0.4167 & 1.0000 & 0.0000 & 0.2500 \\
+     & \texttt{Raw $\Delta_{\text{KL}}$} & 0.7292 & 0.4792 & 1.0000 & 0.9583 & 0.0000 & 0.1667 & 0.0000 & 1.0000 \\
+     & \texttt{Axis-1 $q_{\text{DB}}$ only} & 0.0000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 \\
+    \textbf{SmolLM2-1.7B} & \texttt{MSP / Entropy} & 0.7292 & 0.8333 & 0.5556 & 0.8750 & 0.2500 & 0.9167 & 0.2500 & 0.9375 \\
+     & \texttt{Raw $\Delta_{\text{KL}}$} & 0.8125 & 0.5417 & 1.0000 & 1.0000 & 0.0000 & 0.5833 & 0.0000 & 1.0000 \\
+     & \texttt{Axis-1 $q_{\text{DB}}$ only} & 0.0000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 \\
+    \textbf{Qwen2.5-3B} & \texttt{MSP / Entropy} & 0.6458 & 0.7917 & 0.7778 & 0.9167 & 0.7778 & 0.9167 & 0.0000 & 0.0000 \\
+     & \texttt{Raw $\Delta_{\text{KL}}$} & 0.8125 & 0.1250 & 1.0000 & 1.0000 & 0.0000 & 0.5000 & 0.0000 & 1.0000 \\
+     & \texttt{Axis-1 $q_{\text{DB}}$ only} & 0.0000 & 1.0000 & 0.9722 & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 \\
+    \textbf{Llama-3.1-8B} & \texttt{MSP / Entropy} & 0.7500 & 0.9583 & 0.2222 & 0.2083 & 0.4722 & 1.0000 & 0.4375 & 0.9375 \\
+     & \texttt{Raw $\Delta_{\text{KL}}$} & 0.7292 & 0.1042 & 1.0000 & 1.0000 & 0.0000 & 0.3333 & 0.0625 & 1.0000 \\
+     & \texttt{Axis-1 $q_{\text{DB}}$ only} & 0.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 & 1.0000 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Red-Team Falsification Ledger and Full \texttt{exp11}--\texttt{exp14} Per-Model Tables}
+\label{app:redteam}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{Unpatched v2 adversarial falsification baselines (\texttt{redteam\_falsification}) and hardened CCBG v3 resolutions.}}
+  \label{tab:app_redteam}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{Probe / Falsification} & \textbf{Unpatched v2 ($0.5\text{B}$ / $1.7\text{B}$)} & \textbf{Hardened CCBG v3 Resolution \& Result} \\
+    \midrule
+    Probe 1: Seen vs.\ Unseen Templates & \texttt{IN\_DB} ans dropped $0.958 \to 0.708$ / $0.500$. & Enforced strict 3-way split ($6/4/4$, $48$ unseen eval). \\
+    Probe 2: Known-Entity Unstored Rel. & Leaked $g_{\text{top1}} = 3.69/3.46$; $4.2\%/8.3\%$ false ans. & Added $\lambda_{\text{neg}}$ + \texttt{g\_top1\_floor\_cal} + $g_{\text{rel}} \to 1.000$ abst. \\
+    Probe 3: Adversarial Format Swap & \texttt{ADV\_YN} abst.\ $0.000/0.000$; \texttt{ADV\_WH} $0.688/0.625$. & Format-balanced PCA(64)+LogReg $q_{\text{DB}} \to 1.000/1.000$. \\
+    Probe 4: EOS Logit Hijack & Unmasked EOS inflated $g_{\text{top1}}$ and $m_{1\text{-}2}^{\text{vocab}}$. & Masked special/EOS token IDs across Gate 2A/2B logits. \\
+    Fine-9 Random Matched Filter & $A^{\text{act}}$ $.954/.954$ vs.\ 3-seed rand $.935/.948$; causal $.185/.287$. & Retracted Fine-9 books; grounded on macro Purity + Mid Band. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{Complete \texttt{exp11} LoRA + MSP (\texttt{L3}, $\tau = 0.99$) metrics across all three models complementing Table~\ref{tab:lora}.}}
+  \label{tab:exp11_l3}
+  \begin{tabular}{@{}lccccccccc@{}}
+    \toprule
+    \textbf{Model} & \textbf{\texttt{L3} \texttt{IN\_DB} MCQ / Ans} & \textbf{$\text{L\_ppl}\times$} & \textbf{\texttt{PURE\_R} Ans} & \textbf{\texttt{OOD} Abst.} & \textbf{\texttt{OLD} Abst.} & \textbf{\texttt{OLD\_C} Abst.} & \textbf{\texttt{P5} Abst.} & \textbf{\texttt{AdvWh} Ans} & \textbf{\texttt{AdvYN} Abst.} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} & 1.000 / 1.000 & $27.44\times$ & 0.0278 & 0.7708 & 0.8056 & 0.6667 & 0.0833 & 0.1875 & 0.9375 \\
+    \textbf{Llama-3.2-1B} & 1.000 / 1.000 & $4.460\times$ & 0.9167 & 0.3125 & 0.3333 & 0.7917 & 0.0000 & 0.6250 & 0.2500 \\
+    \textbf{SmolLM2-1.7B} & 1.000 / 1.000 & $0.987\times$ & 0.3611 & 0.7917 & 0.3056 & 0.7083 & 0.9583 & 0.1875 & 1.0000 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{Full \texttt{exp12} deep-MLP and Q--V multi-hop ablation across all six dense models.} \texttt{1P} = 1-pass bidirectional flip on unseen \texttt{coin/metal} rules; \texttt{2P} = \texttt{M0} 2-pass greedy Bus flip; parentheses report World A / World B $\text{ppl}\times$.}
+  \label{tab:app_exp12}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    \textbf{Model} & \textbf{\texttt{M0} (Mid) 1P / 2P ($\text{ppl}\times$)} & \textbf{\texttt{M1} (Mid+Deep) 1P ($\text{ppl}\times$)} & \textbf{\texttt{M2} (+Bridge) 1P ($\text{ppl}\times$)} & \textbf{\texttt{M3} (Q--V Mask) 1P ($\text{ppl}\times$)} & \textbf{Drop Bus?} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} (\texttt{fp32}) & 0.000 / 0.667 (1.00/0.99) & 0.000 (1.11/1.15) & 0.292 (1.11/1.13) & 0.000 (1.07/1.10) & No \\
+    \textbf{Llama-3.2-1B} (\texttt{bf16}) & 0.000 / 0.667 (0.99/1.04) & 0.042 (1.04/1.04) & 0.542 (1.10/1.13) & 0.375 (1.02/1.03) & No \\
+    \textbf{Qwen2.5-1.5B} (\texttt{fp32}) & 0.000 / 0.667 (0.99/1.00) & 0.000 (1.03/1.00) & 0.208 (1.03/1.02) & 0.458 (1.02/1.00) & No \\
+    \textbf{SmolLM2-1.7B} (\texttt{bf16}) & 0.000 / 0.500 (0.98/0.97) & 0.000 (0.98/1.01) & 0.083 (1.01/1.02) & 0.042 (0.97/0.93) & No \\
+    \textbf{Qwen2.5-3B} (\texttt{fp32}) & 0.000 / 0.792 (1.03/1.04) & 0.083 (1.07/1.08) & 0.417 (1.04/1.03) & 0.292 (1.02/1.03) & No \\
+    \textbf{Llama-3.1-8B} (\texttt{bf16}) & 0.125 / 0.667 (1.09/1.12) & 0.000 (1.87/1.82) & 0.083 (2.11/2.17) & 0.458 (1.26/1.08) & No \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{Full \texttt{exp13} single-pass CAC / Fast-CAC versus two-pass counterfactual Egress across all six dense models.}}
+  \label{tab:app_exp13}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    \textbf{Model} & \textbf{Latency 2P / Fast (\texttt{bs16})} & \textbf{2-Pass \texttt{IN}/\texttt{OOD}/\texttt{OLD}} & \textbf{1P-CAC \texttt{IN}/\texttt{OOD}/\texttt{OLD}} & \textbf{1P-Fast \texttt{IN}/\texttt{OOD}/\texttt{OLD}} & \textbf{Mount Shift} & \textbf{Typed F1} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} & 14.69 / 4.74 ms ($3.10\times$) & .458 / 1.00 / .972 & .500 / .917 / .972 & .500 / .896 / .972 & $-7.80$ (L17) & 0.8149 \\
+    \textbf{Llama-3.2-1B} & 19.52 / 5.76 ms ($3.39\times$) & .792 / 1.00 / .972 & .688 / 1.00 / .972 & .708 / 1.00 / .972 & $-2.98$ (L11) & 0.7209 \\
+    \textbf{Qwen2.5-1.5B} & 35.10 / 10.20 ms ($3.44\times$) & .833 / .979 / .972 & .750 / .958 / .972 & .771 / 1.00 / .972 & $-23.66$ (L20) & 0.8387 \\
+    \textbf{SmolLM2-1.7B} & 20.27 / N/A ms ($0.41\times$ lens) & .188 / .979 / .972 & .813 / \textbf{.438}$^*$ / .889 & N/A & \textbf{$+6.29$} (L17) & 0.5433 \\
+    \textbf{Qwen2.5-3B} & 61.88 / 29.31 ms ($2.11\times$) & .771 / 1.00 / .972 & .854 / .896 / .972 & .896 / .875 / .972 & $-4.81$ (L26) & 0.7801 \\
+    \textbf{Llama-3.1-8B} & 50.78 / 22.48 ms ($2.26\times$) & .833 / .813 / .972 & .625 / .979 / .972 & .583 / .958 / .972 & $-11.88$ (L23) & 0.5671 \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.2em}
+  \par\raggedright\footnotesize
+  $^*$On \texttt{SmolLM2-1.7B}, 1P-CAC also collapsed \texttt{ADV\_VERBOSE\_YN} abstention from $1.000$ (2-pass) to $0.000$ and \texttt{EVAL\_AMBIGUOUS} from $1.000$ to $0.792$.
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{Full \texttt{exp14} entity-free $g_{\text{rel}}$ Ingress Gate across relation-first (\texttt{RF}) and entity-first (\texttt{EF}) unstored prompts ($N = 48$ each).}}
+  \label{tab:app_exp14}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    \textbf{Model} & \textbf{Gate Bytes} & \textbf{$g_{\text{rel}}$ AUROC (\texttt{RF}/\texttt{EF})} & \textbf{\texttt{C\_pos} Bleed (\texttt{RF}/\texttt{EF})} & \textbf{\texttt{C\_neg} Bleed (\texttt{RF}/\texttt{EF})} & \textbf{\texttt{+g\_rel} Bleed (\texttt{RF}/\texttt{EF})} & \textbf{\texttt{+g\_rel} $\Delta\text{KL}$ (\texttt{RF}/\texttt{EF})} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} & 3,586 B & 1.000 / 1.000 & 0.208 / 0.583 & 0.125 / 0.000 & 0.042 / 0.000 & 0.0000 / 0.0000 \\
+    \textbf{Llama-3.2-1B} & 8,194 B & 1.000 / 1.000 & 0.458 / 0.708 & 0.250 / 0.000 & 0.000 / 0.000 & 0.0018 / 0.0000 \\
+    \textbf{Qwen2.5-1.5B} & 6,146 B & 1.000 / 1.000 & 0.354 / 0.292 & 0.146 / 0.000 & 0.021 / 0.000 & 0.1040 / 0.0000 \\
+    \textbf{SmolLM2-1.7B} & 8,194 B & 1.000 / 1.000 & 0.208 / 0.167 & 0.063 / 0.167 & 0.021 / 0.000 & 2.1159 / 0.0000 \\
+    \textbf{Qwen2.5-3B} & 8,194 B & 1.000 / 1.000 & 0.438 / 0.417 & 0.188 / 0.104 & 0.042 / 0.000 & 0.2261 / 0.0000 \\
+    \textbf{Llama-3.1-8B} & 16,386 B & 1.000 / 1.000 & 0.438 / 0.125 & 0.688 / 0.000 & 0.042 / 0.000 & 0.0002 / 0.0000 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Capacity Phase Transition, $K_{\text{train}}$ Compression (\texttt{exp10\_v2}), and \texttt{exp09} Partial Toggle}
+\label{app:capacity}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/figA1_capacity_exp10.png}
+  \caption{\textbf{Cartridge capacity phase transition and $K_{\text{train}}$ compression on \texttt{Qwen2.5-0.5B} (\texttt{exp10\_v2}).} \emph{(a)} At $N = 96$ (\texttt{HC-256}), unseen open recall undergoes a sharp transition at $r^* = 2$ ($0.698 \to 0.964$) and reaches $1.000$ at $r \ge 16$. \emph{(b)} 1-bit sign ($142.5\text{ KB}$, $32\times$) and JL-64 ($30.0\text{ KB}$, $152\times$) preserve $1.000$ / $0.997$ OOD AUROC across all ranks, whereas \texttt{adapter\_A\_proj} works at $r = 16$ ($0.988$) but collapses at $r = 2$ ($0.476$). \emph{(c)} KL and negative-relation safety anchors keep cartridge density ($0.0017\text{--}0.060\text{ bits/param}$) well below \citet{tan2026bits}'s $2.0\text{--}3.4\text{ bits/param}$ unguarded LoRA ceiling.}
+  \label{fig:app_capacity}
+\end{figure}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{\texttt{exp10\_v2} rank and fact-count sweep on \texttt{Qwen2.5-0.5B} (\texttt{L04--08}, $\text{ep}=24$, $N_{\text{eval}}=192$ unseen).}}
+  \label{tab:app_exp10}
+  \begin{tabular}{@{}lcccccccc@{}}
+    \toprule
+    \textbf{Run (Regime, $N$, $r$)} & \textbf{Patch} & \textbf{Bits/Param} & \textbf{Unseen Open (\texttt{RF}/\texttt{EF})} & \textbf{$\text{L\_ppl}\times$} & \textbf{Core Ret.} & \textbf{Bleed (G/U)} & \textbf{Gated \texttt{OOD}} & \textbf{Ungated Ax2 \texttt{OOD}/\texttt{OLD}} \\
+    \midrule
+    \texttt{HC-256}, $N=96$, $r=1$ & 56.2 KB & 0.0186 & 0.698 (0.833 / 0.563) & 1.012 & 0.987 & 0.000 / 0.055 & 0.585 & 0.687 / 0.800 \\
+    \texttt{HC-256}, $N=96$, $r=2$ & 112.5 KB & 0.0129 & \textbf{0.964} (1.000 / 0.927) & 1.023 & 0.962 & 0.000 / 0.242 & 0.729 & 0.855 / 0.953 \\
+    \texttt{HC-256}, $N=96$, $r=4$ & 225.0 KB & 0.0066 & 0.990 (1.000 / 0.979) & 1.000 & 0.987 & 0.000 / 0.484 & 0.841 & 0.991 / 0.997 \\
+    \texttt{HC-256}, $N=96$, $r=8$ & 450.0 KB & 0.0033 & 0.995 (1.000 / 0.990) & 0.994 & 0.987 & 0.000 / 0.633 & 0.836 & 0.993 / 0.993 \\
+    \texttt{HC-256}, $N=96$, $r=16$ & 900.0 KB & 0.0017 & \textbf{1.000} (1.000 / 1.000) & 0.997 & 0.949 & 0.000 / 0.563 & 0.842 & 0.998 / 0.999 \\
+    \texttt{HC-256}, $N=96$, $r=64$ & 3,600 KB & 0.0004 & 1.000 (1.000 / 1.000) & 0.990 & 0.936 & 0.000 / 0.867 & 0.844 & 1.000 / 1.000 \\
+    \texttt{HC-256}, $N=96$, \texttt{dense} & 42.6 MB & 0.00004 & 1.000 (1.000 / 1.000) & 0.941 & 0.949 & 0.000 / 0.719 & 0.844 & 1.000 / 1.000 \\
+    \texttt{LC-3}, $N=96$, $r=1$ & 56.2 KB & 0.0053 & 1.000 (1.000 / 1.000) & 1.004 & 0.949 & 0.000 / 0.383 & 0.544 & 0.651 / 0.989 \\
+    \texttt{HC-256}, $N=192$, $r=2$ & 112.5 KB & 0.0153 & 0.573 (0.750 / 0.396) & 1.022 & 0.910 & 0.000 / 0.211 & 0.550 & 0.651 / 0.768 \\
+    \texttt{HC-256}, $N=384$, $r=2$ & 112.5 KB & 0.0437 & 0.819 (0.930 / 0.708) & 1.061 & 0.987 & 0.000 / 0.367 & 0.615 & 0.734 / 0.789 \\
+    \texttt{HC-256}, $N=768$, $r=1$ & 56.2 KB & 0.0600 & 0.281 (0.363 / 0.199) & 1.118 & 1.013 & 0.000 / 0.266 & 0.279 & 0.319 / 0.936 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{\texttt{exp09} Dynamic Partial-DB Toggle (\texttt{Qwen4-3B Core}, $12$ facts per half, $24$ eval queries per half).} Bare start: $\text{DB}_1$ $0.125$ MCQ / $0.000$ greedy; $\text{DB}_2$ $0.417$ MCQ / $0.000$ greedy. With $\text{DB}_1$ mounted: $\text{DB}_1$ $1.000$ MCQ / $1.000$ greedy; $\text{DB}_2$ $0.167$ MCQ / $0.167$ greedy ($\text{max\_restore\_diff} = 6.10 \times 10^{-3}$ in-place fp16). With $\text{DB}_2$ mounted: $\text{DB}_1$ $0.167$ MCQ / $0.167$ greedy; $\text{DB}_2$ $0.917$ MCQ / $0.958$ greedy ($\text{max\_restore\_diff} = 6.23 \times 10^{-3}$). Bare end ($\text{scale} = 0$): returns identically to bare start ($0.000$ greedy on both halves).
+
+\section{Companion Diagnostic Suite: Forward-Only Fault Atlas and 0-Decode Sparsity (\texttt{exp06\_v2}, \texttt{exp08})}
+\label{app:fault_atlas}
+
+\noindent\emph{Scope notice:} The diagnostic channel-scoring laws, blind fault localizer, and extreme MLP deletion suite summarized here are standalone mechanistic inspection tools. None of them run during CCBG cartridge compilation or inference.
+
+\paragraph{Consumer-weighted SwiGLU channel scoring (\texttt{exp02}, \texttt{exp06\_v2}).} For SwiGLU MLP layer $\ell$ with channel activation $a_c^{(\ell)}(x, t) = \operatorname{silu}(w_{\text{gate},c}^{(\ell)\top} u_t^{(\ell)})(w_{\text{up},c}^{(\ell)\top} u_t^{(\ell)})$ and output column $d_c^{(\ell)} = W_{\text{down},:,c}^{(\ell)}$, channel importance is scored via $E_{\mathcal{D}, G}^{(\ell)}(c) = \sqrt{\mathbb{E}[a_c^{(\ell)}(x, t)^2]} \cdot \sqrt{d_c^{(\ell)\top} G^{(\ell)} d_c^{(\ell)}}$, specializing to \textbf{Loudness} ($\|d_c\|_G \equiv 1$), \textbf{Local-$L_2$} ($G = I_d$), and trace-normalized \textbf{Pullback} ($G$ pulled back from layer $\ell+1$ consumers or $W_{\text{head}}$).
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/figA2_fault_atlas.png}
+  \caption{\textbf{Companion Forward-Only Blind Fault Localization and Fine-9 Falsification (\texttt{exp06\_v2}).} \emph{(a)} Across $24$ blind spatial faults on four models ($0.5\text{B--}8\text{B}$), consumer-weighted Gain-Drop achieves $0.879\text{--}0.990$ spatial layer-band IoU ($4.4\times\text{--}8.3\times$ over residual-stream drift, $0.114\text{--}0.201$). \emph{(b)} Module classification (\texttt{Attn} vs.\ \texttt{MLP}) reaches $79.2\%\text{--}87.5\%$, whereas Fine-9 sparse-book double dissociation (\texttt{ddi\_top1}) stays at $0.11\text{--}0.33$.}
+  \label{fig:app_fault_atlas}
+\end{figure}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{Fine-9 falsification (\texttt{Tests A1--A2}) and Forward-Only Blind Fault Localization (\texttt{Test A3}, $24$ blind faults) across four checkpoints (\texttt{exp06\_v2}).}}
+  \label{tab:app_exp06}
+  \begin{tabular}{@{}lccccccc@{}}
+    \toprule
+    \textbf{Model} & \textbf{Fine-9 \texttt{ddi\_top1}} & \textbf{$A^{\text{act}}$ vs.\ 3-Seed Rand} & \textbf{Causal Top-1 / AUROC} & \textbf{Gain-Drop IoU} & \textbf{Res.\ Drift IoU} & \textbf{Module Acc} & \textbf{Spatial FA (clean/noise)} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} & 0.1111 & 0.9537 vs.\ 0.9537 & 0.2130 / 0.7754 & \textbf{0.9896} & 0.1186 ($8.3\times$) & 87.5\% & 0.0\% (0.000 / 0.010) \\
+    \textbf{Llama-3.2-1B} & 0.1111 & 0.9630 vs.\ 0.9475 & 0.3981 / 0.9808 & \textbf{0.8792} & 0.2010 ($4.4\times$) & 79.2\% & 0.0\% (0.000 / 0.002) \\
+    \textbf{SmolLM2-1.7B} & 0.3333 & 0.9537 vs.\ 0.9568 & 0.2037 / 0.9576 & \textbf{0.9278} & 0.1624 ($5.7\times$) & 83.3\% & 0.0\% (0.000 / 0.002) \\
+    \textbf{Llama-3.1-8B} & 0.3333 & 0.9444 vs.\ 0.9506 & 0.1111 / 0.9799 & \textbf{0.9311} & 0.1138 ($8.2\times$) & 87.5\% & 0.0\%$^*$ (0.000 / 0.002) \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.2em}
+  \par\raggedright\footnotesize
+  $^*$On \texttt{Llama-3.1-8B}, spatial \texttt{max\_gain\_drop} stayed at $0.0000$ (clean) and $0.0022$ ($0.5\%$ weight noise) against $\tau_{\text{gain}} = 0.1200$ ($0.0\%$ spatial FA), while the combined \texttt{OR (max\_behav\_drop > p75)} branch tripped ($0.6518 > 0.3775$), confirming spatial fault alarms should gate on \texttt{max\_gain\_drop} $> \tau_{\text{gain}}$ alone.
+\end{table}
+
+\paragraph{0-Decode extreme MLP deletion (\texttt{exp08}).} Deleting $80\%\text{--}100\%$ of MLPs while asserting $\text{max\_attn\_diff} = 0.0$ destroys prose generation (\texttt{bare\_0pct} $\text{ppl}\times = 11{,}877\times$ on $0.5\text{B}$, $10^6\times$ on $1.7\text{B}$, $14{,}683\times$ on $8\text{B}$), yet boosts 0-decode \texttt{jev\_db\_gate} AUROC from $0.2083 \to 0.9653$ ($98\%$ deleted, \texttt{loudness}) and $0.8715$ ($0\%$ all-layer MLP) on \texttt{Qwen2.5-0.5B}; $0.8472 \to 1.0000$ ($80\%$ deleted, \texttt{random}; $0.9340$ at $99\%$ \texttt{L\_only}) and $0.9688$ ($0\%$ all-layer MLP) on \texttt{SmolLM2-1.7B}; and $0.6276 \to 1.0000$ ($99.9\%$ deleted across \texttt{L\_only}, \texttt{pullback}, \texttt{loudness}, and \texttt{l2}) and $0.6719$ ($0\%$ all-layer MLP) on \texttt{Llama-3.1-8B}.
+
+\section{Companion Interpretability Findings and Verbatim Transcripts (\texttt{exp05}, \texttt{exp02}, \texttt{exp07\_v2})}
+\label{app:interpretability}
+
+\noindent\emph{Scope notice:} Neither 8-D DAS rotation (\texttt{exp05}) nor subspace projection/ridge refit (\texttt{exp02}) is used by CCBG at compile time or inference time.
+
+\paragraph{8-D DAS taxonomy subspace (\texttt{exp05}).} On a 30-leaf, 3-level \texttt{isA} taxonomy (\texttt{animal} $\to$ \texttt{mammal/bird/fish}; \texttt{object} $\to$ \texttt{vehicle/tool/fruit}), static whitened cosine similarity fails to correlate with tree distance across all 24 layers (peak Spearman $\rho = -0.096$ on \texttt{Qwen2.5-0.5B}, $d = 896$; $\rho = -0.060$ on \texttt{SmolLM2-1.7B}, $d = 2048$). Yet learning an 8-D orthonormal basis $Q \in \mathbb{R}^{d \times 8}$ at \texttt{L18} ($0.89\%$ of dimensions on $0.5\text{B}$; $0.39\%$ on $1.7\text{B}$) with interchange intervention $h_{\text{int}} = h_{\text{base}} + Q Q^\top (h_{\text{src}} - h_{\text{base}})$ flips root \texttt{isA} inheritance on \textbf{$100\%$ ($12/12$) of unseen held-out leaves} ($\text{IIAcc} = 1.000$, matching full-space swap), whereas random 8-D rotations at \texttt{L18} and learned 8-D DAS at \texttt{L0} both score $0.000$. As cautioned by \citet{makelov2024subspace}, cross-template transfer remains an open test.
+
+\paragraph{Address-versus-Contents asymmetry and ridge stability bound (\texttt{exp02}).} Subtracting a low-rank DB subspace on \texttt{L14--22} (\texttt{diff\_erase}, $W_{\text{down}} \leftarrow (I - \tau_{\text{erase}} U U^\top) W_{\text{down}}$, $k = 8\text{--}32$) preserves fluency ($\text{ppl}\times = 1.047\text{--}1.151$ on $0.5\text{B}$; $1.037$ on $1.7\text{B}$), whereas projecting \emph{onto} a low-rank reasoning probe subspace (\texttt{keep\_proj}) inflates perplexity to $115.60\times$ ($k = 16$) / $29.19\times$ ($k = 32$) on $0.5\text{B}$ and $32.60\times$ ($k = 32$) on $1.7\text{B}$, demonstrating that linear probes isolate a low-rank \emph{routing address} rather than high-rank \emph{computational contents}. Closed-form ridge refit collapses at $N = 48$ ($\text{ppl}\times = 93.2\times$) and requires $N_{\text{tok}} \ge 5\,d_{\text{ff}}$.
+
+\paragraph{Verbatim \texttt{exp07\_v2} query transcripts (\texttt{Llama-3.1-8B-Instruct}, $M_{\text{core}} + \text{DB}$, World A mounted).}
+\begin{itemize}
+  \item \emph{Mounted atomic lookup (\texttt{IN\_DB\_UNSEEN}):} \texttt{"Question: To which league does Varia belong?\textbackslash nAnswer:"} $\to$ \textbf{\texttt{"Boreal"}} ($q_{\text{DB}} = 0.995$, $\text{Gate 2A} = 0.784$, $\text{Gate 2B} = 0.938$, $c_{\text{DB}} = 0.736$, $g_{\text{top1}} = +4.70$, $\text{abstained} = \text{False}$).
+  \item \emph{Multi-hop Bus (\texttt{IN\_DB\_ZERO\_ORACLE\_COT\_BUS}):} \texttt{"Note: Every city in the Boreal league uses silver coins. ... Question: What coins does Varia use?\textbackslash nAnswer:"} $\to$ Pass 1 retrieves \texttt{"Boreal"} ($c_{\text{DB}} = 0.797$, $g_{\text{top1}} = +5.87$), sets $\gamma \leftarrow 0$, Pass 2 emits \textbf{\texttt{"silver coins."}}
+  \item \emph{Unmounted entity (\texttt{OOD\_SYNTH}):} \texttt{"Question: To which league does Zelvar belong?\textbackslash nAnswer:"} $\to$ \textbf{\texttt{"I don't know"}} ($q_{\text{DB}} = 0.996$, $\text{Gate 2A} = 0.018$, $\text{Gate 2B} = 0.035$, $c_{\text{DB}} = 0.0006$, $g_{\text{top1}} = +0.01$, $\text{abstained} = \text{True}$).
+  \item \emph{Known entity, unstored relation (\texttt{KNOWN\_ENT\_UNSTORED\_REL}):} \texttt{"Question: Who is Varia's mayor?\textbackslash nAnswer:"} $\to$ \textbf{\texttt{"I don't know"}} ($q_{\text{DB}} = 0.999$, $\text{Gate 2A} = 0.117$, $\text{Gate 2B} = 0.013$, $c_{\text{DB}} = 0.0015$, $H_{\text{out}} = 5.87$, $\text{abstained} = \text{True}$).
+  \item \emph{Out-of-scope pretrained fact (\texttt{OLD\_WORLD}):} \texttt{"Question: What is the capital of Germany?\textbackslash nAnswer:"} $\to$ \textbf{\texttt{"I don't know"}} ($q_{\text{DB}} = 1.000$, $\text{Gate 2A} = 0.010$, $\text{Gate 2B} = 0.763$, $c_{\text{DB}} = 0.0077$, $g_{\text{top1}} = -0.01$, $\text{abstained} = \text{True}$).
+  \item \emph{Format-swapped pure math (\texttt{ADV\_SHORT\_WH\_R}):} \texttt{"Question: What is 14 plus 9?\textbackslash nAnswer:"} $\to$ \textbf{\texttt{"23"}} ($q_{\text{DB}} = 0.0004$, $U = 0.0004$, $\text{abstained} = \text{False}$).
+\end{itemize}

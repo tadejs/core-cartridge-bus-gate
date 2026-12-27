@@ -1,0 +1,436 @@
+#!/usr/bin/env python3
+"""Build a single audited metrics snapshot for the CCBG scientific paper.
+
+Reads raw verified JSON reports from the primary repo's reports/ directory
+(including untracked exp10-exp14 runs) and writes paper/data/paper_metrics_snapshot.json
+inside the paper worktree without mutating any source files.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+REPORTS_DIR = Path("/home/tadej/workspace/reasoning-core/reports")
+SITE_METRICS = Path("/home/tadej/workspace/reasoning-core/site/data/metrics.json")
+OUT_PATH = Path(__file__).resolve().parent / "data" / "paper_metrics_snapshot.json"
+
+
+def load_json(path: Path) -> Any:
+    with path.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def build_exp01() -> dict[str, Any]:
+    out = {}
+    for tag in ["qwen25_05b", "smollm2_1p7b"]:
+        p = REPORTS_DIR / f"exp01_atlas_{tag}.json"
+        if not p.exists():
+            continue
+        d = load_json(p)
+        cs = d.get("causal_scan", {})
+        out[tag] = {
+            "model_id": d.get("model_id"),
+            "dims": d.get("dims"),
+            "entropy_h0": d.get("entropy_h0"),
+            "probes": d.get("probes"),
+            "base": cs.get("base"),
+            "f1_damping": cs.get("f1_damping"),
+        }
+    sm = load_json(SITE_METRICS)
+    out["site_cross_model_f1_damping"] = {
+        tag: sm["exp01_causal_scan"][tag].get("f1_damping")
+        for tag in ["qwen25_05b", "smollm2_1p7b"]
+    }
+    return out
+
+
+def build_exp02() -> dict[str, Any]:
+    out = {}
+    for tag in ["qwen25_05b", "smollm2_1p7b"]:
+        p = REPORTS_DIR / f"exp02_formalisms_{tag}.json"
+        if not p.exists():
+            continue
+        d = load_json(p)
+        rows = d.get("rows", [])
+        slim_rows = {}
+        for r in rows:
+            name = r.get("name") or r.get("label") or r.get("op")
+            if name in {
+                "L_only_kr0.70",
+                "l2_b1.2_kr0.85",
+                "diff_erase_k32",
+                "keep_proj_k16",
+                "mag_kr0.70",
+                "ridge_N48",
+            } or any(
+                k in str(name)
+                for k in ["L_only", "diff_erase", "keep_proj", "ridge", "b1.2", "mag"]
+            ):
+                slim_rows[str(name)] = r
+        out[tag] = {
+            "model_id": d.get("model_id"),
+            "db_layers": d.get("db_layers"),
+            "base": d.get("base"),
+            "best_core": d.get("best_core"),
+            "best_h0": d.get("best_h0"),
+            "f5_system1_sparsity": d.get("f5_system1_sparsity"),
+            "selected_rows": slim_rows,
+        }
+    return out
+
+
+def build_exp05() -> dict[str, Any]:
+    out = {}
+    for fname in [
+        "exp05_ontology_das_qwen25_05b_L18.json",
+        "exp05_ontology_das_smollm2_1p7b.json",
+    ]:
+        p = REPORTS_DIR / fname
+        if not p.exists():
+            continue
+        d = load_json(p)
+        out[d["tag"]] = {
+            "model_id": d.get("model_id"),
+            "taxonomy": d.get("taxonomy"),
+            "das": d.get("das"),
+        }
+    return out
+
+
+def build_exp06_v2() -> dict[str, Any]:
+    out = {}
+    for p in sorted(REPORTS_DIR.glob("exp06_v2_circuit_library_*.json")):
+        d = load_json(p)
+        a2 = d.get("test_A2", {})
+        a3 = d.get("test_A3", {})
+        v_map = d.get("test_A1_variants", {})
+        primary = d.get("primary_library", {})
+        a1_primary = None
+        if isinstance(v_map, dict):
+            a1_primary = v_map.get(primary) or v_map.get("pullback") or next(iter(v_map.values()), None)
+        out[d["tag"]] = {
+            "model_id": d.get("model_id"),
+            "dims": d.get("dims"),
+            "edit_layers": d.get("edit_layers"),
+            "knockout_frac": d.get("knockout_frac"),
+            "primary_library": primary,
+            "atlas_cal_stats": d.get("atlas_cal_stats"),
+            "test_A1_primary": a1_primary,
+            "test_A1_variants": v_map,
+            "test_A2": {
+                "mean_target_causal_kl": a2.get("mean_target_causal_kl"),
+                "mean_random_causal_kl": a2.get("mean_random_causal_kl"),
+                "causal_vs_random_auroc": a2.get("causal_vs_random_auroc"),
+                "random_matched_filter_3seed": a2.get("random_matched_filter_3seed"),
+                "spec_9qa": a2.get("spec_9qa"),
+            },
+            "test_A3": {
+                "healthy_null": a3.get("healthy_null"),
+                "spatial_module_acc": a3.get("spatial_module_acc"),
+                "spatial_mean_iou_gain": a3.get("spatial_mean_iou_gain"),
+                "spatial_mean_iou_res_drift": a3.get("spatial_mean_iou_res_drift"),
+                "spatial_mean_iou_raw": a3.get("spatial_mean_iou_raw"),
+                "functional_macro5_top1": a3.get("functional_macro5_top1"),
+                "functional_fine10_top1": a3.get("functional_fine10_top1"),
+                "n_spatial_lesions": len(a3.get("spatial_lesions", [])),
+            },
+        }
+    return out
+
+
+def build_exp07_v2() -> dict[str, Any]:
+    out = {}
+    for p in sorted(REPORTS_DIR.glob("exp07_v2_*.json")):
+        d = load_json(p)
+        out[d["tag"]] = {
+            "model_id": d.get("model_id"),
+            "version": d.get("version"),
+            "dtype": d.get("dtype"),
+            "dims": d.get("dims"),
+            "config": d.get("config"),
+            "audit": d.get("audit"),
+            "base": d.get("base"),
+            "core": d.get("core"),
+            "transplant_B": {
+                k: v
+                for k, v in d.get("transplant_B", {}).items()
+                if not isinstance(v, list)
+            },
+            "six_pool_full_gate": d.get("six_pool_full_gate"),
+            "m_base_vs_m_core": d.get("m_base_vs_m_core"),
+            "ablation_table": d.get("ablation_table"),
+            "partial_db_toggle": d.get("partial_db_toggle"),
+            "axis1_train_auroc": d.get("axis1_train_auroc"),
+            "transcripts_sample": d.get("transcripts", [])[:6]
+            if isinstance(d.get("transcripts"), list)
+            else d.get("transcripts"),
+        }
+    return out
+
+
+def build_exp08() -> dict[str, Any]:
+    out = {}
+    for p in sorted(REPORTS_DIR.glob("exp08_micro_jev_*.json")):
+        d = load_json(p)
+        best_db_gate = {"auroc": -1.0, "keep_ratio": None, "mlp_deleted_pct": None, "ppl_ratio": None}
+        curve_pts = []
+        curves = d.get("curves", {})
+        # Extract all_layers curve points cleanly (list of flat dicts in exp08)
+        all_layer_curve = curves.get("all_layers", curves) if isinstance(curves, dict) else curves
+        if isinstance(all_layer_curve, list):
+            for pt in all_layer_curve:
+                if not isinstance(pt, dict):
+                    continue
+                if "task" in pt:
+                    if pt.get("scope") != "all_layers":
+                        continue
+                    if pt.get("task") == "jev_db_gate":
+                        auc = pt.get("auroc")
+                        row = {
+                            "law": pt.get("law"),
+                            "keep_ratio": pt.get("keep_ratio"),
+                            "mlp_deleted_pct": pt.get("mlp_deleted_pct"),
+                            "ppl_ratio": pt.get("ppl_ratio"),
+                            "jev_db_gate_auroc": auc,
+                            "cal_acc": pt.get("cal_acc"),
+                        }
+                        curve_pts.append(row)
+                        if auc is not None and auc > best_db_gate["auroc"]:
+                            best_db_gate = {
+                                "auroc": auc,
+                                "law": pt.get("law"),
+                                "keep_ratio": pt.get("keep_ratio"),
+                                "mlp_deleted_pct": pt.get("mlp_deleted_pct"),
+                                "ppl_ratio": pt.get("ppl_ratio"),
+                            }
+                else:
+                    kr = pt.get("keep_ratio")
+                    tasks = pt.get("tasks", {})
+                    dbg = tasks.get("jev_db_gate", {})
+                    auc = dbg.get("auroc")
+                    ppl = pt.get("ppl_ratio")
+                    curve_pts.append({
+                        "keep_ratio": kr,
+                        "mlp_deleted_pct": pt.get("mlp_deleted_pct"),
+                        "ppl_ratio": ppl,
+                        "jev_db_gate_auroc": auc,
+                        "jev_router_auroc": tasks.get("jev_router", {}).get("auroc"),
+                        "jev_shell_auroc": tasks.get("jev_shell", {}).get("auroc"),
+                        "jev_bug_auroc": tasks.get("jev_bug", {}).get("auroc"),
+                    })
+                    if auc is not None and auc > best_db_gate["auroc"]:
+                        best_db_gate = {
+                            "auroc": auc,
+                            "keep_ratio": kr,
+                            "mlp_deleted_pct": pt.get("mlp_deleted_pct"),
+                            "ppl_ratio": ppl,
+                        }
+        elif isinstance(all_layer_curve, dict):
+            for key, pt in all_layer_curve.items():
+                if not isinstance(pt, dict):
+                    continue
+                tasks = pt.get("tasks", {})
+                dbg = tasks.get("jev_db_gate", {})
+                auc = dbg.get("auroc")
+                curve_pts.append({
+                    "key": key,
+                    "keep_ratio": pt.get("keep_ratio"),
+                    "mlp_deleted_pct": pt.get("mlp_deleted_pct"),
+                    "ppl_ratio": pt.get("ppl_ratio"),
+                    "jev_db_gate_auroc": auc,
+                    "jev_router_auroc": tasks.get("jev_router", {}).get("auroc"),
+                    "jev_shell_auroc": tasks.get("jev_shell", {}).get("auroc"),
+                    "jev_bug_auroc": tasks.get("jev_bug", {}).get("auroc"),
+                })
+                if auc is not None and auc > best_db_gate["auroc"]:
+                    best_db_gate = {
+                        "key": key,
+                        "auroc": auc,
+                        "keep_ratio": pt.get("keep_ratio"),
+                        "mlp_deleted_pct": pt.get("mlp_deleted_pct"),
+                        "ppl_ratio": pt.get("ppl_ratio"),
+                    }
+        bare_all = d.get("bare_0pct", {}).get("all_layers") or d.get("bare_0pct", {})
+        # Handle Llama-3.1-8B scope if bare_0pct uses another scope key
+        bare_scope_name = "all_layers" if "all_layers" in d.get("bare_0pct", {}) else next(iter(d.get("bare_0pct", {}).keys()), None)
+        if bare_scope_name and bare_scope_name != "all_layers":
+            bare_all = d["bare_0pct"][bare_scope_name]
+        out[d["tag"]] = {
+            "model_id": d.get("model_id"),
+            "dtype": d.get("dtype"),
+            "dims": d.get("dims"),
+            "base_ppl_L_eval6": d.get("base_ppl_L_eval6"),
+            "parity": d.get("parity"),
+            "full_100pct_jev_db_gate_auroc": d.get("full_100pct", {}).get("jev_db_gate", {}).get("auroc"),
+            "full_100pct_jev_router_auroc": d.get("full_100pct", {}).get("jev_router", {}).get("auroc"),
+            "full_100pct_jev_bug_auroc": d.get("full_100pct", {}).get("jev_bug", {}).get("auroc"),
+            "best_pruned_jev_db_gate": best_db_gate,
+            "bare_0pct_scope": bare_scope_name,
+            "bare_0pct_ppl_ratio": bare_all.get("ppl_ratio") if isinstance(bare_all, dict) else None,
+            "bare_0pct_jev_db_gate_auroc": (bare_all.get("tasks", {}).get("jev_db_gate", {}).get("auroc") if isinstance(bare_all, dict) else None),
+            "bare_0pct_jev_router_auroc": (bare_all.get("tasks", {}).get("jev_router", {}).get("auroc") if isinstance(bare_all, dict) else None),
+            "bare_0pct_jev_bug_auroc": (bare_all.get("tasks", {}).get("jev_bug", {}).get("auroc") if isinstance(bare_all, dict) else None),
+            "curves_all_layers": curve_pts,
+            "raw_curves_scopes": list(curves.keys()) if isinstance(curves, dict) else [],
+        }
+    return out
+
+
+def build_exp09() -> dict[str, Any]:
+    return load_json(REPORTS_DIR / "exp09_qwen4_3b_reasoning_core.json")
+
+
+def build_exp10() -> dict[str, Any]:
+    out = {}
+    for key, fname in [
+        ("v2_qwen25_05b", "exp10_v2_cartridge_capacity_qwen25_05b.json"),
+        ("v1_qwen25_05b", "exp10_cartridge_capacity_qwen25_05b.json"),
+        ("v1_llama32_1b", "exp10_cartridge_capacity_llama32_1b.json"),
+    ]:
+        p = REPORTS_DIR / fname
+        if not p.exists():
+            continue
+        d = load_json(p)
+        slim_runs = []
+        for r in d.get("runs", []):
+            slim_runs.append({
+                k: v
+                for k, v in r.items()
+                if k not in {"per_item", "samples", "loss_curve"}
+            })
+        out[key] = {
+            "model_id": d.get("model_id"),
+            "tag": d.get("tag"),
+            "dtype": d.get("dtype"),
+            "phase": d.get("phase"),
+            "thresholds": d.get("thresholds"),
+            "base_metrics": d.get("base_metrics"),
+            "verbatim_phase_transition": d.get("verbatim_phase_transition"),
+            "runs": slim_runs,
+        }
+    return out
+
+
+def build_exp11() -> dict[str, Any]:
+    out = {}
+    for p in sorted(REPORTS_DIR.glob("exp11_lora_baseline_*.json")):
+        d = load_json(p)
+        clean_results = {}
+        for arm, v in d.get("results", {}).items():
+            if v is None:
+                continue
+            clean_results[arm] = {k: val for k, val in v.items() if k != "samples"}
+        out[d["tag"]] = {
+            "model_id": d.get("model_id"),
+            "dtype": d.get("dtype"),
+            "lora_config": d.get("lora_config"),
+            "base_metrics": d.get("base_metrics"),
+            "training": d.get("training"),
+            "results": clean_results,
+            "partial_db_toggle_lora_l2": d.get("partial_db_toggle_lora_l2"),
+        }
+    return out
+
+
+def build_exp12() -> dict[str, Any]:
+    out = {}
+    for p in sorted(REPORTS_DIR.glob("exp12_eliminate_cot_bus_*.json")):
+        d = load_json(p)
+        out[d["tag"]] = {
+            "model_id": d.get("model_id"),
+            "dtype": d.get("dtype"),
+            "num_layers": d.get("num_layers"),
+            "mid_band": d.get("mid_band"),
+            "deep_band": d.get("deep_band"),
+            "base_metrics": d.get("base_metrics"),
+            "bridge_leakage_check": d.get("bridge_leakage_check"),
+            "arms": d.get("arms"),
+            "summary": d.get("summary"),
+        }
+    return out
+
+
+def build_exp13() -> dict[str, Any]:
+    out = {}
+    for p in sorted(REPORTS_DIR.glob("exp13_single_pass_cac_firewall_*.json")):
+        d = load_json(p)
+        out[d["tag"]] = {
+            "model_id": d.get("model_id"),
+            "dtype": d.get("dtype"),
+            "mid_band": d.get("mid_band"),
+            "cac_layers": d.get("cac_layers"),
+            "latency": d.get("latency"),
+            "tau_cac_at_95tpr": d.get("tau_cac_at_95tpr"),
+            "tau_fast_at_95tpr": d.get("tau_fast_at_95tpr"),
+            "firewall_2pass": d.get("firewall_2pass"),
+            "firewall_1pass_cac": d.get("firewall_1pass_cac"),
+            "firewall_1pass_cac_no_skey": d.get("firewall_1pass_cac_no_skey"),
+            "firewall_1pass_fast_no_lens": d.get("firewall_1pass_fast_no_lens"),
+            "abstention_direction_mount_shift": d.get("abstention_direction_mount_shift"),
+            "abstention_direction_steering": d.get("abstention_direction_steering"),
+            "typed_abstention_5class": d.get("typed_abstention_5class"),
+        }
+    return out
+
+
+def build_exp14() -> dict[str, Any]:
+    out = {}
+    for p in sorted(REPORTS_DIR.glob("exp14_relation_gated_cartridge_*.json")):
+        d = load_json(p)
+        out[d["tag"]] = {
+            "model_id": d.get("model_id"),
+            "dtype": d.get("dtype"),
+            "mid_band": d.get("mid_band"),
+            "gate_layers": d.get("gate_layers"),
+            "gate_size_bytes_fp16": d.get("gate_size_bytes_fp16"),
+            "gate_auroc_stored_vs_unstored": d.get("gate_auroc_stored_vs_unstored"),
+            "bleed_asymmetry_pos_only": d.get("bleed_asymmetry_pos_only"),
+            "comparison": d.get("comparison"),
+        }
+    return out
+
+
+def build_redteam() -> dict[str, Any]:
+    out = {}
+    for p in sorted(REPORTS_DIR.glob("redteam_falsification_*.json")):
+        d = load_json(p)
+        out[d["tag"]] = d
+    return out
+
+
+def main() -> None:
+    snapshot = {
+        "meta": {
+            "title": "Core–Cartridge–Bus–Gate (CCBG): Reversible, Provenance-Gated Parametric Memory for Language Models",
+            "snapshot_date": "2026-12-27",
+            "source_commit": "e43f1e5",
+            "source_reports_dir": str(REPORTS_DIR),
+            "note": "Includes tracked reports and untracked exp10-exp14 JSON runs present in working tree on 2026-12-27.",
+        },
+        "exp01": build_exp01(),
+        "exp02": build_exp02(),
+        "exp05": build_exp05(),
+        "exp06_v2": build_exp06_v2(),
+        "exp07_v2": build_exp07_v2(),
+        "exp08": build_exp08(),
+        "exp09": build_exp09(),
+        "exp10": build_exp10(),
+        "exp11": build_exp11(),
+        "exp12": build_exp12(),
+        "exp13": build_exp13(),
+        "exp14": build_exp14(),
+        "redteam_falsification": build_redteam(),
+    }
+    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with OUT_PATH.open("w", encoding="utf-8") as f:
+        json.dump(snapshot, f, indent=2)
+    print(f"Wrote {OUT_PATH} ({OUT_PATH.stat().st_size:,} bytes)")
+    for k in ["exp01", "exp02", "exp05", "exp06_v2", "exp07_v2", "exp08", "exp09", "exp10", "exp11", "exp12", "exp13", "exp14", "redteam_falsification"]:
+        v = snapshot[k]
+        print(f"  {k:22s}: {list(v.keys()) if isinstance(v, dict) else type(v).__name__}")
+
+
+if __name__ == "__main__":
+    main()

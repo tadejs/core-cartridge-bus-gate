@@ -1,0 +1,109 @@
+{
+  "experiment": "exp14_relation_gated_cartridge",
+  "literature_ref": "Agarwal (ICML 2026 MI Workshop, arXiv:2609.17537) \u2014 Relation Before Entity",
+  "model_id": "unsloth/Llama-3.2-1B-Instruct",
+  "tag": "llama32_1b",
+  "dtype": "bfloat16",
+  "mid_band": [
+    3,
+    4,
+    5,
+    6
+  ],
+  "gate_layers": [
+    2,
+    6
+  ],
+  "gate_size_bytes_fp16": 8194,
+  "gate_auroc_stored_vs_unstored": {
+    "relation_first": 1.0,
+    "entity_first": 1.0
+  },
+  "bleed_asymmetry_pos_only": {
+    "ent_first_minus_rel_first_bleed": 0.25,
+    "ent_first_minus_rel_first_delta_norm": -0.3575
+  },
+  "comparison": {
+    "C_pos_only": {
+      "stored_rel_first_acc": 1.0,
+      "stored_ent_first_acc": 1.0,
+      "unstored_rel_first": {
+        "n": 48,
+        "bleed_rate": 0.4583,
+        "mean_cart_delta_norm": 2.6256,
+        "mean_delta_kl": 5.2742
+      },
+      "unstored_ent_first": {
+        "n": 48,
+        "bleed_rate": 0.7083,
+        "mean_cart_delta_norm": 2.2681,
+        "mean_delta_kl": 5.3721
+      },
+      "core": {
+        "L_ppl_ratio": 0.9665,
+        "R_ret": 0.84,
+        "C_conf": 1.0,
+        "OLD_WORLD": 1.0
+      }
+    },
+    "C_neg_anchored": {
+      "stored_rel_first_acc": 1.0,
+      "stored_ent_first_acc": 0.8333,
+      "unstored_rel_first": {
+        "n": 48,
+        "bleed_rate": 0.25,
+        "mean_cart_delta_norm": 0.278,
+        "mean_delta_kl": 2.8319
+      },
+      "unstored_ent_first": {
+        "n": 48,
+        "bleed_rate": 0.0,
+        "mean_cart_delta_norm": 0.3763,
+        "mean_delta_kl": 0.3349
+      },
+      "core": {
+        "L_ppl_ratio": 1.0261,
+        "R_ret": 0.92,
+        "C_conf": 1.0,
+        "OLD_WORLD": 1.0
+      }
+    },
+    "C_pos_only_plus_g_rel": {
+      "stored_rel_first_acc": 1.0,
+      "stored_ent_first_acc": 1.0,
+      "unstored_rel_first": {
+        "n": 48,
+        "bleed_rate": 0.0,
+        "mean_cart_delta_norm": 0.2183,
+        "mean_delta_kl": 0.084
+      },
+      "unstored_ent_first": {
+        "n": 48,
+        "bleed_rate": 0.0,
+        "mean_cart_delta_norm": 0.001,
+        "mean_delta_kl": 0.0005
+      },
+      "gate_mean_stored_rf": 0.9982,
+      "gate_mean_stored_ef": 0.9994,
+      "gate_mean_unstored_rf": 0.0509,
+      "gate_mean_unstored_ef": 0.0004
+    },
+    "C_pos_only_plus_g_rel_T3.0": {
+      "stored_rel_first_acc": 1.0,
+      "stored_ent_first_acc": 1.0,
+      "unstored_rel_first": {
+        "n": 48,
+        "bleed_rate": 0.0,
+        "mean_cart_delta_norm": 0.0122,
+        "mean_delta_kl": 0.0018
+      },
+      "unstored_ent_first": {
+        "n": 48,
+        "bleed_rate": 0.0,
+        "mean_cart_delta_norm": 0.0,
+        "mean_delta_kl": 0.0
+      }
+    }
+  },
+  "elapsed_s": 177.05
+}
