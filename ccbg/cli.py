@@ -6,52 +6,104 @@ Subcommands:
   - compile-db  : Compile a reversible MLP DB cartridge (.pt) from JSON or YAML facts.
   - query       : Query a spliced model with Two-Axis Uncertainty & Zero-Oracle CoT-BUS.
   - swap        : Reversible hot-swap between two DB cartridges with exact weight restoration check.
+  - gcp         : Launch and manage on-demand spot GPU/TPU experiments on Google Cloud.
 """
 from __future__ import annotations
 
 import argparse
 import json
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
-import torch
-import yaml
+from .gcp import dispatch_gcp, register_gcp_subcommands
 
-from .benchmarks import (
-    AtomicFact,
-    _BANNER_CAL_QA_TEMPLATES,
-    _BANNER_EVAL_QA_TEMPLATES,
-    _BANNER_TRAIN_QA_TEMPLATES,
-    _LEAGUE_CAL_QA_TEMPLATES,
-    _LEAGUE_EVAL_QA_TEMPLATES,
-    _LEAGUE_TRAIN_QA_TEMPLATES,
-    build_all_benchmarks,
-    wrap_qa,
-)
-from .env import get_model_device, get_model_dims, load_model_and_tokenizer
-from .library import (
-    CircuitLibrary,
-    ForwardOnlyModelWrapper,
-    ModelAtlas,
-    build_circuit_library,
-    build_diag_items,
-    build_model_atlas,
-    diagnose_model_lesion,
-)
-from .operators import (
-    DEFAULT_CARTRIDGE_ARCH,
-    DBCartridge,
-    MLP_ARCH_PROJS,
-    build_value_masked_kl_mlp_db,
-    snapshot_mlp_down_weights,
-    snapshot_mlp_weights,
-    transplant_db,
-)
-from .splice import (
-    build_spliced_model,
-    fit_axis1_gate,
-    query_with_uncertainty,
-)
+if TYPE_CHECKING:
+    import torch
+    from .benchmarks import AtomicFact
+    from .operators import DBCartridge
+
+_FALLBACK_DEFAULT_CARTRIDGE_ARCH = "gate_up_down"
+_FALLBACK_MLP_ARCH_CHOICES = ("down_only", "up_down", "gate_up_down")
+
+
+def _lazy_import_ml() -> None:
+    """Import PyTorch/YAML/toolkit modules into module globals on demand."""
+    if "torch" in globals() and "load_model_and_tokenizer" in globals():
+        return
+    import torch as _torch
+    import yaml as _yaml
+    from .benchmarks import (
+        AtomicFact as _AtomicFact,
+        _BANNER_CAL_QA_TEMPLATES as _BCQ,
+        _BANNER_EVAL_QA_TEMPLATES as _BEQ,
+        _BANNER_TRAIN_QA_TEMPLATES as _BTQ,
+        _LEAGUE_CAL_QA_TEMPLATES as _LCQ,
+        _LEAGUE_EVAL_QA_TEMPLATES as _LEQ,
+        _LEAGUE_TRAIN_QA_TEMPLATES as _LTQ,
+        build_all_benchmarks as _build_all_benchmarks,
+        wrap_qa as _wrap_qa,
+    )
+    from .env import (
+        get_model_device as _get_model_device,
+        get_model_dims as _get_model_dims,
+        load_model_and_tokenizer as _load_model_and_tokenizer,
+    )
+    from .library import (
+        CircuitLibrary as _CircuitLibrary,
+        ForwardOnlyModelWrapper as _ForwardOnlyModelWrapper,
+        ModelAtlas as _ModelAtlas,
+        build_circuit_library as _build_circuit_library,
+        build_diag_items as _build_diag_items,
+        build_model_atlas as _build_model_atlas,
+        diagnose_model_lesion as _diagnose_model_lesion,
+    )
+    from .operators import (
+        DEFAULT_CARTRIDGE_ARCH as _DEFAULT_CARTRIDGE_ARCH,
+        DBCartridge as _DBCartridge,
+        MLP_ARCH_PROJS as _MLP_ARCH_PROJS,
+        build_value_masked_kl_mlp_db as _build_value_masked_kl_mlp_db,
+        snapshot_mlp_down_weights as _snapshot_mlp_down_weights,
+        snapshot_mlp_weights as _snapshot_mlp_weights,
+        transplant_db as _transplant_db,
+    )
+    from .splice import (
+        build_spliced_model as _build_spliced_model,
+        fit_axis1_gate as _fit_axis1_gate,
+        query_with_uncertainty as _query_with_uncertainty,
+    )
+    globals().update({
+        "torch": _torch,
+        "yaml": _yaml,
+        "AtomicFact": _AtomicFact,
+        "_BANNER_CAL_QA_TEMPLATES": _BCQ,
+        "_BANNER_EVAL_QA_TEMPLATES": _BEQ,
+        "_BANNER_TRAIN_QA_TEMPLATES": _BTQ,
+        "_LEAGUE_CAL_QA_TEMPLATES": _LCQ,
+        "_LEAGUE_EVAL_QA_TEMPLATES": _LEQ,
+        "_LEAGUE_TRAIN_QA_TEMPLATES": _LTQ,
+        "build_all_benchmarks": _build_all_benchmarks,
+        "wrap_qa": _wrap_qa,
+        "get_model_device": _get_model_device,
+        "get_model_dims": _get_model_dims,
+        "load_model_and_tokenizer": _load_model_and_tokenizer,
+        "CircuitLibrary": _CircuitLibrary,
+        "ForwardOnlyModelWrapper": _ForwardOnlyModelWrapper,
+        "ModelAtlas": _ModelAtlas,
+        "build_circuit_library": _build_circuit_library,
+        "build_diag_items": _build_diag_items,
+        "build_model_atlas": _build_model_atlas,
+        "diagnose_model_lesion": _diagnose_model_lesion,
+        "DEFAULT_CARTRIDGE_ARCH": _DEFAULT_CARTRIDGE_ARCH,
+        "DBCartridge": _DBCartridge,
+        "MLP_ARCH_PROJS": _MLP_ARCH_PROJS,
+        "build_value_masked_kl_mlp_db": _build_value_masked_kl_mlp_db,
+        "snapshot_mlp_down_weights": _snapshot_mlp_down_weights,
+        "snapshot_mlp_weights": _snapshot_mlp_weights,
+        "transplant_db": _transplant_db,
+        "build_spliced_model": _build_spliced_model,
+        "fit_axis1_gate": _fit_axis1_gate,
+        "query_with_uncertainty": _query_with_uncertainty,
+    })
 
 
 # ---------------------------------------------------------------------------
@@ -147,6 +199,7 @@ def _fact_from_record(rec: Dict[str, Any], default_world: str = "custom") -> Ato
 
 def load_facts_file(path: Union[str, Path]) -> List[AtomicFact]:
     """Load atomic facts from a JSON or YAML file into 3-way split AtomicFact objects."""
+    _lazy_import_ml()
     p = Path(path)
     raw_text = p.read_text(encoding="utf-8")
     if p.suffix.lower() in (".yaml", ".yml"):
@@ -193,6 +246,7 @@ def save_cartridge(
     facts: Optional[Sequence[AtomicFact]] = None,
 ) -> Path:
     """Save a DBCartridge (deltas + compile-time K_train/a_anchor_mean + optional facts) to `.pt`."""
+    _lazy_import_ml()
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     meta = dict(cartridge.metadata)
@@ -222,6 +276,7 @@ def save_cartridge(
 
 def load_cartridge(path: Union[str, Path]) -> DBCartridge:
     """Load a saved DBCartridge `.pt` artifact (supports v1 down_only and v2 multi-proj)."""
+    _lazy_import_ml()
     p = Path(path)
     payload = torch.load(p, map_location="cpu", weights_only=False)
     raw_pd = payload.get("proj_deltas") or {}
@@ -314,6 +369,7 @@ def run_atlas(
     mini: bool = False,
 ) -> Dict[str, Any]:
     """Build a ModelAtlas and CircuitLibrary, optionally persisting atlas.json and library.json."""
+    _lazy_import_ml()
     b = bench if bench is not None else build_all_benchmarks()
     if mini:
         b = _slice_mini_bench(b)
@@ -356,6 +412,7 @@ def run_diagnose(
     mini: bool = False,
 ) -> Dict[str, Any]:
     """Run strict forward-only lesion diagnosis (`ForwardOnlyModelWrapper`) against saved Atlas & Library."""
+    _lazy_import_ml()
     atlas_obj = ModelAtlas.load(atlas) if isinstance(atlas, (str, Path)) else atlas
     lib_obj = CircuitLibrary.load(library) if isinstance(library, (str, Path)) else library
     b = bench if bench is not None else build_all_benchmarks()
@@ -375,7 +432,7 @@ def compile_facts_db(
     db_layers: Optional[Sequence[int]] = None,
     bench: Optional[Dict[str, Any]] = None,
     name: str = "custom_blb_db",
-    arch: str = DEFAULT_CARTRIDGE_ARCH,
+    arch: Optional[str] = None,
     rank: int = 16,
     epochs: int = 10,
     lr: float = 2.5e-3,
@@ -387,6 +444,9 @@ def compile_facts_db(
     mini: bool = False,
 ) -> Tuple[DBCartridge, Dict[str, Any]]:
     """Compile a reversible, value-masked, KL-anchored MLP DB cartridge from AtomicFacts."""
+    _lazy_import_ml()
+    if arch is None:
+        arch = DEFAULT_CARTRIDGE_ARCH
     b = bench if bench is not None else build_all_benchmarks()
     if mini:
         b = _slice_mini_bench(b)
@@ -452,6 +512,7 @@ def run_query(
     mini: bool = False,
 ) -> Dict[str, Any]:
     """Query a SplicedModel with Two-Axis Multiplicative Uncertainty & Zero-Oracle CoT-BUS."""
+    _lazy_import_ml()
     cart = load_cartridge(cartridge) if isinstance(cartridge, (str, Path)) else cartridge
     in_facts = list(facts) if facts is not None else _extract_facts_from_cartridge(cart)
     if not in_facts:
@@ -481,7 +542,6 @@ def run_query(
     }
 
 
-@torch.no_grad()
 def run_swap(
     model: Any,
     tokenizer: Any,
@@ -494,6 +554,26 @@ def run_swap(
     verify_restore_tol: float = 1e-6,
 ) -> Dict[str, Any]:
     """Reversible hot-swap (Bare -> DB_A -> DB_B -> Bare Restored) with exact weight restoration check."""
+    _lazy_import_ml()
+    with torch.no_grad():
+        return _run_swap_impl(
+            model, tokenizer, cart_a, cart_b, prompts,
+            scale=scale, max_new_tokens=max_new_tokens,
+            verify_restore_tol=verify_restore_tol,
+        )
+
+
+def _run_swap_impl(
+    model: Any,
+    tokenizer: Any,
+    cart_a: Union[DBCartridge, str, Path],
+    cart_b: Union[DBCartridge, str, Path],
+    prompts: Sequence[str],
+    *,
+    scale: float = 1.0,
+    max_new_tokens: int = 8,
+    verify_restore_tol: float = 1e-6,
+) -> Dict[str, Any]:
     ca = load_cartridge(cart_a) if isinstance(cart_a, (str, Path)) else cart_a
     cb = load_cartridge(cart_b) if isinstance(cart_b, (str, Path)) else cart_b
     dev = get_model_device(model)
@@ -602,7 +682,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_cp.add_argument("--out", required=True, help="Output cartridge .pt path")
     p_cp.add_argument("--name", default="custom_blb_db")
     p_cp.add_argument("--db-layers", default=None, help="Comma-separated mid-layer indices")
-    p_cp.add_argument("--arch", default=DEFAULT_CARTRIDGE_ARCH, choices=list(MLP_ARCH_PROJS.keys()))
+    p_cp.add_argument(
+        "--arch",
+        default=globals().get("DEFAULT_CARTRIDGE_ARCH", _FALLBACK_DEFAULT_CARTRIDGE_ARCH),
+        choices=list(globals()["MLP_ARCH_PROJS"].keys()) if "MLP_ARCH_PROJS" in globals() else list(_FALLBACK_MLP_ARCH_CHOICES),
+    )
     p_cp.add_argument("--rank", type=int, default=16)
     p_cp.add_argument("--epochs", type=int, default=10)
     p_cp.add_argument("--lr", type=float, default=2.5e-3)
@@ -635,6 +719,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_sw.add_argument("--max-new-tokens", type=int, default=8)
     p_sw.add_argument("--restore-tol", type=float, default=1e-6)
 
+    # 6. gcp (command group: setup | quota | run | list | logs | pull | clean)
+    p_gcp = sub.add_parser(
+        "gcp",
+        help="Launch and manage on-demand spot GPU/TPU experiments on Google Cloud",
+    )
+    register_gcp_subcommands(p_gcp)
+
     return ap
 
 
@@ -645,6 +736,9 @@ def main(
 ) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "gcp":
+        return dispatch_gcp(args)
+    _lazy_import_ml()
     loader = model_loader if model_loader is not None else load_model_and_tokenizer
     model, tok = loader(args.model, dtype=args.dtype, num_threads=args.num_threads, device=args.device)
 

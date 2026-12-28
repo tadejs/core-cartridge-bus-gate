@@ -30,9 +30,15 @@ def test_cli_help_and_pyproject_entrypoint() -> None:
 
     res = subprocess.run([sys.executable, "-m", "ccbg", "--help"], capture_output=True, text=True)
     assert res.returncode == 0
-    for cmd in ("atlas", "diagnose", "compile-db", "query", "swap"):
+    for cmd in ("atlas", "diagnose", "compile-db", "query", "swap", "gcp"):
         assert cmd in res.stdout
         sub_res = subprocess.run([sys.executable, "-m", "ccbg", cmd, "--help"], capture_output=True, text=True)
+        assert sub_res.returncode == 0
+    for gcp_cmd in ("setup", "quota", "budget", "run", "list", "logs", "pull", "cache", "clean"):
+        sub_res = subprocess.run([sys.executable, "-m", "ccbg", "gcp", gcp_cmd, "--help"], capture_output=True, text=True)
+        assert sub_res.returncode == 0
+    for cache_cmd in ("list", "rm"):
+        sub_res = subprocess.run([sys.executable, "-m", "ccbg", "gcp", "cache", cache_cmd, "--help"], capture_output=True, text=True)
         assert sub_res.returncode == 0
 
 

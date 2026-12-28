@@ -42,7 +42,7 @@ FIGURES_DIR = REPORTS_DIR / "figures"
 
 def is_xla_device(dev: Any) -> bool:
     """Return True if `dev` names a PyTorch/XLA device (e.g. 'xla', 'xla:0', torch.device('xla:0'))."""
-    return str(dev).strip().lower().startswith("xla")
+    return dev is not None and str(dev).strip().lower().startswith("xla")
 
 
 def get_xla_device() -> Any:
@@ -57,16 +57,22 @@ def get_xla_device() -> Any:
     return xm.xla_device()
 
 
+def _try_get_xla_device() -> Any | None:
+    """Return the active torch_xla device if torch_xla is installed and initialized for TPU/XLA."""
+    try:
+        dev = get_xla_device()
+        return dev if is_xla_device(dev) else None
+    except Exception:
+        return None
+
+
 def is_xla_available() -> bool:
     """Return True if torch_xla is installed and exposes an active TPU/XLA device."""
     import importlib.util
 
     if importlib.util.find_spec("torch_xla") is None:
         return False
-    try:
-        return is_xla_device(get_xla_device())
-    except Exception:
-        return False
+    return _try_get_xla_device() is not None
 
 
 def xla_mark_step(device: Any = None) -> None:
@@ -90,6 +96,27 @@ def xla_mark_step(device: Any = None) -> None:
         xm.mark_step()
     except Exception:
         pass
+
+
+def safe_kl_div(log_q: Any, p: Any, *, reduction: str = "batchmean") -> Any:
+    """Autograd-safe forward KL(p || q) using primitive ops (avoids XLA aten::kl_div fallback).
+
+    Matches `F.kl_div(log_q, p, reduction=reduction)` for probability tensor `p >= 0`.
+    """
+    import torch
+
+    p_f = p.to(dtype=log_q.dtype, device=log_q.device)
+    log_p = torch.log(p_f.clamp_min(1e-30))
+    term = torch.where(p_f > 0, p_f * (log_p - log_q), torch.zeros_like(log_q))
+    total = term.sum()
+    if reduction == "sum":
+        return total
+    if reduction == "batchmean":
+        denom = max(1, int(log_q.shape[0])) if log_q.ndim >= 2 else 1
+        return total / denom
+    if reduction == "mean":
+        return term.mean()
+    raise ValueError(f"Unsupported reduction={reduction!r}")
 
 
 def get_model_device(model: Any) -> Any:
@@ -339,8 +366,8 @@ def configure_cpu_env(num_threads: int = 12, *, device: str = "auto") -> str:
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
         os.environ["ROCR_VISIBLE_DEVICES"] = ""
         os.environ["HIP_VISIBLE_DEVICES"] = ""
-    elif req in ("xla", "tpu"):
-        pass
+    elif req.startswith("xla") or req == "tpu":
+        os.environ.setdefault("PJRT_DEVICE", "TPU")
     elif sys.platform.startswith("linux") and Path("/dev/kfd").exists():
         # ROCm consumer GPUs (e.g. RX 6800 XT / gfx1030) require gfx override unless set.
         os.environ.setdefault("HSA_OVERRIDE_GFX_VERSION", "10.3.0")
@@ -362,7 +389,7 @@ def configure_cpu_env(num_threads: int = 12, *, device: str = "auto") -> str:
     )
     if req == "cpu":
         return "cpu"
-    if req in ("xla", "tpu"):
+    if req.startswith("xla") or req == "tpu":
         if is_xla_available():
             return "xla"
         raise RuntimeError(
@@ -381,10 +408,10 @@ def configure_cpu_env(num_threads: int = 12, *, device: str = "auto") -> str:
                 best = max(pool, key=lambda g: g["free_bytes"])
                 return f"cuda:{best['index']}"
             return "cuda:0"
-        if mps_available:
-            return "mps"
         if is_xla_available():
             return "xla"
+        if mps_available:
+            return "mps"
     return "cpu"
 
 
@@ -461,8 +488,13 @@ def load_model_and_tokenizer(
             low_cpu_mem_usage=True,
             attn_implementation="eager",
         )
-        move_dev = get_xla_device() if target_device == "xla" else target_device
-        model.to(move_dev)
+        if target_device == "xla":
+            xla_dev = _try_get_xla_device()
+            if xla_dev is None:
+                raise RuntimeError("target_device='xla' but torch_xla device is unavailable.")
+            model.to(xla_dev)
+        else:
+            model.to(target_device)
     model.eval()
     for p in model.parameters():
         p.requires_grad_(False)
