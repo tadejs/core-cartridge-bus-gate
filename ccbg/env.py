@@ -1,4 +1,4 @@
-"""Environment configuration and model loading utilities (CUDA/ROCm/MPS/CPU, storage-aware)."""
+"""Environment configuration and model loading utilities (CUDA/ROCm/MPS/TPU-XLA/CPU, storage-aware)."""
 from __future__ import annotations
 
 import os
@@ -38,6 +38,58 @@ HF_HOME = resolve_hf_home(CACHE_ROOT)
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 REPORTS_DIR = WORKSPACE_ROOT / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"
+
+
+def is_xla_device(dev: Any) -> bool:
+    """Return True if `dev` names a PyTorch/XLA device (e.g. 'xla', 'xla:0', torch.device('xla:0'))."""
+    return str(dev).strip().lower().startswith("xla")
+
+
+def get_xla_device() -> Any:
+    """Return the active PyTorch/XLA torch.device (supports torch_xla >=2.5 and legacy xla_model)."""
+    import torch_xla
+
+    dev_fn = getattr(torch_xla, "device", None)
+    if callable(dev_fn):
+        return dev_fn()
+    import torch_xla.core.xla_model as xm
+
+    return xm.xla_device()
+
+
+def is_xla_available() -> bool:
+    """Return True if torch_xla is installed and exposes an active TPU/XLA device."""
+    import importlib.util
+
+    if importlib.util.find_spec("torch_xla") is None:
+        return False
+    try:
+        return is_xla_device(get_xla_device())
+    except Exception:
+        return False
+
+
+def xla_mark_step(device: Any = None) -> None:
+    """Flush pending PyTorch/XLA graph; safe no-op on CPU/CUDA/ROCm/MPS or without torch_xla."""
+    if device is not None and not is_xla_device(device):
+        return
+    if "torch_xla" not in sys.modules:
+        return
+    try:
+        import torch_xla
+
+        sync_fn = getattr(torch_xla, "sync", None)
+        if callable(sync_fn):
+            sync_fn()
+            return
+    except Exception:
+        pass
+    try:
+        import torch_xla.core.xla_model as xm
+
+        xm.mark_step()
+    except Exception:
+        pass
 
 
 def get_model_device(model: Any) -> Any:
@@ -281,12 +333,14 @@ def _build_safe_max_memory(
 
 
 def configure_cpu_env(num_threads: int = 12, *, device: str = "auto") -> str:
-    """Configure compute environment (CUDA, ROCm, Apple MPS, or CPU) and cache directories."""
+    """Configure compute environment (CUDA, ROCm, Apple MPS, TPU/XLA, or CPU) and cache directories."""
     req = os.environ.get("RCORE_DEVICE", device).lower()
     if req == "cpu":
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
         os.environ["ROCR_VISIBLE_DEVICES"] = ""
         os.environ["HIP_VISIBLE_DEVICES"] = ""
+    elif req in ("xla", "tpu"):
+        pass
     elif sys.platform.startswith("linux") and Path("/dev/kfd").exists():
         # ROCm consumer GPUs (e.g. RX 6800 XT / gfx1030) require gfx override unless set.
         os.environ.setdefault("HSA_OVERRIDE_GFX_VERSION", "10.3.0")
@@ -308,6 +362,12 @@ def configure_cpu_env(num_threads: int = 12, *, device: str = "auto") -> str:
     )
     if req == "cpu":
         return "cpu"
+    if req in ("xla", "tpu"):
+        if is_xla_available():
+            return "xla"
+        raise RuntimeError(
+            f"Requested RCORE_DEVICE={req!r}, but torch_xla / XLA device is not available."
+        )
     if req.startswith("cuda") and torch.cuda.is_available():
         return req
     if req == "mps" and mps_available:
@@ -323,6 +383,8 @@ def configure_cpu_env(num_threads: int = 12, *, device: str = "auto") -> str:
             return "cuda:0"
         if mps_available:
             return "mps"
+        if is_xla_available():
+            return "xla"
     return "cpu"
 
 
@@ -374,7 +436,7 @@ def load_model_and_tokenizer(
             device_map=use_device_map,
             max_memory=max_memory,
         )
-    elif use_device_map is not None:
+    elif use_device_map is not None and target_device != "xla":
         model = AutoModelForCausalLM.from_pretrained(
             model_id,
             dtype=torch_dtype,
@@ -399,7 +461,8 @@ def load_model_and_tokenizer(
             low_cpu_mem_usage=True,
             attn_implementation="eager",
         )
-        model.to(target_device)
+        move_dev = get_xla_device() if target_device == "xla" else target_device
+        model.to(move_dev)
     model.eval()
     for p in model.parameters():
         p.requires_grad_(False)
