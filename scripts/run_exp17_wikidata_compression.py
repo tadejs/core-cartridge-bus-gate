@@ -1497,7 +1497,7 @@ def evaluate_wiki_mixed_bus(
             out_b = hard_abort_msg
         else:
             out_b = _generate_text(
-                model, tok, it["prompt"],
+                spliced, tok, it["prompt"],
                 max_new_tokens=max_new_tokens,
                 use_chat_template=True,
                 system_prompt=sys_p_base,
@@ -1870,7 +1870,16 @@ def _evaluate_run(
     assert d_stats["effective_rank_mean"] <= float(patch.rank) + 1e-3
     w_kb = round(patch.n_params * 2 / 1024.0, 2)
     g_kb = round(pre_gate.size_bytes_fp16 / 1024.0, 2)
-    best_k_kb = k_comp["adapter_A_proj_fp16"]["kb"]
+    working_k = [
+        (name, meta) for name, meta in k_comp.items()
+        if isinstance(meta, dict) and float(meta.get("s_key_auroc_ood", 0.0)) >= 0.95 and "kb" in meta
+    ]
+    if working_k:
+        best_k_name, best_k_meta = min(working_k, key=lambda kv: float(kv[1]["kb"]))
+        best_k_kb = float(best_k_meta["kb"])
+    else:
+        best_k_name = "dedup_ent_fp16"
+        best_k_kb = float(k_comp["dedup_ent_fp16"]["kb"])
     dedup_k_kb = k_comp["dedup_ent_fp16"]["kb"]
     total_kb = round(w_kb + best_k_kb + g_kb + 0.5, 2)
     total_kb_dedup = round(w_kb + dedup_k_kb + g_kb + 0.5, 2)
