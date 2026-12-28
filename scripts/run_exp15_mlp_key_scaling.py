@@ -618,12 +618,20 @@ def _train_mlp_cartridge(
 
     handles = []
     for (li, pr), mod in patch.mods.items():
-        def _hook(_m: nn.Module, inp: Tuple[torch.Tensor, ...], out: torch.Tensor, _li: int = li, _pr: str = pr) -> torch.Tensor:
-            x = inp[0].float()
-            dw = patch.get_delta(_li, _pr)
-            return out + F.linear(x, dw).to(dtype=out.dtype)
+        key_str = f"{li}_{pr}"
+        def _hook(_m: nn.Module, inp: Tuple[torch.Tensor, ...], out: torch.Tensor, _key: str = key_str) -> torch.Tensor:
+            A = patch.A[_key].to(dtype=out.dtype)
+            B = patch.B[_key].to(dtype=out.dtype)
+            return out + F.linear(F.linear(inp[0], A), B) * patch.scale
         handles.append(mod.register_forward_hook(_hook))
 
+    def _forward_tail(ids_t: torch.Tensor, am_t: torch.Tensor, keep: int) -> torch.Tensor:
+        try:
+            return model(input_ids=ids_t, attention_mask=am_t, use_cache=False, logits_to_keep=keep).logits
+        except TypeError:
+            return model(input_ids=ids_t, attention_mask=am_t, use_cache=False).logits[:, -keep:, :]
+
+    log_every = max(100, total_steps // 10)
     ce_start, ce_end, nan_skips = None, 0.0, 0
     order = np.arange(len(train_examples))
     ptr = len(order)
@@ -642,24 +650,30 @@ def _train_mlp_cartridge(
 
             for mb_i in range(0, len(idxs), micro_bs):
                 mb_idxs = idxs[mb_i : mb_i + micro_bs]
-                seqs, spans = [], []
+                seqs, tlens = [], []
                 for ii in mb_idxs:
                     p_ids, t_ids = train_examples[int(ii)]
                     seqs.append(p_ids + t_ids)
-                    spans.append((len(p_ids) - 1, len(t_ids)))
+                    tlens.append(len(t_ids))
                 max_len = max(len(s) for s in seqs)
+                max_val_toks = max(tlens)
                 ids_b = torch.full((len(seqs), max_len), pad_id, dtype=torch.long, device=dev)
                 am_b = torch.zeros((len(seqs), max_len), dtype=torch.long, device=dev)
-                for bi, s in enumerate(seqs):
-                    ids_b[bi, : len(s)] = torch.tensor(s, dtype=torch.long, device=dev)
-                    am_b[bi, : len(s)] = 1
+                labs_b = torch.full((len(seqs), max_len), -100, dtype=torch.long, device=dev)
+                for bi, (s, tlen) in enumerate(zip(seqs, tlens)):
+                    L = len(s)
+                    ids_b[bi, max_len - L :] = torch.tensor(s, dtype=torch.long, device=dev)
+                    am_b[bi, max_len - L :] = 1
+                    labs_b[bi, max_len - tlen :] = ids_b[bi, max_len - tlen :]
 
-                logits = model(input_ids=ids_b, attention_mask=am_b, use_cache=False).logits
-                ce_sum = torch.tensor(0.0, device=dev, dtype=torch.float32)
-                for bi, (st, tlen) in enumerate(spans):
-                    sl = logits[bi, st : st + tlen, :].float()
-                    tg = ids_b[bi, st + 1 : st + 1 + tlen]
-                    ce_sum = ce_sum + F.cross_entropy(sl, tg, reduction="sum")
+                keep_ce = min(max_len - 1, max_val_toks + 1)
+                logits_tail = _forward_tail(ids_b, am_b, keep_ce + 1)[:, :-1, :].float()
+                ce_sum = F.cross_entropy(
+                    logits_tail.reshape(-1, logits_tail.shape[-1]),
+                    labs_b[:, -keep_ce:].reshape(-1),
+                    ignore_index=-100,
+                    reduction="sum",
+                )
                 mb_ce = ce_sum / max(1, total_tok_all)
                 if not torch.isfinite(mb_ce):
                     nonfinite_step = True
@@ -690,7 +704,7 @@ def _train_mlp_cartridge(
                     tlen = bp_t.shape[0]
                     k_base_p[bi, 16 - tlen :, :] = bp_t.to(dev)
                     k_mask[bi, 16 - tlen :] = 1.0
-                k_lg = model(input_ids=k_ids, attention_mask=k_am, use_cache=False).logits[:, -16:, :].float()
+                k_lg = _forward_tail(k_ids, k_am, 16).float()
                 k_lp = F.log_softmax(k_lg, dim=-1)
                 # Divide strictly by total valid tokens (fixes batchmean [B,T,V] bug!)
                 kl_per_tok = F.kl_div(k_lp, k_base_p, reduction="none").sum(dim=-1)
@@ -704,8 +718,8 @@ def _train_mlp_cartridge(
                 neg_pen = torch.tensor(0.0, device=dev, dtype=torch.float32)
                 for k, a_all in cached_null.items():
                     a_n = a_all[n_idxs].to(dev)
-                    dw = patch.get_delta(k[0], k[1])
-                    neg_pen = neg_pen + F.linear(a_n, dw).pow(2).mean()
+                    key_str = f"{k[0]}_{k[1]}"
+                    neg_pen = neg_pen + (F.linear(F.linear(a_n, patch.A[key_str]), patch.B[key_str]) * patch.scale).pow(2).mean()
                 aux = aux + null_act_weight * (neg_pen / float(len(cached_null)))
                 has_aux = True
 
@@ -721,6 +735,12 @@ def _train_mlp_cartridge(
             else:
                 nan_skips += 1
             sched.step()
+
+            if _step == 24 or (_step + 1) % log_every == 0:
+                elapsed = time.time() - t0
+                ms = elapsed * 1000.0 / (_step + 1)
+                eta_m = (total_steps - _step - 1) * ms / 60000.0
+                print(f"    step {_step+1}/{total_steps} | ce={step_ce:.3f} | {ms:.0f} ms/st | eta={eta_m:.1f}m", flush=True)
     finally:
         for h in handles:
             h.remove()
