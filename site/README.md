@@ -2,8 +2,8 @@
 
 A **zero-build, immediately publishable** static web presentation of **Core–Cartridge–Bus–Gate (CCBG) Theory** for AI engineering and mechanistic interpretability readers. *(Earlier v1/v2 lab notes referred to this framework as Backbone–Library–Bus / BLB before Carbon red-teaming downgraded Fine-9 MLP Library books to a diagnostic Circuit Atlas over macro hybrid regimes and dense superposition.)*
 
-> **Current Status:** `Verified CCBG v3 · Qwen2.5-0.5B & SmolLM2-1.7B`  
-> Grounded strictly in verified repository experiments (`exp01`–`exp05`, Battery A `exp06` & `exp06_v2`, Battery B `exp07` & `exp07_v2`, `exp08` Micro-Jev), Carbon's 4 unpatched red-team falsification probes (`reports/redteam_falsification_*.json`), the `ccbg` CLI, and the `examples/` suite. 3rd-family GPU replication (`t7-third-family-scale`) is tracked in `site/data/metrics.json`.
+> **Current Status:** `Verified CCBG v3 · 6 Dense Models (0.5B–8B) + Real-World Wikidata (5 Models)`  
+> Grounded strictly in verified repository experiments (`exp01`–`exp05`, Battery A `exp06` & `exp06_v2`, Battery B `exp07` & `exp07_v2`, `exp08` Micro-Jev, `exp09` `Qwen4-3B Core`, `exp10_v2` capacity sweeps, `exp15` 1-pass Gate + Scoped Memory-Bus & `scale64k`, `exp16` decoupled baselines & RAG scaling, `exp17` real-world Wikidata across 5 models / 90 runs, and `exp20` capacity ceiling), Carbon's 4 unpatched red-team falsification probes (`reports/redteam_falsification_*.json`), the `ccbg` CLI, and the `examples/` suite. Queued GPU runs (`exp18` CounterFact/MQuAKE-CF, `exp19` sharded multi-cartridge routing, and `exp16` `gate_up_down`+1-pass refresh) are tracked in `site/data/metrics.json`.
 
 ---
 
@@ -17,7 +17,7 @@ site/
 ├── data/
 │   └── metrics.json       # Single source of truth for all verified numbers & pending v2 slots
 ├── assets/
-│   └── figures/           # 27 verified PNG figures (5 editorial CCBG + exp01–exp08 + v2)
+│   └── figures/           # 31 verified PNG figures (5 editorial + exp01–exp08 + v2 + exp15/16/17/20)
 └── README.md              # This file
 ```
 

@@ -498,6 +498,31 @@
           </article>
         </div>
 
+        <h3 style="margin-bottom: 0.75rem;">Real-World Wikidata Red-Team Findings (<code>exp17</code>, 5 Models, 90 Runs)</h3>
+        <div class="grid-3" style="margin-bottom: 1.5rem;">
+          <article class="card" style="border-top: 3px solid var(--c-fail);">
+            <span class="tag tag-fail">Falsified · H1 Scale &rarr; Efficiency</span>
+            <h3>Larger Models Do NOT Compress More Efficiently</h3>
+            <p>
+              In <code>|L|=5</code> iso-parameter buckets (<code>L5_~690K</code>), real Wikidata EM trends <strong>negatively</strong> with scale: <code>0.944 &rarr; 0.942 &rarr; 0.829 &rarr; 0.819 &rarr; 0.782</code> (exact two-sided permutation <code>p = 0.0167</code>, <code>n = 5</code>). Fixed-rank <code>ig_bits_per_param</code> drops only from width saturation. Architecture/family (<code>Llama-3.2-1B</code>) dominates raw scale.
+            </p>
+          </article>
+          <article class="card" style="border-top: 3px solid var(--c-warn);">
+            <span class="tag tag-warn">Tradeoff · GUD vs. down_only</span>
+            <h3><code>gate_up_down</code> Wins EM, Loses Stock Egress</h3>
+            <p>
+              At exact iso-params and iso-rsLoRA-scale, <code>gate_up_down</code> beats <code>down_only</code> by <strong><code>+21.9 pp</code></strong> on 0.5B (<code>0.744 vs. 0.525</code>) and <strong><code>+41.8 pp</code></strong> on 1.5B (<code>0.696 vs. 0.278</code>), yet <code>down_only</code> outperforms GUD on stock <code>LocalMidBandEgress</code> OOD AUROC (<code>0.947 vs. 0.834</code> on 0.5B; <code>0.911 vs. 0.658</code> on 1.5B).
+            </p>
+          </article>
+          <article class="card" style="border-top: 3px solid var(--c-warn);">
+            <span class="tag tag-warn">Tension · H2 Bimodal Depth</span>
+            <h3>Ingress vs. Egress Depth Tension</h3>
+            <p>
+              <code>center_mid</code> collapses (<code>0.075–0.454</code> EM). <code>early_mid</code> wins entity-key OOD (<code>cos</code> AUROC <code>0.88–0.997</code>) while <code>g_rel</code> fails Pool 5 on Qwen/SmolLM2 (<code>0.017–0.467</code> block); <code>late_mid/deep_late</code> wins <code>g_rel</code> (<code>0.90–0.98</code> AUROC) while entity-key OOD drops on Qwen/SmolLM2 (<code>Llama-1B</code> holds <code>0.936–0.957</code>).
+            </p>
+          </article>
+        </div>
+
         <h3 style="margin-bottom: 0.75rem;">Four Adversarial Stress Tests (Unpatched Failures &rarr; Hardened Fixes)</h3>
         <div class="grid-2" id="redteam-probes-grid"></div>
 
@@ -618,9 +643,23 @@
               <tr>
                 <td><strong>1-Pass Gate + Scoped Memory-Bus (<code>exp15</code>)</strong></td>
                 <td><code>PreBandIngressGate</code> (<code>L_pre</code>) + <code>LocalMidBandEgress</code> (<code>L_bind</code>) + non-terminating <code>HIT / MISS / BYPASS</code> Bus beat 2-pass latency and hard-abort on 6/6 models.</td>
-                <td><strong>Suite 1 (6/6 Colab L4):</strong> <code>1.000</code> abstention on OOD/OLD/OLD_COMP/Pool5/AdvYN @ <code>&tau;_c=0.50</code>, <code>1.35&times;–1.62&times;</code> faster, ECE <code>0.025–0.091</code> (<code>8B: 0.108&rarr;0.025</code>), fixes <code>SmolLM2-1.7B</code> (<code>0.438&rarr;1.000</code>).<br /><strong>Suites 2–4 (4 models):</strong> Suite 2 Opt D 1-pass <code>0.625–0.875</code> vs. <code>0.000</code> abort; Suite 3 Opt D 2-pass <code>0.167 / 0.000* / 0.500 / 0.417</code> vs. <code>0.000</code> abort; Suite 4 trigger AUROC <code>0.872–1.000</code>.</td>
+                <td><strong>Suite 1 (6/6 Colab L4):</strong> <code>1.000</code> abstention on OOD/OLD/OLD_COMP/Pool5/AdvYN @ <code>&tau;_c=0.50</code>, <code>1.35&times;–1.62&times;</code> faster, ECE <code>0.025–0.091</code> (<code>8B: 0.108&rarr;0.025</code>), fixes <code>SmolLM2-1.7B</code> (<code>0.438&rarr;1.000</code>).<br /><strong>Suites 2–4 (4 models):</strong> Suite 2 Opt D 1-pass <code>0.625–0.875</code> vs. <code>0.000</code> abort; Suite 3 Opt D 2-pass <code>0.167 / 0.000* / 0.500 / 0.417</code> vs. <code>0.000</code> abort; Suite 4 trigger AUROC <code>0.872–1.000</code> (<code>qwen25_05b = 0.8716</code>).</td>
                 <td><span class="tag tag-pass">PROMOTED</span></td>
                 <td>New CCBG default. Caveats: <code>ADV_SHORT_WH_R</code> = <code>0.938</code> (Qwen) / <code>0.812</code> (Llama/SmolLM) from schema shadowing; 8B ran 3 epochs (<code>in_db_unseen_mcq=0.875</code>); <code>rf_bleed=0.062–0.542</code> blocked 100% by <code>c_local</code>; *<code>llama32_1b</code> Suite 3 raw <code>_ABSTAIN_REGEX</code> FN on <em>&ldquo;I do not have any information about&hellip;&rdquo;</em>.</td>
+              </tr>
+              <tr>
+                <td><strong>Real-World Wikidata H1 &amp; Depth Study (<code>exp17</code>)</strong></td>
+                <td>Larger models compress <code>N=360</code> real facts better (H1), and one mid-band satisfies both <code>g_rel</code> and entity-key OOD.</td>
+                <td><strong>H1 falsified:</strong> <code>L5_~690K</code> EM trends negatively (<code>0.944&rarr;0.942&rarr;0.829&rarr;0.819&rarr;0.782</code>, exact perm <code>p=0.0167</code>). <strong>H2 bimodal:</strong> <code>center_mid</code> drops to <code>0.075–0.454</code>; <code>early_mid</code> vs. <code>late_mid/deep_late</code> splits Ingress vs. Egress. Stock Egress collapses under GUD (mean <code>0.678</code> OOD AUROC); <code>LocalMidBandEgressCos</code> rescues <code>early_mid</code> (<code>0.939</code> mean) but ran on bare unmounted <code>M_base</code> for <code>|L|=5</code>.</td>
+                <td><span class="tag tag-fail">H1 FALSIFIED</span></td>
+                <td>Treat <code>gate_up_down</code> + cosine key egress as current stack; keep <code>|L|=5</code> 1-pass caveat explicit; use <code>jl_proj_64_fp16</code> (<code>112.5 KB</code>, AUROC <code>0.989–0.995</code>) or <code>sign_1bit</code> (<code>98.4–225 KB</code>, <code>0.991–0.998</code>) instead of failing <code>adapter_A_proj</code> (<code>7.03 KB</code>).</td>
+              </tr>
+              <tr>
+                <td><strong>Decoupled Baselines &amp; RAG Audit (<code>exp16</code>)</strong></td>
+                <td><code>MidMLP_no_neg_reg</code> isolates single-factor <code>&lambda;_neg</code>, and <code>BM25+CF</code> Platt ECE compares fairly against CCBG.</td>
+                <td>Executed on legacy <code>down_only</code> + 2-pass Gate. Committed <code>MidMLP_no_neg_reg</code> dropped all negative/null anchors (<code>n_anchors: 136&rarr;20</code>) and used arm-local <code>a_anchor_mean</code> (as did <code>MidMLP_bare</code>). <code>BM25+CF</code> Platt ECE had a calibration bug and is omitted.</td>
+                <td><span class="tag tag-warn">DISCLOSED</span></td>
+                <td><code>CCBG_full</code> remains <code>4.3–5.5&times;</code> smaller than <code>LoRA+Gate</code> (<code>900–1,600 KB</code> vs. <code>4.3–8.8 MB</code>); <code>gate_up_down</code> + 1-pass Gate refresh is queued.</td>
               </tr>
             </tbody>
           </table>
@@ -678,7 +717,7 @@
       <div>
         <strong>Core–Cartridge–Bus–Gate (CCBG): Interactive Labs &amp; Proof Guide</strong><br />
         Data source: <a href="data/metrics.json"><code>site/data/metrics.json</code></a> &middot; Full doc: <code>docs/10_EXPERIMENT_PROOF_GUIDE.md</code><br />
-        <span id="footer-status-text">6 Models Verified (exp15) · 1-Pass Gate + Scoped Memory-Bus · Qwen4-3B Core</span>
+        <span id="footer-status-text">6 Dense Models (0.5B–8B) · gate_up_down + 1-Pass Gate + Scoped Bus · Real Wikidata (5 Models)</span>
       </div>
       <div>
         <a href="https://github.com/tadejs/core-cartridge-bus-gate" target="_blank" rel="noopener">GitHub</a> &middot;

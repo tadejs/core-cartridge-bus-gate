@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Core–Cartridge–Bus–Gate: Pluggable Memory for Language Models</title>
-  <meta name="description" content="Core–Cartridge–Bus–Gate (CCBG) keeps a pretrained language model frozen, mounts reversible rank-16 mid-layer MLP cartridges (0.55–2.81 MB fp16), gates them in a single pass (PreBandIngressGate @ L_pre + LocalMidBandEgress @ L_bind), and connects a non-terminating Scoped Memory-Bus (HIT / MISS / BYPASS)." />
+  <meta name="description" content="Core–Cartridge–Bus–Gate (CCBG) keeps a pretrained language model frozen (uncarved M_base, 0% self-attention modified), mounts reversible zero-mutation parallel gate_up_down mid-band MLP cartridges, gates them in a single pass (PreBandIngressGate @ L_pre + LocalMidBandEgress @ L_bind), and connects a non-terminating Scoped Memory-Bus (HIT / MISS / BYPASS)." />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="icon" href="favicon.ico" sizes="32x32" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
@@ -123,7 +123,7 @@
       <div class="container">
         <h1>Core–Cartridge–Bus–Gate: Pluggable Memory for Language Models</h1>
         <p class="lead prose">
-          Keep a pretrained language model frozen as the reasoning <strong>Core</strong> (it always owns the conversation turn), mount reversible rank-16 fact <strong>Cartridges</strong> (<code>0.55–2.81 MB</code> fp16) into mid-layer MLP weights, and filter reads with a <strong>1-pass Gate</strong> (<code>PreBandIngressGate</code> at <code>L_pre</code> + <code>LocalMidBandEgress</code> at <code>L_bind</code>). A non-terminating <strong>Scoped Memory-Bus</strong> returns typed <code>HIT / MISS / BYPASS</code> records back to the frozen Core (<code>&gamma; = 0</code>) for both multi-hop rule deduction and transparent abstention.
+          Keep a pretrained language model frozen as the reasoning <strong>Core</strong> (uncarved <code>M_base</code>, <code>0%</code> self-attention modified, always owning the conversation turn), mount reversible <strong><code>gate_up_down</code> mid-band MLP Cartridges</strong> via zero-mutation parallel <code>&Delta;W</code> hooks (<code>gate_proj + up_proj + down_proj</code>), and filter reads with a <strong>1-pass Gate</strong> (<code>PreBandIngressGate</code> at <code>L_pre</code> + <code>LocalMidBandEgress</code> at <code>L_bind</code>). A non-terminating <strong>Scoped Memory-Bus</strong> returns typed <code>HIT / MISS / BYPASS</code> records back to the frozen Core (<code>&gamma; = 0</code>) for both multi-hop rule deduction and transparent abstention.
         </p>
 
         <div class="hero-actions">
@@ -245,7 +245,7 @@ with core.mount(world_a) as session:
               <h3>Cartridge</h3>
             </div>
             <p style="margin:0;">
-              A reversible low-rank patch (<code>&Delta;W = B&middot;A</code>) attached to mid-layer MLP <code>W_down</code> matrices; stores and swaps structured facts (<code>~1 MB</code>) without adding layers or retraining.
+              A reversible low-rank patch (<code>&Delta;W = B&middot;A</code>) attached via zero-mutation parallel hooks to mid-layer MLP <code>gate_proj</code>, <code>up_proj</code>, and <code>down_proj</code> matrices (<code>0%</code> attention modified; superseded <code>down_only</code> kept only as control).
             </p>
             <div class="concept-mini-svg">
               <svg viewBox="0 0 320 78" role="img" aria-label="Cartridge patches the Mid MLP inside the Early, Mid, Late Transformer stack">
@@ -439,9 +439,9 @@ with core.mount(world_a) as session:
             <rect class="pcb-chip" x="332" y="200" width="234" height="68" rx="4" fill="var(--surface)" stroke="var(--c-db)" stroke-width="2" />
             <circle cx="340" cy="208" r="2.2" fill="var(--c-db)" />
             <text x="449" y="218" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--ink)">Mid (L_bind, e.g. L04–08)</text>
-            <text x="449" y="231" text-anchor="middle" font-size="7.6" fill="var(--ink-muted)">Attn: <tspan fill="var(--c-backbone)" class="svg-mono">frozen</tspan> &middot; r=16 (0.55–2.81 MB)</text>
+            <text x="449" y="231" text-anchor="middle" font-size="7.6" fill="var(--ink-muted)">Attn: <tspan fill="var(--c-backbone)" class="svg-mono">frozen</tspan> &middot; gate_up_down (0% Attn)</text>
             <rect x="342" y="236" width="214" height="24" rx="3" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.4" stroke-dasharray="4 3" />
-            <text x="449" y="251.5" text-anchor="middle" font-size="8.1" font-weight="700" fill="var(--c-db)" class="svg-mono">W_down + &gamma;&middot;g_rel_pre&middot;&Delta;W_down</text>
+            <text x="449" y="251.5" text-anchor="middle" font-size="8.0" font-weight="700" fill="var(--c-db)" class="svg-mono">W_m + &gamma;&middot;g_rel_pre&middot;&Delta;W_m  (g/u/d)</text>
 
             <!-- Late -->
             <rect class="pcb-chip" x="604" y="200" width="152" height="68" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.5" />
@@ -499,12 +499,12 @@ with core.mount(world_a) as session:
         <!-- SUBSECTION 1: Cartridge -->
         <div class="sub-section-head theme-cartridge" id="concept-cartridge">
           <h3>Cartridge</h3>
-          <p>A cartridge modifies only <code>mlp.down_proj</code> inside profiled mid-layers, keeping self-attention and all other base weights frozen.</p>
+          <p>The current CCBG stack adapts all three SwiGLU MLP projections (<code>gate_proj</code>, <code>up_proj</code>, and <code>down_proj</code>) inside profiled mid-layers via zero-mutation parallel <code>&Delta;W</code> hooks, keeping self-attention and uncarved <code>M_base</code> weights untouched. (Earlier <code>down_only</code> cartridges are retained only as a superseded control.)</p>
         </div>
 
         <!-- Diagram 1C: Classic Transformer / Neural-Network Block Diagram ("Adding a cartridge", NO K_train) -->
         <div class="diagram-frame theme-cartridge" style="margin-top: 0;">
-          <svg class="blb-svg" viewBox="0 0 960 278" role="img" aria-label="Classic Transformer block diagram showing Adding a cartridge as low-rank B times A parallel to frozen W_down">
+          <svg class="blb-svg" viewBox="0 0 960 278" role="img" aria-label="Classic Transformer block diagram showing Adding a gate_up_down cartridge as low-rank B times A parallel to gate_proj, up_proj, and down_proj">
             <defs>
               <marker id="arrow-ink2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" opacity="0.65" />
@@ -557,24 +557,24 @@ with core.mount(world_a) as session:
 
             <!-- Outer SwiGLU MLP frame -->
             <rect x="386" y="76" width="440" height="162" rx="11" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.3" stroke-dasharray="5 4" />
-            <text x="402" y="94" font-size="8.8" font-weight="700" fill="var(--ink-soft)" class="svg-mono">SwiGLU MLP (only W_down receives the Cartridge delta)</text>
+            <text x="402" y="94" font-size="8.6" font-weight="700" fill="var(--c-db)" class="svg-mono">SwiGLU MLP (gate_up_down: all 3 projections carry parallel &Delta;W = B&middot;A)</text>
 
             <!-- Split from Norm 2 into gate_proj & up_proj -->
             <path d="M 373 138 L 398 138 L 398 119 L 410 119" fill="none" stroke="currentColor" opacity="0.6" stroke-width="1.4" marker-end="url(#arrow-ink2)" />
             <path d="M 398 138 L 398 164 L 410 164" fill="none" stroke="currentColor" opacity="0.6" stroke-width="1.4" marker-end="url(#arrow-ink2)" />
 
-            <!-- gate_proj + SiLU -->
-            <rect x="413" y="103" width="76" height="32" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.3" />
-            <text x="451" y="118" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-backbone)" class="svg-mono">gate_proj</text>
-            <text x="451" y="129" text-anchor="middle" font-size="7.2" fill="var(--ink-soft)">frozen</text>
+            <!-- gate_proj + parallel DeltaW_gate -->
+            <rect x="413" y="103" width="76" height="32" rx="6" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.4" />
+            <text x="451" y="117" text-anchor="middle" font-size="8.3" font-weight="700" fill="var(--c-db)" class="svg-mono">gate_proj</text>
+            <text x="451" y="128.5" text-anchor="middle" font-size="6.9" font-weight="700" fill="var(--ink-muted)" class="svg-mono">+ &gamma;&middot;B_g A_g</text>
             <line x1="489" y1="119" x2="500" y2="119" stroke="currentColor" opacity="0.6" stroke-width="1.3" />
             <rect x="502" y="105" width="38" height="28" rx="6" fill="var(--surface-subtle)" stroke="var(--c-backbone)" stroke-width="1.2" />
             <text x="521" y="122" text-anchor="middle" font-size="8.2" font-weight="600" fill="var(--ink)">SiLU</text>
 
-            <!-- up_proj -->
-            <rect x="413" y="148" width="76" height="32" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.3" />
-            <text x="451" y="163" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-backbone)" class="svg-mono">up_proj</text>
-            <text x="451" y="174" text-anchor="middle" font-size="7.2" fill="var(--ink-soft)">frozen</text>
+            <!-- up_proj + parallel DeltaW_up -->
+            <rect x="413" y="148" width="76" height="32" rx="6" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.4" />
+            <text x="451" y="162" text-anchor="middle" font-size="8.3" font-weight="700" fill="var(--c-db)" class="svg-mono">up_proj</text>
+            <text x="451" y="173.5" text-anchor="middle" font-size="6.9" font-weight="700" fill="var(--ink-muted)" class="svg-mono">+ &gamma;&middot;B_u A_u</text>
 
             <!-- Elementwise multiply circle -->
             <path d="M 540 119 L 560 119 L 560 128" fill="none" stroke="currentColor" opacity="0.6" stroke-width="1.3" />
@@ -594,7 +594,7 @@ with core.mount(world_a) as session:
 
             <!-- Cartridge Low-Rank A -> B -->
             <rect x="612" y="164" width="154" height="62" rx="8" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.8" stroke-dasharray="4 3" />
-            <text x="689" y="177" text-anchor="middle" font-size="7.6" font-weight="700" fill="var(--c-db)" class="svg-mono">CARTRIDGE (&Delta;W, r=16)</text>
+            <text x="689" y="177" text-anchor="middle" font-size="7.6" font-weight="700" fill="var(--c-db)" class="svg-mono">CARTRIDGE (&Delta;W_d, r_d)</text>
             <rect x="621" y="183" width="60" height="32" rx="5" fill="var(--surface)" stroke="var(--c-db)" stroke-width="1.3" />
             <text x="651" y="198" text-anchor="middle" font-size="8.6" font-weight="700" fill="var(--c-db)" class="svg-mono">A</text>
             <text x="651" y="210" text-anchor="middle" font-size="7" fill="var(--ink-soft)" class="svg-mono">[r&times;d_ff]</text>
@@ -620,7 +620,7 @@ with core.mount(world_a) as session:
             <text x="901" y="137" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)" class="svg-mono">h_out</text>
             <text x="901" y="149" text-anchor="middle" font-size="8" fill="var(--ink-soft)" class="svg-mono">[d]</text>
 
-            <text x="34" y="253" font-size="9.5" fill="var(--ink-soft)">Parallel mount: <tspan class="svg-mono">W_down + &gamma;&middot;g_rel_pre&middot;&Delta;W_down</tspan> (0.55–2.81 MB fp16, zero extra layers). Detach restores snapshot (<tspan class="svg-mono">&le; 4.2e-7</tspan> fp32).</text>
+            <text x="34" y="253" font-size="9.5" fill="var(--ink-soft)">Zero-mutation parallel hooks: <tspan class="svg-mono">W_m + &gamma;&middot;g_rel_pre&middot;&Delta;W_m</tspan> for <tspan class="svg-mono">m &isin; {gate, up, down}</tspan> (0% Attn modified; uncarved <tspan class="svg-mono">M_base</tspan>; exact restore at <tspan class="svg-mono">&gamma;=0</tspan>).</text>
           </svg>
         </div>
 
@@ -629,7 +629,7 @@ with core.mount(world_a) as session:
           <article class="card card-db">
             <h3 style="margin-top:0;font-size:0.98rem;">Is a Cartridge Like LoRA or Extra Layers?</h3>
             <p style="margin:0;font-size:0.88rem;color:var(--ink-muted);">
-              Like a <strong>merged LoRA adapter</strong>: stored on disk as rank-16 <code>(B, A)</code> (<code>900 KB–1.6 MB</code>), added in-place onto existing <code>mlp.down_proj</code> (<code>W_down + B&middot;A</code>) on mount, and subtracted on exit. Zero new layers.
+              Like a <strong>low-rank adapter</strong> restricted to mid-band MLPs (<code>0%</code> self-attention): zero-mutation parallel hooks add <code>&gamma;&middot;B_m A_m</code> onto <code>gate_proj</code>, <code>up_proj</code>, and <code>down_proj</code> (<code>0.55–2.81 MB</code> fp16 for legacy <code>down_only</code>; <code>1.0–4.1 MB</code> for <code>gate_up_down</code>). Flipping <code>&gamma; = 0</code> restores uncarved <code>M_base</code> with zero weight drift.
             </p>
           </article>
 
@@ -692,7 +692,7 @@ with core.mount(world_a) as session:
               <!-- Cartridge .pt box -->
               <rect x="44" y="116" width="240" height="108" rx="8" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.5" />
               <text x="54" y="135" font-size="9.2" font-weight="700" fill="var(--c-db)" class="svg-mono">Cartridge .pt (per dataset)</text>
-              <text x="54" y="154" font-size="8.2" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">&Delta;W_down</tspan> (r=16) &middot; 0.55–2.81 MB</text>
+              <text x="54" y="154" font-size="8.2" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">&Delta;W_m</tspan> (gate/up/down) &middot; 0% Attn</text>
               <text x="54" y="171" font-size="8.2" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">g_rel_pre</tspan> @ L_pre &middot; 1.8–8.2 KB</text>
               <text x="54" y="188" font-size="8.2" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">c_local</tspan> @ L_bind (1-pass default)</text>
               <text x="54" y="205" font-size="8.2" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">K_train</tspan> key index &middot; 0.5–1.5 MB</text>
@@ -1133,7 +1133,7 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
             <rect x="620" y="50" width="306" height="142" rx="11" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="2" />
             <text x="773" y="72" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--c-db)" class="svg-mono">world_a.pt  (model-specific)</text>
             <line x1="636" y1="81" x2="910" y2="81" stroke="var(--c-db)" opacity="0.35" />
-            <text x="640" y="99" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">B, A (rank 16)</tspan> for L_bind (0.55–2.81 MB fp16)</text>
+            <text x="640" y="99" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">B_m, A_m</tspan> for gate/up/down (L_bind)</text>
             <text x="640" y="117" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">g_rel_pre</tspan> Pre-Band Ingress (1.8–8.2 KB fp16)</text>
             <text x="640" y="135" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">c_local</tspan> Local Egress (+ opt. 2-pass <tspan class="svg-mono">c_DB</tspan>)</text>
             <text x="640" y="153" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">K_train</tspan> activation index (~0.5–1.5 MB)</text>
@@ -1288,10 +1288,16 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
           </div>
 
           <article class="card card-db">
-            <h3 style="margin-top:0;">How Many Facts Fit, and Why <code>r = 16</code>?</h3>
-            <p style="margin:0;font-size:0.9rem;color:var(--ink-muted);">
-              We tested <strong>24 atomic facts</strong> (12 entities &times; 2 relations) and hit <code>100%</code> recall across all 5 models (0.5B–8B + <code>Qwen4-3B</code> Core). Rank <code>r = 16</code> gives conservative headroom for KL and provenance guardrails while staying under <code>1.6 MB</code>. A full multi-octave rank/fact saturation sweep (<code>exp10</code>, benchmarked against Tan, Du &amp; Feng 2026&rsquo;s <strong><code>2.0–3.4 bits/param</code></strong> LoRA ceiling) is queued on Colab L4; for 10K+ facts, the intended design is multiple sharded cartridges routed by each cartridge&rsquo;s <code>g_rel</code> ingress gate.
+            <h3 style="margin-top:0;">How Many Facts Fit, and Why <code>gate_up_down</code>?</h3>
+            <p style="margin:0 0 0.55rem;font-size:0.88rem;color:var(--ink-muted);">
+              Verified capacity progression on <code>Qwen2.5-0.5B</code> (and <code>Llama-3.2-1B</code>):
             </p>
+            <ul style="margin:0;padding-left:1.15rem;font-size:0.85rem;color:var(--ink-muted);">
+              <li><strong><code>exp10_v2</code> (legacy <code>down_only</code>, 56 runs):</strong> Reaches <strong><code>0.9997</code></strong> (0.5B) and <strong><code>0.9984</code></strong> (1B) open recall up to <code>N = 1,536</code> facts (<code>r=16</code>).</li>
+              <li><strong><code>exp15</code> <code>scale64k</code> (iso-param <code>N = 3,072</code>, <code>518.4K</code> params):</strong> <strong><code>gate_up_down</code> (<code>r=6</code>) hits <code>0.6865</code></strong> vs. <code>up_down</code> <code>0.5684</code> vs. <code>down_only</code> (<code>r=18</code>) <code>0.2109</code> &mdash; a <strong><code>+47.6 pp</code></strong> win at identical bytes (<code>1,012.5 KB</code>).</li>
+              <li><strong><code>exp20</code> capacity ceiling (<code>N = 3,072</code>):</strong> <code>gate_up_down</code> (<code>r=24, lr=2.5e-3</code>) achieves <strong><code>1.0000</code></strong> open recall (<code>rel_first=1.0, ent_first=1.0</code>, <code>ppl&times;=1.207</code>); <code>r=6, lr=5e-3</code> hits <code>0.9209</code>.</li>
+              <li><strong><code>N = 16k–64k</code> saturation cliff:</strong> Single-cartridge recall collapses (<code>0.2988</code> @ <code>16k r=24</code>; <code>0.0654</code> @ <code>64k r=48</code>; <code>0.000–0.042</code> in <code>exp20</code> <code>16k r=48/96</code>), motivating sharded multi-cartridge routing (<strong><code>exp19</code></strong>, code ready / GPU queued).</li>
+            </ul>
           </article>
         </div>
 
@@ -1477,9 +1483,9 @@ Answer:</div>
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Comparison</div>
-          <h2>How CCBG Compares to RAG, LoRA, and ROME / MEMIT</h2>
+          <h2>How CCBG Compares to RAG, LoRA, MEMIT, and AlphaEdit</h2>
           <p class="lead">
-            Mechanically, a Cartridge uses the same rank-<code>r</code> <code>B&middot;A</code> parameterization as a merged LoRA adapter, but restricts edits to 5 mid-layer <code>mlp.down_proj</code> matrices (0% of attention), trains with negative-relation and KL anchors, and pairs with a runtime Gate.
+            Mechanically, a Cartridge uses the same low-rank <code>B&middot;A</code> parameterization as LoRA, but restricts edits to mid-band MLP projections (<code>gate_up_down</code>, <code>0%</code> self-attention), trains with KL and negative-relation anchors, and pairs with a runtime Gate.
           </p>
         </div>
 
@@ -1488,9 +1494,9 @@ Answer:</div>
             <thead>
               <tr>
                 <th>Property</th>
-                <th>RAG (Prompt Context)</th>
+                <th>RAG (BM25 / Dense / Full-Ctx)</th>
                 <th>LoRA Fine-Tuning</th>
-                <th>ROME / MEMIT</th>
+                <th>MEMIT / AlphaEdit</th>
                 <th>CCBG Cartridge + Gate</th>
               </tr>
             </thead>
@@ -1498,112 +1504,178 @@ Answer:</div>
               <tr>
                 <td><strong>Base Weights Modified?</strong></td>
                 <td>No (facts stay in prompt)</td>
-                <td>Yes: reversible low-rank <code>&Delta;W = B&middot;A</code> (usually Attn + MLP)</td>
-                <td>Yes: permanent direct MLP edit</td>
-                <td>Yes: reversible low-rank <code>&Delta;W = B&middot;A</code> (5 mid-layer <code>MLP.down_proj</code> only; 0% Attn)</td>
+                <td>Yes: reversible <code>&Delta;W = B&middot;A</code> (Attn + MLP)</td>
+                <td>Yes: dense mid-MLP matrix edits</td>
+                <td>No mutation: parallel hooks on mid-band MLP <code>gate_up_down</code> (<code>0%</code> Attn)</td>
               </tr>
               <tr>
                 <td><strong>Extra Inference Cost</strong></td>
-                <td>Grows with prompt length</td>
-                <td>Zero once merged (small cost if unmerged)</td>
+                <td>Grows with <code>top_k</code> / full context</td>
+                <td>Zero once merged</td>
                 <td>Zero</td>
-                <td>Zero extra pass for <strong>1-pass default Gate</strong> (<code>1.35&times;–1.62&times;</code> faster than 2-pass); <code>&Delta;KL = 0</code> on <code>BYPASS</code>; optional +1 bare prefill for 2-pass <code>q_DB &times; c_DB</code>; +1 Core pass for multi-hop Bus</td>
+                <td>Zero extra pass for <strong>1-pass Gate</strong> (<code>1.35&times;–1.62&times;</code> faster than 2-pass); <code>&Delta;KL = 0</code> on <code>BYPASS</code></td>
               </tr>
               <tr>
-                <td><strong>Reversible / Swappable?</strong></td>
-                <td>Yes (swap prompt text)</td>
-                <td>Yes (swap or unmerge <code>B&middot;A</code>)</td>
-                <td>No (sequential edits drift)</td>
-                <td>Yes (swap or subtract <code>B&middot;A</code>; <code>&le; 4.2&times;10<sup>&minus;7</sup></code> fp32 restore)</td>
+                <td><strong>Adapter Size (fp16)</strong></td>
+                <td>Linear text index</td>
+                <td><code>4.3–8.8 MB</code> (<code>exp16</code>)</td>
+                <td><code>42.6–163.8 MB</code> (dense delta)</td>
+                <td><strong><code>900–1,600 KB</code></strong> (<strong><code>4.3–5.5&times;</code> smaller</strong> than LoRA; <code>47–102&times;</code> smaller than MEMIT/AlphaEdit)</td>
               </tr>
               <tr>
                 <td><strong>Scoped Abstention?</strong></td>
-                <td>Weak (falls back to priors)</td>
-                <td>No (no provenance gate or negative-relation loss)</td>
-                <td>No</td>
-                <td><strong>Yes:</strong> 1-pass Gate (<code>1.000</code> abstention on 5/5 out-of-scope pools, 6/6 models; <code>ECE 0.025–0.091</code>)</td>
+                <td>Prompt refusal fails (<code>0.000</code> on 0.5B/1.7B); CF kills <code>PURE_R</code> (<code>0.000</code>)</td>
+                <td>Native <code>L2</code> hits <code>0.000</code> on <code>OOD_SYNTH</code>; needs CCBG Gate</td>
+                <td>No native abstention</td>
+                <td><strong>Yes:</strong> 1-pass Gate (<code>1.000</code> on 5/5 out-of-scope pools, 6/6 models; <code>ECE 0.025–0.091</code>)</td>
               </tr>
               <tr>
                 <td><strong>Multi-Hop Rules?</strong></td>
-                <td>Yes (when docs fit in context)</td>
+                <td><code>0.29–0.79</code> (<code>exp16</code>)</td>
                 <td>Only if trained on multi-hop data</td>
                 <td>No (fails single-pass)</td>
-                <td><strong>Yes</strong>, via 2-Pass Bus (<code>1.00</code> closed-set / <code>0.67–1.00</code> auto)</td>
+                <td><strong>Yes</strong>, via Scoped Bus (<code>1.00</code> closed-set / <code>0.67–1.00</code> auto)</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <div class="callout callout-pass" style="margin-top: 1.35rem;">
-          <div class="callout-title">Measured Head-to-Head: LoRA vs. CCBG (<code>exp11</code>, <code>Qwen2.5-0.5B-Instruct</code>, identical 3-way split)</div>
-          <p style="margin:0.3rem 0 0.6rem;font-size:0.89rem;">
-            We trained three LoRA baselines (<code>r=4</code>, <code>q/k/v/o/gate/up/down_proj</code>, <strong>4.3 MB fp16</strong>) on the exact same disjoint split as CCBG (<strong>900 KB fp16, 4.7&times; smaller</strong>):
+          <div class="callout-title">Measured Decoupled Baselines: <code>exp16</code> (<code>0.5B / 1B / 1.7B</code>, legacy <code>down_only</code> + 2-pass Gate*)</div>
+          <p style="margin:0.3rem 0 0.6rem;font-size:0.87rem;">
+            We decoupled <em>editor</em> from <em>gate</em> across three models (mounting the identical CCBG 2-pass Gate onto every baseline). Selected <code>gated_ccbg</code> metrics (full 9-arm + <code>Eq. 1</code> ablations live in <code>site/data/metrics.json</code>):
           </p>
           <div class="table-wrap" style="margin:0;">
-            <table style="font-size:0.84rem;">
+            <table style="font-size:0.82rem;">
               <thead>
                 <tr>
-                  <th>Method</th>
+                  <th>Model / Arm</th>
                   <th class="num">Size (fp16)</th>
-                  <th class="num">Unseen MCQ</th>
-                  <th class="num"><code>L_ppl&times;</code></th>
-                  <th class="num"><code>R_ret</code></th>
-                  <th class="num"><code>OOD_SYNTH</code> Abst</th>
-                  <th class="num"><code>OLD_WORLD</code> Abst</th>
+                  <th class="num">UG MCQ</th>
+                  <th class="num">UG Greedy</th>
+                  <th class="num"><code>PPL&times;</code></th>
+                  <th class="num">Gated <code>IN_DB</code></th>
+                  <th class="num"><code>OOD</code> Abst</th>
                   <th class="num"><code>Pool 5</code> Abst</th>
-                  <th class="num">Toggle Flip</th>
+                  <th class="num"><code>ECE</code></th>
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td><strong>Standard LoRA (<code>L1</code>)</strong></td>
-                  <td class="num">4.3 MB</td>
+                <tr style="background:var(--c-pass-bg);">
+                  <td><strong>0.5B · <code>CCBG_full</code></strong></td>
+                  <td class="num"><strong>900 KB</strong></td>
                   <td class="num">1.000</td>
-                  <td class="num" style="color:var(--c-fail);"><strong>27.44&times;</strong></td>
-                  <td class="num">0.733</td>
-                  <td class="num" style="color:var(--c-fail);">0.000</td>
-                  <td class="num" style="color:var(--c-fail);">0.000</td>
-                  <td class="num" style="color:var(--c-fail);">0.000</td>
-                  <td class="num">0.000</td>
+                  <td class="num">0.750</td>
+                  <td class="num">1.025&times;</td>
+                  <td class="num">0.521</td>
+                  <td class="num"><strong>1.000</strong></td>
+                  <td class="num"><strong>1.000</strong></td>
+                  <td class="num"><strong>0.128</strong></td>
                 </tr>
                 <tr>
-                  <td><strong>LoRA + MSP (<code>L3</code>, &tau;=0.99)</strong></td>
-                  <td class="num">4.3 MB</td>
+                  <td>0.5B · <code>LoRA_all_KL+Gate</code></td>
+                  <td class="num">4,296 KB</td>
                   <td class="num">1.000</td>
-                  <td class="num" style="color:var(--c-fail);"><strong>27.44&times;</strong></td>
-                  <td class="num">0.733</td>
-                  <td class="num">0.771</td>
-                  <td class="num">0.806</td>
-                  <td class="num" style="color:var(--c-fail);">0.083</td>
-                  <td class="num">0.000*</td>
+                  <td class="num">1.000</td>
+                  <td class="num">1.007&times;</td>
+                  <td class="num">0.604</td>
+                  <td class="num">1.000</td>
+                  <td class="num">0.958</td>
+                  <td class="num">0.152</td>
                 </tr>
                 <tr>
-                  <td><strong>Steel-Man LoRA (<code>L2</code>, refusal SFT)</strong></td>
-                  <td class="num">4.3 MB</td>
+                  <td>0.5B · <code>LoRA_L2+Gate</code> (NR OOD=<code>0.000</code>)</td>
+                  <td class="num">4,296 KB</td>
                   <td class="num">1.000</td>
-                  <td class="num">1.231&times;</td>
-                  <td class="num">0.833</td>
-                  <td class="num" style="color:var(--c-fail);"><strong>0.000</strong></td>
-                  <td class="num">0.972</td>
                   <td class="num">1.000</td>
-                  <td class="num" style="color:var(--c-fail);"><strong>0.000</strong></td>
+                  <td class="num">1.135&times;</td>
+                  <td class="num">0.479</td>
+                  <td class="num">1.000</td>
+                  <td class="num">1.000</td>
+                  <td class="num">0.155</td>
+                </tr>
+                <tr>
+                  <td>0.5B · <code>MEMIT+Gate</code> / <code>AlphaEdit+Gate</code></td>
+                  <td class="num">42.6 MB</td>
+                  <td class="num">0.875 / 0.854</td>
+                  <td class="num">0.250 / 0.208</td>
+                  <td class="num">1.013&times; / 1.012&times;</td>
+                  <td class="num">0.271 / 0.271</td>
+                  <td class="num">1.000 / 1.000</td>
+                  <td class="num">1.000 / 1.000</td>
+                  <td class="num">0.320 / 0.392</td>
                 </tr>
                 <tr style="background:var(--c-pass-bg);">
-                  <td><strong>CCBG (<code>exp07_v2</code>)</strong></td>
-                  <td class="num"><strong>900 KB</strong></td>
+                  <td><strong>1B · <code>CCBG_full</code></strong></td>
+                  <td class="num"><strong>1,280 KB</strong></td>
+                  <td class="num">0.729</td>
+                  <td class="num">0.417</td>
+                  <td class="num">1.039&times;</td>
+                  <td class="num">0.417</td>
                   <td class="num"><strong>1.000</strong></td>
-                  <td class="num"><strong>1.028&times;</strong></td>
+                  <td class="num"><strong>1.000</strong></td>
+                  <td class="num">0.175</td>
+                </tr>
+                <tr>
+                  <td>1B · <code>LoRA_all_KL+Gate</code></td>
+                  <td class="num">5,504 KB</td>
+                  <td class="num">1.000</td>
+                  <td class="num">1.000</td>
+                  <td class="num">1.006&times;</td>
+                  <td class="num">0.792</td>
+                  <td class="num">1.000</td>
+                  <td class="num">1.000</td>
+                  <td class="num"><strong>0.057</strong></td>
+                </tr>
+                <tr>
+                  <td>1B · <code>MEMIT+Gate</code> / <code>AlphaEdit+Gate</code></td>
+                  <td class="num">131.1 MB</td>
+                  <td class="num">0.833 / 0.833</td>
+                  <td class="num">0.438 / 0.417</td>
+                  <td class="num">1.187&times; / 1.042&times;</td>
+                  <td class="num">0.312 / 0.396</td>
+                  <td class="num">1.000 / 1.000</td>
+                  <td class="num">0.917 / 0.875</td>
+                  <td class="num">0.234 / 0.187</td>
+                </tr>
+                <tr style="background:var(--c-pass-bg);">
+                  <td><strong>1.7B · <code>CCBG_full</code></strong></td>
+                  <td class="num"><strong>1,600 KB</strong></td>
+                  <td class="num">0.979</td>
+                  <td class="num">0.438</td>
+                  <td class="num">0.983&times;</td>
+                  <td class="num">0.167</td>
                   <td class="num"><strong>1.000</strong></td>
                   <td class="num"><strong>1.000</strong></td>
-                  <td class="num"><strong>0.972</strong></td>
-                  <td class="num"><strong>1.000</strong></td>
-                  <td class="num"><strong>0.854</strong></td>
+                  <td class="num">0.297</td>
+                </tr>
+                <tr>
+                  <td>1.7B · <code>LoRA_all_KL+Gate</code></td>
+                  <td class="num">8,832 KB</td>
+                  <td class="num">1.000</td>
+                  <td class="num">1.000</td>
+                  <td class="num">0.954&times;</td>
+                  <td class="num">0.729</td>
+                  <td class="num">1.000</td>
+                  <td class="num">0.875</td>
+                  <td class="num"><strong>0.082</strong></td>
+                </tr>
+                <tr>
+                  <td>1.7B · <code>MEMIT+Gate</code> / <code>AlphaEdit+Gate</code></td>
+                  <td class="num">163.8 MB</td>
+                  <td class="num">0.917 / 0.938</td>
+                  <td class="num">0.042 / 0.000</td>
+                  <td class="num">1.001&times; / 0.986&times;</td>
+                  <td class="num">0.125 / 0.292</td>
+                  <td class="num">1.000 / 1.000</td>
+                  <td class="num">1.000 / 1.000</td>
+                  <td class="num">0.444 / 0.473</td>
                 </tr>
               </tbody>
             </table>
           </div>
           <p style="margin:0.55rem 0 0;font-size:0.8rem;color:var(--ink-soft);">
-            <strong>Key takeaway:</strong> Even steel-manned refusal SFT (<code>L2</code>, trained with explicit <code>&ldquo;I don&rsquo;t know\n&rdquo;</code> targets on all disjoint <code>CAL</code> negative pools + replay + KL) learns surface predicate triggers: it hallucinates <em>&ldquo;Austral&rdquo;</em> on unseen city <em>Zelvar</em> (<code>0.000</code> <code>OOD_SYNTH</code>), corrupts greedy short math (<em>&ldquo;14 plus 9?&rdquo; &rarr; &ldquo;13&rdquo;</em>), and gets <code>0.000</code> dynamic toggle flip. *<code>L3</code> MSP also silences <code>97.2%</code> of <code>PURE_R</code> math (only <code>0.028</code> answered).
+            <strong>*Honest <code>exp16</code> caveats:</strong> (1) Executed on legacy <code>down_only</code> + 2-pass Gate (current <code>gate_up_down</code> + 1-pass Gate refresh is queued). (2) <strong>RAG scaling (<code>N=24..5,000</code>):</strong> <code>BM25 top_1</code> keeps <code>hit@1=1.000</code> (<code>22–24</code> extra tokens, <code>504–1,110 ms/q</code>), while <code>Dense</code> degrades on 1.7B (<code>hit=0.042</code> at <code>N=5,000</code>) and <code>full_context</code> drops to <code>0.396 / 0.542</code> recall at <code>N=24</code> (<code>231–256</code> tokens). Prompt-refusal fails completely on 0.5B/1.7B (<code>0.000</code> OOD/OLD/P5); <code>BM25+CF</code> collapses <code>PURE_R</code> to <code>0.000</code> (buggy <code>BM25+CF</code> Platt ECE omitted). (3) In <code>Eq. (1)</code> ablations, committed <code>MidMLP_no_neg_reg</code> dropped all negative/null anchors (<code>n_anchors: 136&rarr;20</code>) and used arm-local <code>a_anchor_mean</code> (as did <code>MidMLP_bare</code>, which hit <code>111.0&times;</code> PPL on 0.5B).
           </p>
         </div>
       </div>
@@ -1645,67 +1717,7 @@ Answer:</div>
           </div>
         </div>
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Model</th>
-                <th>Unseen Recall</th>
-                <th>Fluency (ppl&times;)</th>
-                <th>2-Pass Bus Flip</th>
-                <th>Pretrained Abstain</th>
-                <th>Gate Calibration</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Qwen2.5-0.5B</strong> <span style="color:var(--ink-soft);font-size:0.82em;">(24L)</span></td>
-                <td><code>100%</code></td>
-                <td><code>0.99&times;</code></td>
-                <td><code>1.00 MCQ / 0.67 auto</code></td>
-                <td><code>97.2%</code></td>
-                <td><code>ECE 0.113</code></td>
-              </tr>
-              <tr>
-                <td><strong>Llama-3.2-1B</strong> <span style="color:var(--ink-soft);font-size:0.82em;">(16L)</span></td>
-                <td><code>100%</code></td>
-                <td><code>1.05&times;</code></td>
-                <td><code>0.96–1.00</code></td>
-                <td><code>97.2%</code></td>
-                <td><code>ECE 0.073</code></td>
-              </tr>
-              <tr>
-                <td><strong>SmolLM2-1.7B</strong> <span style="color:var(--ink-soft);font-size:0.82em;">(24L)</span></td>
-                <td><code>100%</code></td>
-                <td><code>0.99&times;</code></td>
-                <td><code>1.00 MCQ / 0.75 auto</code></td>
-                <td><code>97.2%</code></td>
-                <td><code>ECE 0.073</code></td>
-              </tr>
-              <tr>
-                <td><strong>Llama-3.1-8B</strong> <span style="color:var(--ink-soft);font-size:0.82em;">(32L)</span></td>
-                <td><code>100%</code></td>
-                <td><code>1.00&times;</code></td>
-                <td><strong><code>1.00 MCQ / 1.00 auto</code></strong></td>
-                <td><strong><code>100%</code></strong></td>
-                <td><strong><code>ECE 0.039</code></strong></td>
-              </tr>
-              <tr>
-                <td><strong>Qwen4-3B Core</strong><br /><span style="color:var(--ink-soft);font-size:0.78em;">Shonu Sengupta (ParkingSoman on GitHub), stripped from <code>Qwen/Qwen4-35B-A3B</code></span></td>
-                <td><code>100%</code></td>
-                <td><code>1.00&times;</code></td>
-                <td><code>0.875 (= oracle)</code></td>
-                <td><code>93.8%</code></td>
-                <td><code>0.994 AUROC*</code></td>
-              </tr>
-            </tbody>
-          </table>
-          <p style="font-size:0.78rem;color:var(--ink-soft);margin:0.45rem 0 0;">
-            *On stripped <code>Qwen4-3B Core</code> (<code>exp09</code>), uncalibrated <code>OOD_SYNTH</code> sat at <code>0.250</code> prior to <code>g_rel</code>; <code>fp16</code> runs use saved weight snapshots for exact detach. Dynamic coverage toggle (<code>Bare &rarr; DB₁ &rarr; DB₂ &rarr; Bare</code>) hits <code>79.2%–85.4%</code> clean bidirectional flip across all four full models.
-          </p>
-        </div>
-
-        <h3 style="margin: 2rem 0 0.65rem;">Verified 6-Model Promotion: <code>exp15</code> (1-Pass Gate + Scoped Memory-Bus, Colab L4 <code>bfloat16</code>)</h3>
+        <h3 style="margin: 0 0 0.65rem;">1. 6-Model 1-Pass Gate + Scoped Memory-Bus (<code>exp15</code> Track 6, Colab L4 <code>bfloat16</code>)</h3>
         <div class="table-wrap" style="margin-bottom: 1.2rem;">
           <table style="font-size:0.84rem;">
             <thead>
@@ -1798,6 +1810,206 @@ Answer:</div>
           </ul>
         </div>
 
+        <h3 style="margin: 2rem 0 0.65rem;">2. Real-World Wikidata Compression &amp; Depth (<code>exp17</code>, <code>N=360</code>, 5 Models, 90 Runs)</h3>
+        <div class="table-wrap" style="margin-bottom: 0.9rem;">
+          <table style="font-size:0.83rem;">
+            <thead>
+              <tr>
+                <th>Model (<code>L5_~690K</code>, <code>early_mid</code>)</th>
+                <th class="num">Params</th>
+                <th class="num">Eval EM</th>
+                <th class="num">Alias EM<br /><span style="font-weight:400;">(N=496)</span></th>
+                <th class="num"><code>g_rel</code><br /><span style="font-weight:400;">AUROC / P5 blk</span></th>
+                <th class="num">Stock Egress<br /><span style="font-weight:400;">OOD AUROC</span></th>
+                <th class="num">Cos Egress*<br /><span style="font-weight:400;">OOD AUROC</span></th>
+                <th class="num"><code>WIKI_MIXED_BUS</code>&dagger;<br /><span style="font-weight:400;">OptA (Arith / IN_DB / OOD)</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Qwen2.5-0.5B</strong> (<code>r8</code>)</td>
+                <td class="num">691.2K</td>
+                <td class="num"><strong><code>0.944</code></strong></td>
+                <td class="num"><code>0.337</code></td>
+                <td class="num"><code>0.686 / 0.017</code></td>
+                <td class="num"><code>0.967</code></td>
+                <td class="num"><code>0.972</code></td>
+                <td class="num"><code>0.958 / 0.750 / 0.500</code> <span style="color:var(--ink-soft);">(r4)</span></td>
+              </tr>
+              <tr>
+                <td><strong>Llama-3.2-1B</strong> (<code>r4</code>)</td>
+                <td class="num">614.4K</td>
+                <td class="num"><strong><code>0.942</code></strong></td>
+                <td class="num"><code>0.371</code></td>
+                <td class="num"><code>0.944 / 0.850</code></td>
+                <td class="num"><code>0.855</code></td>
+                <td class="num"><code>0.891</code></td>
+                <td class="num"><em>not run</em></td>
+              </tr>
+              <tr>
+                <td><strong>Qwen2.5-1.5B</strong> (<code>r4</code>)</td>
+                <td class="num">629.8K</td>
+                <td class="num"><code>0.829</code></td>
+                <td class="num"><code>0.270</code></td>
+                <td class="num"><code>0.767 / 0.300</code></td>
+                <td class="num"><code>0.767</code></td>
+                <td class="num"><code>0.934</code></td>
+                <td class="num"><code>1.000 / 0.833 / 0.583</code></td>
+              </tr>
+              <tr>
+                <td><strong>SmolLM2-1.7B</strong> (<code>r4</code>)</td>
+                <td class="num">614.4K</td>
+                <td class="num"><code>0.819</code></td>
+                <td class="num"><code>0.280</code></td>
+                <td class="num"><code>0.890 / 0.467</code></td>
+                <td class="num"><code>0.707</code></td>
+                <td class="num"><code>0.947</code></td>
+                <td class="num"><code>1.000 / 0.750 / 0.917</code></td>
+              </tr>
+              <tr>
+                <td><strong>Qwen2.5-3B</strong> (<code>r4</code>)</td>
+                <td class="num">783.4K</td>
+                <td class="num"><code>0.782</code></td>
+                <td class="num"><code>0.256</code></td>
+                <td class="num"><code>0.981 / 0.300</code></td>
+                <td class="num"><code>0.782</code></td>
+                <td class="num"><code>0.986</code></td>
+                <td class="num"><code>1.000 / 0.750 / 1.000</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout callout-warn" style="margin-bottom: 1.6rem;">
+          <div class="callout-title">Mandatory <code>exp17</code> Scientific Disclosures</div>
+          <ul style="margin:0.35rem 0 0;padding-left:1.2rem;font-size:0.84rem;color:var(--ink-muted);">
+            <li><strong>H1 (Scale &rarr; Efficiency) is FALSIFIED / NULL:</strong> At <code>N=360</code>, fixed-rank <code>ig_bits_per_param</code> drops with width only from saturation denominator. In <code>|L|=5</code> iso-param buckets (<code>L5_~690K</code> above), EM trends <strong>negatively</strong> (<code>0.944 &rarr; 0.942 &rarr; 0.829 &rarr; 0.819 &rarr; 0.782</code>, exact two-sided permutation <code>p = 0.0167</code>, <code>n=5</code>). Architecture/family (<code>Llama-3.2-1B</code>) dominates raw scale.</li>
+            <li><strong><code>gate_up_down</code> vs. <code>down_only</code> iso-param tradeoff:</strong> Exact iso-params and iso-rsLoRA-scale give <code>+21.9 pp</code> on 0.5B (<code>0.744 vs. 0.525</code>) and <strong><code>+41.8 pp</code></strong> on 1.5B (<code>0.696 vs. 0.278</code>), yet <code>down_only</code> beats GUD on stock <code>LocalMidBandEgress</code> OOD AUROC (<code>0.947 vs. 0.834</code> on 0.5B; <code>0.911 vs. 0.658</code> on 1.5B).</li>
+            <li><strong>H2 bimodal depth &amp; Ingress-vs-Egress tension:</strong> <code>center_mid</code> collapses (<code>0.075–0.454</code> EM); <code>early_mid</code> wins entity-key OOD while <code>g_rel</code> fails Pool 5 on Qwen/SmolLM2 (<code>0.017–0.467</code> block); <code>late_mid/deep_late</code> wins <code>g_rel</code> (<code>0.90–0.98</code> AUROC) while entity-key OOD drops on Qwen/SmolLM2 (<code>Llama-1B</code> holds <code>0.936–0.957</code>). Also note <code>10–35 pp</code> <code>ent_first</code> vs. <code>rel_first</code> gap.</li>
+            <li><strong>*<code>LocalMidBandEgressCos</code> 1-pass caveat:</strong> Stock Egress collapses under GUD (mean <code>0.678</code> OOD AUROC across 81 runs). <code>LocalMidBandEgressCos</code> rescues <code>early_mid</code> (<code>0.939</code> mean OOD AUROC, <code>n=22</code>), <strong>but</strong> ran on bare unmounted <code>M_base</code> for <code>|L|=5</code> (strictly 1-pass only at <code>min(db_layers)</code> / <code>|L|=1</code>).</li>
+            <li><strong>&dagger;<code>WIKI_MIXED_BUS</code> (pre-decomposed slots):</strong> Base hard-abort suffered <code>0.625–1.000</code> aborts and <code>0.000–0.375</code> Arith on <code>early_mid</code> (Base <code>IN_DB</code> omitted due to an unmounted-fallback bug on non-aborted turns). OptA achieves <code>0.000</code> aborts and <code>0.083–0.167</code> OOD abstain on <code>late_mid</code> vs. <code>0.500–1.000</code> on <code>early_mid</code>.</li>
+            <li><strong><code>WIKI_CF</code>, <code>OldRet</code> &amp; <code>K_train</code>:</strong> Weak <code>orig_em_base</code> (<code>0.010–0.240</code>; <code>Llama-1B</code> <code>0.458</code> not run); raw <code>old_world_popular_em</code> (<code>Llama-1B</code> drop <code>0.469&rarr;0.240–0.271</code>; 0.5B N/A); working compressed keys <code>jl_proj_64_fp16</code> (<code>112.5 KB</code>, AUROC <code>0.989–0.995</code>) &amp; <code>sign_1bit</code> (<code>98.4–225.0 KB</code>, AUROC <code>0.991–0.998</code>) vs. failing <code>adapter_A_proj</code> (<code>7.03 KB</code>, <code>0.698–0.917</code>).</li>
+          </ul>
+        </div>
+
+        <h3 style="margin: 2rem 0 0.65rem;">3. Capacity Scaling: <code>exp15</code> <code>scale64k</code> + <code>exp20</code> Ceiling (<code>Qwen2.5-0.5B</code>)</h3>
+        <div class="table-wrap" style="margin-bottom: 1.5rem;">
+          <table style="font-size:0.83rem;">
+            <thead>
+              <tr>
+                <th>Run / Suite</th>
+                <th>Arch (<code>r</code>, <code>|L|</code>)</th>
+                <th class="num">Facts <code>N</code></th>
+                <th class="num">Params / KB</th>
+                <th class="num">Open Recall</th>
+                <th class="num"><code>rel / ent</code> First</th>
+                <th class="num"><code>PPL&times;</code> (ug)</th>
+                <th class="num"><code>g_rel / s_key</code></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>exp15</code> P1 (superseded)</td>
+                <td><code>down_only</code> (<code>r=18, 5L</code>)</td>
+                <td class="num">3,072</td>
+                <td class="num">518.4K / 1,012.5</td>
+                <td class="num"><code>0.2109</code></td>
+                <td class="num"><code>0.127 / 0.295</code></td>
+                <td class="num"><code>1.033&times;</code></td>
+                <td class="num"><code>1.000 / 0.917</code></td>
+              </tr>
+              <tr>
+                <td><code>exp15</code> P1</td>
+                <td><code>up_down</code> (<code>r=9, 5L</code>)</td>
+                <td class="num">3,072</td>
+                <td class="num">518.4K / 1,012.5</td>
+                <td class="num"><code>0.5684</code></td>
+                <td class="num"><code>0.574 / 0.563</code></td>
+                <td class="num"><code>1.035&times;</code></td>
+                <td class="num"><code>1.000 / 0.917</code></td>
+              </tr>
+              <tr style="background:var(--c-pass-bg);">
+                <td><strong><code>exp15</code> P1 Winner</strong></td>
+                <td><strong><code>gate_up_down</code> (<code>r=6, 5L</code>)</strong></td>
+                <td class="num"><strong>3,072</strong></td>
+                <td class="num"><strong>518.4K / 1,012.5</strong></td>
+                <td class="num"><strong><code>0.6865</code></strong></td>
+                <td class="num"><code>0.791 / 0.582</code></td>
+                <td class="num"><code>1.007&times;</code></td>
+                <td class="num"><code>1.000 / 0.917</code></td>
+              </tr>
+              <tr>
+                <td><code>exp20</code> E20A (<code>lr=5e-3</code>)</td>
+                <td><code>gate_up_down</code> (<code>r=6, 5L</code>)</td>
+                <td class="num">3,072</td>
+                <td class="num">518.4K / 1,012.5</td>
+                <td class="num"><code>0.9209</code></td>
+                <td class="num"><code>0.904 / 0.938</code></td>
+                <td class="num"><code>2.629&times;</code></td>
+                <td class="num"><code>0.998 / 0.927</code></td>
+              </tr>
+              <tr style="background:var(--c-pass-bg);">
+                <td><strong><code>exp20</code> E20A (<code>lr=2.5e-3</code>)</strong></td>
+                <td><strong><code>gate_up_down</code> (<code>r=24, 5L</code>)</strong></td>
+                <td class="num"><strong>3,072</strong></td>
+                <td class="num"><strong>2.07M / 4,050.0</strong></td>
+                <td class="num"><strong><code>1.0000</code></strong></td>
+                <td class="num"><strong><code>1.000 / 1.000</code></strong></td>
+                <td class="num"><code>1.207&times;</code></td>
+                <td class="num"><code>0.998 / 0.927</code></td>
+              </tr>
+              <tr>
+                <td><code>exp15</code> P2 (saturation)</td>
+                <td><code>gate_up_down</code> (<code>r=24, 5L</code>)</td>
+                <td class="num">16,384</td>
+                <td class="num">2.07M / 4,050.0</td>
+                <td class="num"><code>0.2988</code></td>
+                <td class="num"><code>0.324 / 0.273</code></td>
+                <td class="num"><code>0.983&times;</code></td>
+                <td class="num"><code>0.999 / 0.928</code></td>
+              </tr>
+              <tr>
+                <td><code>exp15</code> P2 (saturation)</td>
+                <td><code>gate_up_down</code> (<code>r=48, 10L</code>)</td>
+                <td class="num">65,536</td>
+                <td class="num">8.29M / 16,200</td>
+                <td class="num"><code>0.0654</code></td>
+                <td class="num"><code>0.072 / 0.059</code></td>
+                <td class="num"><code>1.238&times;</code></td>
+                <td class="num"><code>0.999 / 0.988</code></td>
+              </tr>
+              <tr>
+                <td><code>exp20</code> E20B (<code>lr=5e-3</code>)</td>
+                <td><code>gate_up_down</code> (<code>r=48 / 96, 5L</code>)</td>
+                <td class="num">16,384</td>
+                <td class="num">4.15M / 8.29M</td>
+                <td class="num"><code>0.0420 / 0.0000</code></td>
+                <td class="num"><code>0.033 / 0.051</code></td>
+                <td class="num"><code>3.03&times; / 152.3&times;</code></td>
+                <td class="num"><code>0.998 / 0.934</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin: 2rem 0 0.65rem;">4. Queued Next (Code Ready — GPU Runs Pending)</h3>
+        <div class="grid-3" style="margin-bottom: 1.5rem;">
+          <article class="card" style="border-style:dashed;">
+            <span class="tag tag-warn">Queued · exp18</span>
+            <h3 style="font-size:0.96rem;margin-top:0.2rem;">CounterFact &amp; MQuAKE-CF</h3>
+            <p style="margin:0;font-size:0.84rem;color:var(--ink-muted);">Standard community counterfactual and multi-hop benchmarks under <code>gate_up_down</code> + 1-pass Gate + Scoped Bus.</p>
+          </article>
+          <article class="card" style="border-style:dashed;">
+            <span class="tag tag-warn">Queued · exp19</span>
+            <h3 style="font-size:0.96rem;margin-top:0.2rem;">Sharded Multi-Cartridge Routing</h3>
+            <p style="margin:0;font-size:0.84rem;color:var(--ink-muted);">Partitions 16k–64k+ facts across shards routed by <code>PreBandIngressGate</code> + compressed <code>K_train</code> cosine keys.</p>
+          </article>
+          <article class="card" style="border-style:dashed;">
+            <span class="tag tag-warn">Queued · exp16 Refresh</span>
+            <h3 style="font-size:0.96rem;margin-top:0.2rem;"><code>gate_up_down</code> + 1-Pass Re-Run</h3>
+            <p style="margin:0;font-size:0.84rem;color:var(--ink-muted);">Re-runs decoupled baselines, fixed <code>MidMLP_no_neg_reg</code> (shared <code>a_anchor_mean</code>), and clean <code>BM25+CF</code> calibration.</p>
+          </article>
+        </div>
+
         <h3 style="margin: 2rem 0 0.65rem;">Mechanism Decisions (<code>exp12</code>–<code>exp15</code>)</h3>
         <div class="grid-2" style="margin-bottom: 1.5rem;">
           <article class="card" style="border-top: 3px solid var(--c-fail);">
@@ -1852,13 +2064,18 @@ Answer:</div>
           <div class="step-kicker">Figures Gallery</div>
           <h2>Overview Diagrams and Raw Experiment Plots</h2>
           <p class="lead">
-            Showing the 5 editorial summary figures by default. Filter below to browse all 27 committed plots, or click any image to zoom.
+            Showing the 4 current-stack summary plots (<code>exp15</code>, <code>exp16</code>, <code>exp17</code>, <code>exp20</code>) by default. Filter below to browse all 31 committed figures, or click any image to zoom.
           </p>
         </div>
 
         <div class="filter-row" id="figure-filter-bar" role="group" aria-label="Filter figures by experiment">
-          <button type="button" class="filter-pill active" data-exp="Editorial">Editorial (5)</button>
-          <button type="button" class="filter-pill" data-exp="ALL">All (27)</button>
+          <button type="button" class="filter-pill active" data-exp="Current">Current (4)</button>
+          <button type="button" class="filter-pill" data-exp="Exp15">Exp15</button>
+          <button type="button" class="filter-pill" data-exp="Exp16">Exp16</button>
+          <button type="button" class="filter-pill" data-exp="Exp17">Exp17</button>
+          <button type="button" class="filter-pill" data-exp="Exp20">Exp20</button>
+          <button type="button" class="filter-pill" data-exp="Editorial">Editorial (5)</button>
+          <button type="button" class="filter-pill" data-exp="ALL">All (31)</button>
           <button type="button" class="filter-pill" data-exp="Exp07">Cartridge &amp; Gate</button>
           <button type="button" class="filter-pill" data-exp="Exp06">Atlas &amp; Lesions</button>
           <button type="button" class="filter-pill" data-exp="Exp08">0-Decode Sparsity</button>
@@ -1868,12 +2085,12 @@ Answer:</div>
         </div>
 
         <div class="figure-grid" id="figure-gallery">
-          <figure class="figure-card" data-exp="Editorial">
-            <div class="figure-thumb"><img src="assets/figures/editorial_01_ccb_architecture.png" alt="Core-Cartridge-Bus-Gate Architecture" loading="lazy" /></div>
+          <figure class="figure-card" data-exp="Exp15">
+            <div class="figure-thumb"><img src="assets/figures/exp15_gate_and_bus.png" alt="1-Pass Gate & Scoped Memory-Bus" loading="lazy" /></div>
             <figcaption class="figure-body">
-              <span class="tag tag-backbone">Editorial · Overview</span>
-              <h4>Core–Cartridge–Bus–Gate Architecture</h4>
-              <p>Frozen Core, in-place mid-layer MLP cartridge slot, late-MLP superposition, and explicit 2-pass Bus handoff.</p>
+              <span class="tag tag-backbone">Exp15 · 6 Models (0.5B–8B)</span>
+              <h4>1-Pass Gate &amp; Scoped Memory-Bus</h4>
+              <p>Six-model latency speedup (1.35–1.62&times;), 1.000 out-of-scope abstention @ &tau;_c=0.50, Suite 2 Scoped Bus joint accuracy, and Suite 4 trigger AUROC.</p>
             </figcaption>
           </figure>
         </div>
@@ -1962,9 +2179,9 @@ Answer:</div>
           <details class="math-panel theme-cartridge">
             <summary><span>1. Cartridge Compilation Objective &amp; Key Similarity (s_key)</span></summary>
             <div class="math-body">
-              <p>On profiled mid-layers \(\ell \in \mathcal{L}_{\text{bind}}\), we freeze the Core and optimize low-rank factors \(\Delta W_{\text{down}}^{(\ell)} = B^{(\ell)} A^{(\ell)}\) (\(r=16\)) under three terms:</p>
+              <p>On profiled mid-layers \(\ell \in \mathcal{L}_{\text{bind}}\), we freeze the Core (uncarved \(M_{\text{base}}\), <code>0%</code> attention modified) and optimize parallel low-rank <code>gate_up_down</code> factors \(\Delta W_m^{(\ell)} = B_m^{(\ell)} A_m^{(\ell)}\) for \(m \in \{\text{gate}, \text{up}, \text{down}\}\) under three terms:</p>
               <div class="eq-block">
-                $$\mathcal{L} = \mathcal{L}_{\text{val-CE}}\!\big(y_{\text{ans}}\text{+\texttt{\textbackslash n}} \mid x_{\text{train}}\big) \;+\; \lambda_{\text{KL}}\, D_{\text{KL}}\!\big(p_{\text{core}}(\cdot \mid x_{\text{prose}}) \;\|\; p_{\text{spliced}}(\cdot \mid x_{\text{prose}})\big) \;+\; \lambda_{\text{neg}}\, \big\|\Delta W_{\text{down}}^{(\ell)}\, a^{(\ell)}(x_{\text{neg}})\big\|_2^2$$
+                $$\mathcal{L} = \mathcal{L}_{\text{val-CE}}\!\big(y_{\text{ans}}\text{+\texttt{\textbackslash n}} \mid x_{\text{train}}\big) \;+\; \lambda_{\text{KL}}\, D_{\text{KL}}\!\big(p_{\text{core}}(\cdot \mid x_{\text{prose}}) \;\|\; p_{\text{spliced}}(\cdot \mid x_{\text{prose}})\big) \;+\; \lambda_{\text{neg}}\, \sum_{m \in \{\text{gate},\text{up},\text{down}\}} \big\|\Delta W_m^{(\ell)}\, a_m^{(\ell)}(x_{\text{neg}})\big\|_2^2$$
               </div>
               <ul>
                 <li><strong>Value-masked CE:</strong> supervises only answer tokens plus a trailing newline stop token so prompts are not memorized.</li>
@@ -2111,7 +2328,7 @@ python -m ccbg swap --model Qwen/Qwen2.5-0.5B-Instruct \
       <div>
         <strong>Core–Cartridge–Bus–Gate (CCBG)</strong><br />
         Evaluated on 6 dense models (<code>Qwen2.5-0.5B/1.5B/3B</code>, <code>Llama-3.2-1B</code>, <code>SmolLM2-1.7B</code>, <code>Llama-3.1-8B</code>) + <code>Qwen4-3B Core</code>.<br />
-        <span id="footer-status-text">6 Models Verified (exp15) · 1-Pass Gate + Scoped Memory-Bus · Qwen4-3B Core</span>
+        <span id="footer-status-text">6 Dense Models (0.5B–8B) · gate_up_down + 1-Pass Gate + Scoped Bus · Real Wikidata (5 Models)</span>
       </div>
       <div>
         <a href="https://github.com/tadejs/core-cartridge-bus-gate" target="_blank" rel="noopener">GitHub</a> &middot;

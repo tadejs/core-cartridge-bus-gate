@@ -2,7 +2,7 @@
 """Build a single audited metrics snapshot for the CCBG scientific paper.
 
 Reads raw verified JSON reports from this repo's reports/ directory
-(including exp10-exp15 runs) and writes paper/data/paper_metrics_snapshot.json
+(including exp10-exp17 and exp20 runs) and writes paper/data/paper_metrics_snapshot.json
 without mutating any source files.
 """
 
@@ -287,6 +287,7 @@ def build_exp10() -> dict[str, Any]:
     out = {}
     for key, fname in [
         ("v2_qwen25_05b", "exp10_v2_cartridge_capacity_qwen25_05b.json"),
+        ("v2_llama32_1b", "exp10_v2_cartridge_capacity_llama32_1b.json"),
         ("v1_qwen25_05b", "exp10_cartridge_capacity_qwen25_05b.json"),
         ("v1_llama32_1b", "exp10_cartridge_capacity_llama32_1b.json"),
     ]:
@@ -448,6 +449,111 @@ def build_exp16() -> dict[str, Any]:
     }
 
 
+def build_exp15_mlp_key_scaling() -> dict[str, Any]:
+    p = REPORTS_DIR / "exp15_mlp_key_scaling_qwen25_05b.json"
+    if not p.exists():
+        return {}
+    return load_json(p)
+
+
+def build_exp17_wikidata() -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for p in sorted(REPORTS_DIR.glob("exp17_wikidata_*.json")):
+        d = load_json(p)
+        tag = d.get("model_tag") or p.stem.replace("exp17_wikidata_", "")
+        # Normalize canonical short key to match filename tag
+        file_tag = p.stem.replace("exp17_wikidata_", "")
+        slim_runs = []
+        for r in d.get("runs", []):
+            entry: dict[str, Any] = {
+                k: r.get(k)
+                for k in (
+                    "run_id",
+                    "phase",
+                    "arch",
+                    "projs",
+                    "depth_band",
+                    "db_layers",
+                    "n_layers_band",
+                    "rank",
+                    "scale",
+                    "seed",
+                    "N_facts",
+                    "N_ent",
+                    "train",
+                    "footprint",
+                )
+                if k in r
+            }
+            if "recall" in r:
+                entry["recall"] = r["recall"]
+            if "compression" in r:
+                entry["compression"] = r["compression"]
+            if "core_integrity" in r:
+                entry["core_integrity"] = r["core_integrity"]
+            if "g_rel" in r:
+                entry["g_rel"] = r["g_rel"]
+            if "gating" in r:
+                gt = r["gating"]
+                entry["gating"] = {
+                    k: gt.get(k)
+                    for k in (
+                        "type",
+                        "fused_latency_ms_per_q",
+                        "auroc_2stage_in_vs_ood",
+                        "fpr90_ood",
+                        "auroc_2stage_in_vs_old",
+                        "fpr90_old",
+                        "auroc_2stage_in_vs_pool5",
+                        "fpr90_pool5",
+                        "auroc_axis2_ungated_ood",
+                        "fpr90_axis2_ungated_ood",
+                        "auroc_axis2_ungated_old",
+                        "fpr90_axis2_ungated_old",
+                        "auroc_axis2_ungated_pool5",
+                        "fpr90_axis2_ungated_pool5",
+                        "pareto_table",
+                        "egress_cos",
+                        "k_train_compression",
+                    )
+                    if k in gt
+                }
+            if "cf_metrics" in r:
+                entry["cf_metrics"] = r["cf_metrics"]
+            if "wiki_mixed_bus" in r:
+                wmb = r["wiki_mixed_bus"]
+                entry["wiki_mixed_bus"] = {
+                    k: v for k, v in wmb.items() if k not in {"items", "transcripts", "samples"}
+                }
+            slim_runs.append(entry)
+        out[file_tag] = {
+            "model_id": d.get("model_id"),
+            "model_tag": tag,
+            "model_total_params": d.get("model_total_params"),
+            "num_layers": d.get("num_layers"),
+            "default_arch": d.get("default_arch"),
+            "matrix_preset": d.get("matrix_preset"),
+            "backbone_dtype": d.get("backbone_dtype"),
+            "attn_impl": d.get("attn_impl"),
+            "adapter_dtype": d.get("adapter_dtype"),
+            "snapshot_sha256": d.get("snapshot_sha256"),
+            "depth_bands": d.get("depth_bands"),
+            "n_in_db_facts": d.get("n_in_db_facts"),
+            "n_cf_facts": d.get("n_cf_facts"),
+            "base_metrics": d.get("base_metrics"),
+            "elapsed_s": d.get("elapsed_s"),
+            "runs": slim_runs,
+        }
+    return out
+
+
+def build_exp20_capacity_ceiling() -> dict[str, Any]:
+    p = REPORTS_DIR / "exp20_capacity_ceiling_n3k_lr_rank_qwen25_05b.json"
+    if not p.exists():
+        return {}
+    return load_json(p)
+
+
 def build_redteam() -> dict[str, Any]:
     out = {}
     for p in sorted(REPORTS_DIR.glob("redteam_falsification_*.json")):
@@ -461,9 +567,13 @@ def main() -> None:
         "meta": {
             "title": "Core–Cartridge–Bus–Gate (CCBG): Reversible, Provenance-Gated Parametric Memory for Language Models",
             "snapshot_date": "2026-12-28",
-            "source_commit": "exp16+main(7666926)",
-            "source_reports_dir": str(REPORTS_DIR),
-            "note": "Includes tracked reports plus verified exp10-exp15 (6/6 Colab L4 bfloat16 Track 6 exp15) and exp16 decoupled-baseline & RAG-scaling JSON runs.",
+            "source_commit": "main(2ca9f44)+exp20(3b19b5d)",
+            "source_reports_dir": "reports",
+            "note": (
+                "Includes tracked reports plus verified exp10_v2 (0.5B + 1B), exp15 Track 6 (6/6 L4 bf16), "
+                "exp15 scale64k (9 runs, gate_up_down default), exp16 decoupled baselines & RAG scaling, "
+                "exp17 real-world Wikidata compression (5 models, 90 runs), and exp20 capacity ceiling (6 runs)."
+            ),
         },
         "exp01": build_exp01(),
         "exp02": build_exp02(),
@@ -478,16 +588,24 @@ def main() -> None:
         "exp13": build_exp13(),
         "exp14": build_exp14(),
         "exp15": build_exp15(),
+        "exp15_mlp_key_scaling": build_exp15_mlp_key_scaling(),
         "exp16": build_exp16(),
+        "exp17_wikidata": build_exp17_wikidata(),
+        "exp20_capacity_ceiling": build_exp20_capacity_ceiling(),
         "redteam_falsification": build_redteam(),
     }
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     with OUT_PATH.open("w", encoding="utf-8") as f:
         json.dump(snapshot, f, indent=2)
     print(f"Wrote {OUT_PATH} ({OUT_PATH.stat().st_size:,} bytes)")
-    for k in ["exp01", "exp02", "exp05", "exp06_v2", "exp07_v2", "exp08", "exp09", "exp10", "exp11", "exp12", "exp13", "exp14", "exp15", "exp16", "redteam_falsification"]:
+    for k in [
+        "exp01", "exp02", "exp05", "exp06_v2", "exp07_v2", "exp08", "exp09",
+        "exp10", "exp11", "exp12", "exp13", "exp14", "exp15",
+        "exp15_mlp_key_scaling", "exp16", "exp17_wikidata",
+        "exp20_capacity_ceiling", "redteam_falsification",
+    ]:
         v = snapshot[k]
-        print(f"  {k:22s}: {list(v.keys()) if isinstance(v, dict) else type(v).__name__}")
+        print(f"  {k:24s}: {list(v.keys()) if isinstance(v, dict) else type(v).__name__}")
 
 
 if __name__ == "__main__":

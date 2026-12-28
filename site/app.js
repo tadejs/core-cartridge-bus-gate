@@ -17,7 +17,7 @@
     lesionModel: "qwen25_05b",
     lesionMode: "spatial",
     lesionScenario: "mid_attn",
-    figureFilter: "Editorial",
+    figureFilter: "Current",
     toyTab: "ex1",
   };
 
@@ -247,7 +247,7 @@
   /* ---------- Hydration: Meta, Formalisms, Red-Team & Pending v2 ---------- */
 
   function renderMetaAndFormalisms(m) {
-    const statusText = "5 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B · Qwen4-3B Core";
+    const statusText = "6 Dense Models (0.5B–8B) · gate_up_down + 1-Pass Gate + Scoped Bus · Real Wikidata (5 Models)";
     const pillText = document.getElementById("global-status-text");
     const footerStatus = document.getElementById("footer-status-text");
     if (pillText) pillText.textContent = statusText;
@@ -800,7 +800,12 @@
     const gallery = document.getElementById("figure-gallery");
     if (!m || !gallery) return;
 
-    const figs = m.figures.filter((f) => state.figureFilter === "ALL" || f.experiment === state.figureFilter);
+    const currentSet = new Set(["Exp15", "Exp16", "Exp17", "Exp20"]);
+    const figs = m.figures.filter((f) => {
+      if (state.figureFilter === "ALL") return true;
+      if (state.figureFilter === "Current") return currentSet.has(f.experiment);
+      return f.experiment === state.figureFilter;
+    });
     gallery.innerHTML = figs
       .map(
         (f) => `

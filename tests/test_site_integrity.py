@@ -257,3 +257,88 @@ def test_exp15_transparent_bus_alignment() -> None:
             assert entry["suite4_per_token_ingress_trace"]["per_token_trigger_auroc"] == (
                 report["suite4_per_token_ingress_trace"]["per_token_trigger_auroc"]
             )
+
+
+def test_v32_sections_figures_and_antistaleness() -> None:
+    data = json.loads((SITE_DIR / "data" / "metrics.json").read_text(encoding="utf-8"))
+
+    # 1. Verify required new v3.2 top-level keys exist
+    for key in (
+        "exp10_v2_capacity",
+        "exp15_mlp_key_scaling",
+        "exp16_decoupled_baselines",
+        "exp17_wikidata",
+        "exp20_capacity_ceiling",
+    ):
+        assert key in data, f"metrics.json missing v3.2 key: {key}"
+
+    # 2. Verify exp15 Suite 4 qwen25_05b AUROC == 0.8716 (NOT stale 0.7889)
+    e15_rep = json.loads((ROOT / "reports/exp15_transparent_abstention_qwen25_05b.json").read_text(encoding="utf-8"))
+    assert (
+        data["exp15_transparent_bus"]["models"]["qwen25_05b"]["suite4_per_token_ingress_trace"]["per_token_trigger_auroc"]
+        == e15_rep["suite4_per_token_ingress_trace"]["per_token_trigger_auroc"]
+        == 0.8716
+    )
+
+    # 3. Verify exp15_mlp_key_scaling alignment (0.6865 vs 0.2109)
+    e15k_rep = json.loads((ROOT / "reports/exp15_mlp_key_scaling_qwen25_05b.json").read_text(encoding="utf-8"))
+    assert data["exp15_mlp_key_scaling"]["n_runs"] == len(e15k_rep["runs"]) == 9
+    by_id_k = {r["run_id"]: r for r in data["exp15_mlp_key_scaling"]["runs"]}
+    assert by_id_k["P1_1x_gate_up_down_N3072_r6_L5_s7"]["unseen_open"] == 0.6865
+    assert by_id_k["P1_1x_down_only_N3072_r18_L5_s7"]["unseen_open"] == 0.2109
+
+    # 4. Verify exp20_capacity_ceiling alignment (1.0 @ N=3,072 r=24)
+    e20_rep = json.loads((ROOT / "reports/exp20_capacity_ceiling_n3k_lr_rank_qwen25_05b.json").read_text(encoding="utf-8"))
+    assert data["exp20_capacity_ceiling"]["n_runs"] == len(e20_rep["runs"]) == 6
+    by_id_20 = {r["run_id"]: r for r in data["exp20_capacity_ceiling"]["runs"]}
+    assert by_id_20["E20A_4x_gate_up_down_N3072_r24_L5_ep24_bs48_lr2p5e-3_s7"]["unseen_open"] == 1.0
+
+    # 5. Verify exp16_decoupled_baselines alignment & omitted BM25+CF Platt ECE
+    for tag in ("qwen25_05b", "llama32_1b", "smollm2_1p7b"):
+        rep16 = json.loads((ROOT / f"reports/exp16_decoupled_baselines_{tag}.json").read_text(encoding="utf-8"))
+        site16 = data["exp16_decoupled_baselines"]["models"][tag]["arms"]
+        assert site16["CCBG_full"]["fp16_kb"] == rep16["arms"]["CCBG_full"]["fp16_kb"]
+        assert site16["CCBG_full"]["gated_ccbg"]["global_selective_ece"] == (
+            rep16["arms"]["CCBG_full"]["gated_ccbg"]["global_selective_ece"]
+        )
+        for rag_row in data["exp16_decoupled_baselines"]["rag_scaling"][tag]["results"]:
+            assert "global_ece" not in rag_row["rag_counterfactual_gate"]
+
+    # 6. Verify exp17_wikidata alignment (5 models, 90 runs total, H1 falsified)
+    wtags = ("qwen25_05b", "llama32_1b", "qwen25_1p5b", "smollm2_1p7b", "qwen25_3b")
+    assert data["exp17_wikidata"]["total_runs"] == 90
+    assert data["exp17_wikidata"]["h1_permutation_p_L5_690k"] == 0.0167
+    total_checked = 0
+    for tag in wtags:
+        wrep = json.loads((ROOT / f"reports/exp17_wikidata_{tag}.json").read_text(encoding="utf-8"))
+        wsite = data["exp17_wikidata"]["models"][tag]
+        assert wsite["n_runs"] == len(wrep["runs"])
+        total_checked += wsite["n_runs"]
+        rep_r = next(r for r in wrep["runs"] if r["run_id"] in ("P1_early_mid_r8_ep24_s7", "P1_early_mid_r4_ep24_s7"))
+        site_r = next(r for r in wsite["runs"] if r["run_id"] == rep_r["run_id"])
+        assert site_r["recall"]["eval_em"] == rep_r["recall"]["eval_em"]
+    assert total_checked == 90
+
+    # 7. Verify all 4 new figure paths are registered in metrics.json["figures"]
+    fig_paths = {f["path"] for f in data["figures"]}
+    for rel in (
+        "assets/figures/exp15_gate_and_bus.png",
+        "assets/figures/exp16_decoupled_baselines.png",
+        "assets/figures/exp17_wikidata_scaling_and_depth.png",
+        "assets/figures/exp15_exp20_capacity_scaling.png",
+    ):
+        assert rel in fig_paths, f"metrics.json missing new figure entry: {rel}"
+
+    # 8. Anti-staleness check across all site text files
+    stale_phrases = (
+        "queued on Colab L4",
+        "only W_down receives the Cartridge delta",
+        "3rd Family Running",
+        "0.7889",
+        "0.56–2.81 MB",
+        "0.56-2.81 MB",
+    )
+    for rel_file in ("index.html", "labs.html", "app.js", "data/metrics.json", "README.md"):
+        content = (SITE_DIR / rel_file).read_text(encoding="utf-8")
+        for phrase in stale_phrases:
+            assert phrase not in content, f"Found stale phrase {phrase!r} in site/{rel_file}"
