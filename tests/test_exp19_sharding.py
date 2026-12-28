@@ -19,11 +19,14 @@ from ccbg.benchmarks import AtomicFact, build_all_benchmarks, wrap_qa
 from ccbg.bus_controller import LocalMidBandEgress, PreBandIngressGate
 from ccbg.operators import DBCartridge, build_value_masked_kl_mlp_db
 from ccbg.sharding import (
+    QueryFeatureCache,
     ShardedCartridgeBank,
+    _relation_template_prompts,
     benchmark_ktrain_index_scaling,
     build_shard_entry,
     calibrate_tau_shard,
     compression_ratio_bytes,
+    fit_shard_ingress_gate,
     hamming_cosine_approx,
     make_jl_matrix,
     measure_restore_diff,
@@ -33,7 +36,18 @@ from ccbg.sharding import (
     project_jl64,
     revoke_single_fact_in_shard,
 )
-from scripts.run_exp19_sharded_multicartridge import parse_args, run_exp19
+from ccbg.benchmarks import _KNOWN_ENT_CAL_NEG_RELATIONS
+from ccbg.bus_controller import DEFAULT_CAL_NEG_RELATIONS
+from scripts.run_exp19_sharded_multicartridge import (
+    DISJOINT_RELATION_PAIRS,
+    UNSEEN_OFF_SCHEMA_RELATIONS,
+    _compute_exact_gated_ppl_ratio,
+    _known_ent_neg_anchors_from_facts,
+    _make_split_prompts,
+    _per_passage_nll_and_toks,
+    parse_args,
+    run_exp19,
+)
 from tests.test_library_and_splice import _NewlineAndSpecialToyTokenizer, _ToyCausalLM
 
 
@@ -202,36 +216,51 @@ def test_bank_routing_modes_top2_fallback_and_restore_zero() -> None:
     with torch.no_grad():
         base_logits = model(input_ids=ids).logits.detach().clone()
 
-    # Build temporary dummy bank to extract real cached key vectors for deterministic routing
+    # Deterministic orthogonal keys & h_pre vectors (independent of PYTHONHASHSEED!)
+    k0 = np.zeros((16,), dtype=np.float32); k0[:8] = 1.0; k0[8:] = -1.0
+    k1 = np.zeros((16,), dtype=np.float32); k1[:8] = -1.0; k1[8:] = 1.0
     jl = make_jl_matrix(16, proj_dim=8, seed=7)
-    tmp_c0 = _make_toy_cartridge(layer_ids=(2, 3), d=16, d_ff=32, seed=1)
-    tmp_s0 = build_shard_entry(0, "s0", tmp_c0, relations=("emblem", "relic"), jl_mat=jl)
-    tmp_bank = ShardedCartridgeBank([tmp_s0], jl_mat=jl)
-    cache = tmp_bank.extract_query_cache(model, tok, prompts, pre_layer=1, key_layers=(2, 3), key_space="mlp_u")
+    # Verify JL separation deterministically
+    assert float((project_jl64(k0[None, :], jl).astype(np.float32) @ project_jl64(k1[None, :], jl).astype(np.float32).T)[0, 0]) < 0.8
 
-    # Shard 0 matches prompt 0's exact key vector; Shard 1 matches prompt 1's exact key vector
+    cache = QueryFeatureCache(
+        prompts=list(prompts),
+        h_pre=np.vstack([k0, k1]),
+        keys={2: [k0[None, :].copy(), k1[None, :].copy()], 3: [k0[None, :].copy(), k1[None, :].copy()]},
+        key_space="mlp_u",
+        pre_layer=1,
+        extract_sec=0.0,
+    )
+
     c0 = _make_toy_cartridge(layer_ids=(2, 3), d=16, d_ff=32, seed=11)
     c1 = _make_toy_cartridge(layer_ids=(2, 3), d=16, d_ff=32, seed=22)
     for li in (2, 3):
-        c0.metadata["K_train"][li] = torch.from_numpy(cache.keys[li][0][-1:, :].T.copy())
-        c1.metadata["K_train"][li] = torch.from_numpy(cache.keys[li][1][-1:, :].T.copy())
+        c0.metadata["K_train"][li] = torch.from_numpy(k0[:, None].copy())
+        c1.metadata["K_train"][li] = torch.from_numpy(k1[:, None].copy())
 
-    g0 = _make_linear_ingress(1, cache.h_pre[0], tau=0.0)
-    g1 = _make_linear_ingress(1, cache.h_pre[1], tau=0.0)
+    g0 = _make_linear_ingress(1, k0, tau=0.0)
+    g1 = _make_linear_ingress(1, k1, tau=0.0)
     # Force shard 0 egress to MISS and shard 1 egress to HIT to exercise top-2 fallback!
     s0 = build_shard_entry(0, "s0", c0, relations=("emblem", "relic"), g_rel_pre=g0, egress=_make_const_egress((2, 3), always_hit=False), jl_mat=jl)
     s1 = build_shard_entry(1, "s1", c1, relations=("league", "banner"), g_rel_pre=g1, egress=_make_const_egress((2, 3), always_hit=True), jl_mat=jl)
     bank = ShardedCartridgeBank([s0, s1], jl_mat=jl)
 
-    # 1. g_rel_disjoint routes prompt 0 -> shard 0, prompt 1 -> shard 1
+    # 1. g_rel_disjoint routes prompt 0 -> shard 0, prompt 1 -> shard 1 (also test per-shard margin ranking!)
+    g0.tau_g_logit = -5.0
+    g1.tau_g_logit = 5.0
+    gr_adj = bank.route_g_rel_disjoint(cache, tau_g=None)
+    assert "adjusted_scores" in gr_adj
+    assert gr_adj["top1_idx"][0] == 0
+    # Restore symmetric thresholds
+    g0.tau_g_logit = 0.0
+    g1.tau_g_logit = 0.0
     gr = bank.route_g_rel_disjoint(cache, tau_g=-10.0)
     assert gr["top1_idx"].tolist() == [0, 1]
 
     # 2. ktrain_top1 across all 3 modes mounts ONLY 1 shard
     for kt_mode in ("fp32", "sign_1bit", "jl64"):
         r1 = bank.route_with_egress_fallback(model, tok, cache, mode=kt_mode, tau_shard=-1.0, allow_top2_fallback=False)
-        assert r1["routing"]["top1_idx"][0] == 0
-        assert r1["routing"]["top1_idx"][1] == 1
+        assert r1["routing"]["top1_idx"].tolist() == [0, 1]
         assert np.all(r1["n_active_shards"] == 1)
         assert not bool(r1["final_hit"][0]) and bool(r1["final_hit"][1])
         assert not np.any(r1["top2_used"])
@@ -294,9 +323,11 @@ def test_revoke_single_fact_updates_only_owning_shard() -> None:
 
 
 def test_benchmark_ktrain_index_scaling_fast() -> None:
-    res = benchmark_ktrain_index_scaling(n_vectors_list=(2000,), key_dim=128, n_shards=8, n_queries=32, seed=7)
+    res = benchmark_ktrain_index_scaling(n_vectors_list=(2000,), key_dim=128, n_shards=8, n_queries=32, noise_std_levels=(0.35, 0.80), seed=7)
     assert res["key_dim"] == 128
+    assert res["noise_std_levels"] == [0.35, 0.8]
     assert len(res["entries"]) == 1
+    assert set(res["entries"][0]["by_noise_std"].keys()) == {"0.35", "0.80"}
     modes = res["entries"][0]["modes"]
     assert set(modes.keys()) == {"fp32", "sign_1bit", "jl64"}
     assert modes["sign_1bit"]["ram_bytes"] < modes["fp32"]["ram_bytes"]
@@ -307,6 +338,58 @@ def test_benchmark_ktrain_index_scaling_fast() -> None:
     for m in modes.values():
         assert m["ood_auroc"] > 0.90
         assert m["top1_shard_acc"] > 0.90
+
+
+def test_audit_regressions_bugs_1_2_4_5() -> None:
+    # Bug #1: _known_ent_neg_anchors_from_facts uses entity strings & honors exclude_entities
+    facts = [
+        AtomicFact(entity="Balkon", relation="emblem", value="lamp", world="w", paraphrases=("a",), eval_prompt="e", distractors=("b", "c")),
+        AtomicFact(entity="Balkon", relation="relic", value="drum", world="w", paraphrases=("a",), eval_prompt="e", distractors=("b", "c")),
+        AtomicFact(entity="Melton", relation="emblem", value="kite", world="w", paraphrases=("a",), eval_prompt="e", distractors=("b", "c")),
+    ]
+    anchors = _known_ent_neg_anchors_from_facts(facts, 10, exclude_entities=("Balkon",))
+    assert anchors and all("Balkon" not in a and "Melton" in a and "AtomicFact" not in a for a in anchors)
+
+    # Bug #2: zero relation overlap across DISJOINT_RELATION_PAIRS, DEFAULT_CAL_NEG_RELATIONS, _KNOWN_ENT_CAL_NEG_RELATIONS, and UNSEEN_OFF_SCHEMA_RELATIONS
+    disjoint_rels = {r.lower() for pair in DISJOINT_RELATION_PAIRS for r in pair}
+    default_neg_rels = {r[0].lower() for r in DEFAULT_CAL_NEG_RELATIONS}
+    known_neg_rels = {r[0].lower() for r in _KNOWN_ENT_CAL_NEG_RELATIONS}
+    unseen_rels = {r.lower() for r in UNSEEN_OFF_SCHEMA_RELATIONS}
+    assert disjoint_rels.isdisjoint(default_neg_rels), f"Collision: {disjoint_rels & default_neg_rels}"
+    assert disjoint_rels.isdisjoint(known_neg_rels), f"Collision: {disjoint_rels & known_neg_rels}"
+    assert disjoint_rels.isdisjoint(unseen_rels), f"Collision: {disjoint_rels & unseen_rels}"
+
+    # Defensive filter in fit_shard_ingress_gate when pos_relations intentionally overlaps DEFAULT_CAL_NEG_RELATIONS
+    model, tok = _make_toy(seed=13, d=16, d_ff=32)
+    gate = fit_shard_ingress_gate(model, tok, ["Zarton", "Melvor"], [2, 3], pos_relations=("motto",), neg_relations=("emblem",), batch_size=2)
+    assert gate.size_bytes_fp16 > 0
+
+    # Bug #4: strictly disjoint train / cal / eval templates in both _relation_template_prompts and _make_split_prompts
+    p_tr = set(_relation_template_prompts("Zarton", "emblem", split="train"))
+    p_ca = set(_relation_template_prompts("Zarton", "emblem", split="cal"))
+    p_ev = set(_relation_template_prompts("Zarton", "emblem", split="eval"))
+    assert p_tr.isdisjoint(p_ca) and p_tr.isdisjoint(p_ev) and p_ca.isdisjoint(p_ev)
+    s_tr = set(_make_split_prompts(["Zarton", "Melvor"], ("emblem", "relic"), 8, split="train"))
+    s_ca = set(_make_split_prompts(["Zarton", "Melvor"], ("emblem", "relic"), 8, split="cal"))
+    s_ev = set(_make_split_prompts(["Zarton", "Melvor"], ("emblem", "relic"), 8, split="eval"))
+    assert s_tr.isdisjoint(s_ca) and s_tr.isdisjoint(s_ev) and s_ca.isdisjoint(s_ev)
+
+    # Bug #5: exact token-weighted gated PPL ratio == exp(sum NLL / sum toks) / base_ppl
+    bench = build_all_benchmarks()
+    passages = list(bench["L_eval"][:3])
+    base_nt = _per_passage_nll_and_toks(model, tok, passages, batch_size=2)
+    tot_t = sum(t for _n, t in base_nt)
+    base_ppl = float(np.exp(sum(n for n, _t in base_nt) / tot_t))
+    c0 = _make_toy_cartridge(layer_ids=(2, 3), d=16, d_ff=32, scale=0.2, seed=7)
+    s0 = build_shard_entry(0, "s0", c0, relations=("emblem",), jl_mat=make_jl_matrix(16, 8, 7))
+    # Reject all -> exact 1.0
+    assert abs(_compute_exact_gated_ppl_ratio(model, tok, [s0], passages, [False, False, False], [0, 0, 0], base_nt, base_ppl) - 1.0) < 1e-6
+    # Mount only passage 0 -> exact manual token-weighted PPL ratio
+    with mount_single_shard(model, s0):
+        m0_nt = _per_passage_nll_and_toks(model, tok, [passages[0]], batch_size=1)[0]
+    expected_ppl = float(np.exp((m0_nt[0] + base_nt[1][0] + base_nt[2][0]) / (m0_nt[1] + base_nt[1][1] + base_nt[2][1])))
+    got = _compute_exact_gated_ppl_ratio(model, tok, [s0], passages, [True, False, False], [0, 0, 0], base_nt, base_ppl)
+    assert abs(got - (expected_ppl / base_ppl)) < 1e-5
 
 
 def test_exp19_cli_help_and_end_to_end_smoke(tmp_path: Path) -> None:
@@ -326,14 +409,28 @@ def test_exp19_cli_help_and_end_to_end_smoke(tmp_path: Path) -> None:
     assert out_path.exists()
     loaded = json.loads(out_path.read_text(encoding="utf-8"))
     assert loaded["bad_finite"] == 0
+    assert loaded["config"]["dtype"] == "float16"
+    assert loaded["config"]["actual_train_batch_size"] == 4
     assert loaded["zero_overlap_audit"]["all_clean"] is True
+    assert loaded["zero_overlap_audit"]["n_cal_ood_entities"] > 0
     assert loaded["regime_4b_down_only_control"]["iso_param_check"]["exact_match"] is True
-    assert loaded["regime_4c_single_fact_revocation"]["untouched_shards_byte_identical"] is True
-    assert loaded["regime_4c_single_fact_revocation"]["restore_diff"] == 0.0
+    rev = loaded["regime_4c_single_fact_revocation"]
+    assert rev["untouched_shards_byte_identical"] is True
+    assert rev["restore_diff"] == 0.0
+    assert rev["monolithic_compile_includes_egress"] is False
+    assert "deleted_fact_margin_drop" in rev and "full_entity_revocation" in rev
     for row in loaded["regime_4a_disjoint_schema"]:
         assert row["restore_diff"] == 0.0
+        # Bug #3 checks
+        assert "off_schema_reject_rate" in row
+        assert "ood_ingress_reject_rate" in row
+        assert "egress_hit_rate_in_db" in row
     for row in loaded["regime_4b_overlapping_schema"]:
-        for m in row["modes"].values():
+        for mname, m in row["modes"].items():
             assert m["restore_diff"] == 0.0
+            # Bug #6 checks: apples-to-apples egress-gated fields on both top1 & top2
+            if mname.startswith("ktrain_"):
+                assert "mcq_acc_gated" in m and "top1_routing_acc" in m and "final_correct_shard_hit_rate" in m
     assert len(loaded["regime_4d_ktrain_index_scaling"]["entries"]) == 2
+    assert set(loaded["regime_4d_ktrain_index_scaling"]["entries"][0]["by_noise_std"].keys()) == {"0.35", "0.80"}
     assert report["bad_finite"] == 0

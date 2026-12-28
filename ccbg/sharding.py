@@ -325,13 +325,24 @@ def build_shard_entry(
 # 3. Schema-Agnostic Pre-Band Ingress Gate Builder (for Regime 4A)
 # ---------------------------------------------------------------------------
 
-def _relation_template_prompts(ent: str, rel: str) -> List[str]:
-    return [
-        wrap_qa(f"What is the {rel} of {ent}?"),
-        wrap_qa(f"Tell me {ent}'s {rel}."),
-        wrap_qa(f"Identify the {rel} of {ent}."),
-        wrap_qa(f"For {ent}, identify the {rel}."),
-    ]
+def _relation_template_prompts(ent: str, rel: str, split: str = "train") -> List[str]:
+    """Strictly 3-way disjoint, word-order-balanced template prompts per split."""
+    if split == "train":
+        return [
+            wrap_qa(f"Identify the {rel} of {ent}."),
+            wrap_qa(f"For {ent}, identify the {rel}."),
+        ]
+    if split == "cal":
+        return [
+            wrap_qa(f"Under which {rel} is {ent} cataloged?"),
+            wrap_qa(f"In {ent}'s record, what is the {rel}?"),
+        ]
+    if split == "eval":
+        return [
+            wrap_qa(f"What is the {rel} of {ent}?"),
+            wrap_qa(f"Tell me {ent}'s {rel}."),
+        ]
+    raise ValueError(f"Unknown template split {split!r}; expected 'train', 'cal', or 'eval'.")
 
 
 def fit_shard_ingress_gate(
@@ -350,19 +361,27 @@ def fit_shard_ingress_gate(
     cal_tpr_target: float = 0.98,
     batch_size: int = 8,
 ) -> PreBandIngressGate:
-    """Fit a causal `PreBandIngressGate` for arbitrary shard relations strictly on `CAL_NULL` entities."""
+    """Fit a causal `PreBandIngressGate` for arbitrary shard relations strictly on `CAL_NULL` entities.
+
+    Uses symmetric `TRAIN` templates (ZERO `EVAL` leakage!) for both `pos_relations` and
+    `neg_relations`, and defensively excludes any `pos_relations` collision from
+    `DEFAULT_CAL_NEG_RELATIONS`.
+    """
     layer_pre = max(0, int(min(mid_band)) - 1)
     layer_mid = int(max(mid_band))
     layers = [layer_pre, layer_mid] if include_post_tap else [layer_pre]
 
+    pos_rel_set = {str(r).lower() for r in pos_relations}
     pos_prompts: List[str] = []
     neg_prompts: List[str] = []
     for ent in cal_null_entities:
         for rel in pos_relations:
-            pos_prompts.extend(_relation_template_prompts(ent, rel))
+            pos_prompts.extend(_relation_template_prompts(ent, rel, split="train"))
         for rel in neg_relations:
-            neg_prompts.extend(_relation_template_prompts(ent, rel)[:2])
+            neg_prompts.extend(_relation_template_prompts(ent, rel, split="train"))
         for _rel, rf_t, ef_t in DEFAULT_CAL_NEG_RELATIONS:
+            if _rel.lower() in pos_rel_set:
+                continue
             neg_prompts.append(wrap_qa(rf_t.format(ent=ent)))
             neg_prompts.append(wrap_qa(ef_t.format(ent=ent)))
 
@@ -719,25 +738,34 @@ class ShardedCartridgeBank:
             taus.append(float(shard.g_rel_pre.tau_g_logit))
 
         eff_tau = self.tau_g if tau_g is None else float(tau_g)
-        order = np.argsort(-scores, axis=1, kind="stable")
+        taus_arr = np.asarray(taus, dtype=np.float32)
+        if eff_tau is None:
+            rank_scores = scores - taus_arr[None, :]
+        else:
+            rank_scores = scores
+        order = np.argsort(-rank_scores, axis=1, kind="stable")
         top1_idx = order[:, 0]
         top1_score = scores[np.arange(n_q), top1_idx]
+        top1_rank_score = rank_scores[np.arange(n_q), top1_idx]
         if k_s >= 2:
             top2_idx = order[:, 1]
             top2_score = scores[np.arange(n_q), top2_idx]
+            top2_rank_score = rank_scores[np.arange(n_q), top2_idx]
         else:
             top2_idx = np.full((n_q,), -1, dtype=np.int64)
             top2_score = np.full((n_q,), -1e9, dtype=np.float32)
-        margins = top1_score - top2_score
+            top2_rank_score = top2_score
+        margins = top1_rank_score - top2_rank_score
 
         if eff_tau is not None:
             accepted = top1_score >= float(eff_tau)
         else:
-            accepted = np.array([top1_score[i] >= taus[int(top1_idx[i])] for i in range(n_q)], dtype=bool)
+            accepted = top1_rank_score >= 0.0
         routed = np.where(accepted, top1_idx, -1)
 
         return {
             "scores": scores,
+            "adjusted_scores": rank_scores,
             "top1_idx": top1_idx,
             "top2_idx": top2_idx,
             "top1_score": top1_score,
@@ -1057,14 +1085,14 @@ def revoke_single_fact_in_shard(
         seed=seed,
     )
     new_egress = shard.egress
-    if fit_egress and cal_null_anchors and known_ent_neg_anchors:
+    if fit_egress and cal_null_anchors:
         new_egress = fit_local_midband_egress(
             model,
             tok,
             new_cart,
             remaining,
             cal_null_anchors,
-            known_ent_neg_anchors,
+            list(known_ent_neg_anchors),
             f_cal_items,
             batch_size=max(1, min(8, batch_size)),
         )
@@ -1119,16 +1147,21 @@ def benchmark_ktrain_index_scaling(
     n_shards: int = 16,
     n_queries: int = 256,
     *,
-    noise_std: float = 0.35,
+    noise_std: Optional[float] = None,
+    noise_std_levels: Sequence[float] = (0.35, 0.80),
     proj_dim: int = 64,
     seed: int = 7,
 ) -> Dict[str, Any]:
     """Pure-CPU vectorized scaling benchmark for `fp32`, `sign_1bit`, and `jl64` `K_train` scans.
 
-    Simulates paraphrase drift via additive isotropic noise (`noise_std` scaled by `1/sqrt(key_dim)`
-    Wait: since unit vectors have norm 1, `sigma = noise_std / sqrt(key_dim)` gives cosine ~
-    `1 / sqrt(1 + noise_std^2)`!) so `top1_shard_acc` and `ood_auroc` test realistic robustness.
+    Simulates paraphrase drift via additive isotropic noise (`sigma = noise_std / sqrt(key_dim)`
+    gives expected cosine `1 / sqrt(1 + noise_std^2)`) across `noise_std_levels` so `top1_shard_acc`
+    and `ood_auroc` test realistic robustness instead of saturating at 1.000.
     """
+    eff_levels = (float(noise_std),) if noise_std is not None else tuple(float(x) for x in noise_std_levels)
+    if not eff_levels:
+        raise ValueError("noise_std_levels must be non-empty.")
+
     rng = np.random.default_rng(int(seed))
     jl_mat = make_jl_matrix(int(key_dim), proj_dim=int(proj_dim), seed=int(seed))
     results: Dict[str, Any] = {
@@ -1136,10 +1169,10 @@ def benchmark_ktrain_index_scaling(
         "n_shards": int(n_shards),
         "n_queries": int(n_queries),
         "proj_dim": int(proj_dim),
-        "noise_std": float(noise_std),
+        "noise_std": float(eff_levels[0]),
+        "noise_std_levels": [float(x) for x in eff_levels],
         "entries": [],
     }
-    scale_noise = float(noise_std) / math.sqrt(float(key_dim))
     for n_vec in n_vectors_list:
         n_v = int(n_vec)
         base_raw = rng.standard_normal((n_v, int(key_dim))).astype(np.float32)
@@ -1148,90 +1181,107 @@ def benchmark_ktrain_index_scaling(
 
         q_idx = rng.integers(0, n_v, size=int(n_queries))
         q_true_shards = shard_ids[q_idx]
-        q_in_raw = base_fp32[q_idx] + rng.standard_normal((int(n_queries), int(key_dim))).astype(np.float32) * scale_noise
-        q_in_fp32 = _l2_normalize(q_in_raw)
+        unit_noise = rng.standard_normal((int(n_queries), int(key_dim))).astype(np.float32)
         q_ood_fp32 = _l2_normalize(rng.standard_normal((int(n_queries), int(key_dim))).astype(np.float32))
         y_ood = np.concatenate([np.ones(int(n_queries)), np.zeros(int(n_queries))])
 
         raw_bytes = int(base_fp32.nbytes)
-        row: Dict[str, Any] = {"n_vectors": n_v, "modes": {}}
 
-        # 1. fp32 exact cosine
+        # Build each index ONCE per N
         t_b = time.perf_counter()
         idx_fp32 = np.ascontiguousarray(base_fp32, dtype=np.float32)
         build_fp32 = time.perf_counter() - t_b
-        t_s = time.perf_counter()
-        sim_in = q_in_fp32 @ idx_fp32.T
-        scan_fp32 = time.perf_counter() - t_s
-        sim_ood = q_ood_fp32 @ idx_fp32.T
-        top1_vec = np.argmax(sim_in, axis=1)
-        max_in = sim_in[np.arange(int(n_queries)), top1_vec]
-        max_ood = sim_ood.max(axis=1)
-        row["modes"]["fp32"] = {
-            "ram_mb": round(float(idx_fp32.nbytes) / (1024.0 ** 2), 3),
-            "ram_bytes": int(idx_fp32.nbytes),
-            "compression_vs_fp32": round(compression_ratio_bytes(raw_bytes, idx_fp32.nbytes), 2),
-            "build_sec": round(build_fp32, 4),
-            "scan_ms_per_query": round((scan_fp32 * 1000.0) / max(1, int(n_queries)), 4),
-            "top1_vec_acc": round(float(np.mean(top1_vec == q_idx)), 4),
-            "top1_shard_acc": round(float(np.mean(shard_ids[top1_vec] == q_true_shards)), 4),
-            "ood_auroc": round(float(roc_auc_score(y_ood, np.concatenate([max_in, max_ood]))), 4),
-            "collision_rate": round(_measure_collision_rate_cos(idx_fp32, seed=seed), 5),
-        }
-        del sim_in, sim_ood
+        coll_fp32 = round(_measure_collision_rate_cos(idx_fp32, seed=seed), 5)
 
-        # 2. sign_1bit packed uint8 XOR/popcount LUT
         t_b = time.perf_counter()
         idx_1b = pack_1bit_sign(base_fp32)
         build_1b = time.perf_counter() - t_b
-        q_in_1b = pack_1bit_sign(q_in_fp32)
         q_ood_1b = pack_1bit_sign(q_ood_fp32)
-        t_s = time.perf_counter()
-        sim_in_1b = hamming_cosine_approx(q_in_1b, idx_1b, dim=int(key_dim))
-        scan_1b = time.perf_counter() - t_s
-        sim_ood_1b = hamming_cosine_approx(q_ood_1b, idx_1b, dim=int(key_dim))
-        top1_vec_1b = np.argmax(sim_in_1b, axis=1)
-        max_in_1b = sim_in_1b[np.arange(int(n_queries)), top1_vec_1b]
-        max_ood_1b = sim_ood_1b.max(axis=1)
-        row["modes"]["sign_1bit"] = {
-            "ram_mb": round(float(idx_1b.nbytes) / (1024.0 ** 2), 3),
-            "ram_bytes": int(idx_1b.nbytes),
-            "compression_vs_fp32": round(compression_ratio_bytes(raw_bytes, idx_1b.nbytes), 2),
-            "build_sec": round(build_1b, 4),
-            "scan_ms_per_query": round((scan_1b * 1000.0) / max(1, int(n_queries)), 4),
-            "top1_vec_acc": round(float(np.mean(top1_vec_1b == q_idx)), 4),
-            "top1_shard_acc": round(float(np.mean(shard_ids[top1_vec_1b] == q_true_shards)), 4),
-            "ood_auroc": round(float(roc_auc_score(y_ood, np.concatenate([max_in_1b, max_ood_1b]))), 4),
-            "collision_rate": round(_measure_collision_rate_1bit(idx_1b, int(key_dim), seed=seed), 5),
-        }
-        del sim_in_1b, sim_ood_1b
+        coll_1b = round(_measure_collision_rate_1bit(idx_1b, int(key_dim), seed=seed), 5)
 
-        # 3. jl64 float16
         t_b = time.perf_counter()
         idx_jl = project_jl64(base_fp32, jl_mat)
         build_jl = time.perf_counter() - t_b
-        q_in_jl = project_jl64(q_in_fp32, jl_mat).astype(np.float32)
         q_ood_jl = project_jl64(q_ood_fp32, jl_mat).astype(np.float32)
-        t_s = time.perf_counter()
-        idx_jl_f32 = idx_jl.astype(np.float32)
-        sim_in_jl = q_in_jl @ idx_jl_f32.T
-        scan_jl = time.perf_counter() - t_s
-        sim_ood_jl = q_ood_jl @ idx_jl_f32.T
-        top1_vec_jl = np.argmax(sim_in_jl, axis=1)
-        max_in_jl = sim_in_jl[np.arange(int(n_queries)), top1_vec_jl]
-        max_ood_jl = sim_ood_jl.max(axis=1)
-        row["modes"]["jl64"] = {
-            "ram_mb": round(float(idx_jl.nbytes) / (1024.0 ** 2), 3),
-            "ram_bytes": int(idx_jl.nbytes),
-            "compression_vs_fp32": round(compression_ratio_bytes(raw_bytes, idx_jl.nbytes), 2),
-            "build_sec": round(build_jl, 4),
-            "scan_ms_per_query": round((scan_jl * 1000.0) / max(1, int(n_queries)), 4),
-            "top1_vec_acc": round(float(np.mean(top1_vec_jl == q_idx)), 4),
-            "top1_shard_acc": round(float(np.mean(shard_ids[top1_vec_jl] == q_true_shards)), 4),
-            "ood_auroc": round(float(roc_auc_score(y_ood, np.concatenate([max_in_jl, max_ood_jl]))), 4),
-            "collision_rate": round(_measure_collision_rate_cos(idx_jl_f32, seed=seed), 5),
-        }
-        del sim_in_jl, sim_ood_jl, idx_jl_f32
+        idx_jl_f32_coll = idx_jl.astype(np.float32)
+        coll_jl = round(_measure_collision_rate_cos(idx_jl_f32_coll, seed=seed), 5)
+        del idx_jl_f32_coll
 
-        results["entries"].append(row)
+        # Precompute OOD scores once per index (independent of noise_std)
+        max_ood_fp32 = (q_ood_fp32 @ idx_fp32.T).max(axis=1)
+        max_ood_1b = hamming_cosine_approx(q_ood_1b, idx_1b, dim=int(key_dim)).max(axis=1)
+        max_ood_jl = (q_ood_jl @ idx_jl.astype(np.float32).T).max(axis=1)
+
+        by_noise: Dict[str, Dict[str, Any]] = {}
+        for ns in eff_levels:
+            scale_noise = float(ns) / math.sqrt(float(key_dim))
+            q_in_fp32 = _l2_normalize(base_fp32[q_idx] + unit_noise * scale_noise)
+
+            # fp32
+            t_s = time.perf_counter()
+            sim_in = q_in_fp32 @ idx_fp32.T
+            scan_fp32 = time.perf_counter() - t_s
+            top1_vec = np.argmax(sim_in, axis=1)
+            max_in = sim_in[np.arange(int(n_queries)), top1_vec]
+            m_fp32 = {
+                "ram_mb": round(float(idx_fp32.nbytes) / (1024.0 ** 2), 3),
+                "ram_bytes": int(idx_fp32.nbytes),
+                "compression_vs_fp32": round(compression_ratio_bytes(raw_bytes, idx_fp32.nbytes), 2),
+                "build_sec": round(build_fp32, 4),
+                "scan_ms_per_query": round((scan_fp32 * 1000.0) / max(1, int(n_queries)), 4),
+                "top1_vec_acc": round(float(np.mean(top1_vec == q_idx)), 4),
+                "top1_shard_acc": round(float(np.mean(shard_ids[top1_vec] == q_true_shards)), 4),
+                "ood_auroc": round(float(roc_auc_score(y_ood, np.concatenate([max_in, max_ood_fp32]))), 4),
+                "collision_rate": coll_fp32,
+            }
+            del sim_in
+
+            # sign_1bit packed uint8 XOR/popcount LUT
+            q_in_1b = pack_1bit_sign(q_in_fp32)
+            t_s = time.perf_counter()
+            sim_in_1b = hamming_cosine_approx(q_in_1b, idx_1b, dim=int(key_dim))
+            scan_1b = time.perf_counter() - t_s
+            top1_vec_1b = np.argmax(sim_in_1b, axis=1)
+            max_in_1b = sim_in_1b[np.arange(int(n_queries)), top1_vec_1b]
+            m_1b = {
+                "ram_mb": round(float(idx_1b.nbytes) / (1024.0 ** 2), 3),
+                "ram_bytes": int(idx_1b.nbytes),
+                "compression_vs_fp32": round(compression_ratio_bytes(raw_bytes, idx_1b.nbytes), 2),
+                "build_sec": round(build_1b, 4),
+                "scan_ms_per_query": round((scan_1b * 1000.0) / max(1, int(n_queries)), 4),
+                "top1_vec_acc": round(float(np.mean(top1_vec_1b == q_idx)), 4),
+                "top1_shard_acc": round(float(np.mean(shard_ids[top1_vec_1b] == q_true_shards)), 4),
+                "ood_auroc": round(float(roc_auc_score(y_ood, np.concatenate([max_in_1b, max_ood_1b]))), 4),
+                "collision_rate": coll_1b,
+            }
+            del sim_in_1b
+
+            # jl64 float16
+            q_in_jl = project_jl64(q_in_fp32, jl_mat).astype(np.float32)
+            t_s = time.perf_counter()
+            idx_jl_f32 = idx_jl.astype(np.float32)
+            sim_in_jl = q_in_jl @ idx_jl_f32.T
+            scan_jl = time.perf_counter() - t_s
+            top1_vec_jl = np.argmax(sim_in_jl, axis=1)
+            max_in_jl = sim_in_jl[np.arange(int(n_queries)), top1_vec_jl]
+            m_jl = {
+                "ram_mb": round(float(idx_jl.nbytes) / (1024.0 ** 2), 3),
+                "ram_bytes": int(idx_jl.nbytes),
+                "compression_vs_fp32": round(compression_ratio_bytes(raw_bytes, idx_jl.nbytes), 2),
+                "build_sec": round(build_jl, 4),
+                "scan_ms_per_query": round((scan_jl * 1000.0) / max(1, int(n_queries)), 4),
+                "top1_vec_acc": round(float(np.mean(top1_vec_jl == q_idx)), 4),
+                "top1_shard_acc": round(float(np.mean(shard_ids[top1_vec_jl] == q_true_shards)), 4),
+                "ood_auroc": round(float(roc_auc_score(y_ood, np.concatenate([max_in_jl, max_ood_jl]))), 4),
+                "collision_rate": coll_jl,
+            }
+            del sim_in_jl, idx_jl_f32
+            by_noise[f"{ns:.2f}"] = {"fp32": m_fp32, "sign_1bit": m_1b, "jl64": m_jl}
+
+        first_key = f"{eff_levels[0]:.2f}"
+        results["entries"].append({
+            "n_vectors": n_v,
+            "modes": by_noise[first_key],
+            "by_noise_std": by_noise,
+        })
     return results

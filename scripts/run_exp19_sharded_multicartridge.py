@@ -27,6 +27,7 @@ Saves `reports/exp19_sharded_multicartridge_{tag}.json` after validating `bad_fi
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import math
 import sys
@@ -81,11 +82,12 @@ DISJOINT_RELATION_PAIRS: Tuple[Tuple[str, str], ...] = (
     ("guild", "crest"),
     ("seal", "token"),
     ("order", "sigil"),
-    ("house", "motto"),
+    ("house", "vow"),
     ("ward", "march"),
     ("pact", "oath"),
 )
 OVERLAP_RELATIONS: Tuple[str, str] = ("emblem", "relic")
+UNSEEN_OFF_SCHEMA_RELATIONS: Tuple[str, ...] = ("patron", "harbor", "anthem", "quarry", "beacon")
 
 
 def _parse_int_list(raw: str) -> List[int]:
@@ -185,33 +187,93 @@ def _make_shard_facts(
     return facts
 
 
-def _facts_to_mcq(facts: Sequence[AtomicFact], *, prefix: str, split: str = "eval") -> List[MCQItem]:
+def _known_ent_neg_anchors_from_facts(
+    facts: Sequence[AtomicFact],
+    limit: int,
+    *,
+    exclude_entities: Sequence[str] = (),
+) -> List[str]:
+    """Safely extract unique entity strings before calling `build_known_ent_cal_neg_anchors`."""
+    excl = {str(e) for e in exclude_entities}
+    ents = [e for e in dict.fromkeys(f.entity for f in facts) if e not in excl][: int(limit)]
+    assert all(isinstance(e, str) for e in ents), "Known-entity negative anchor inputs must be strings!"
+    return build_known_ent_cal_neg_anchors(ents) if ents else []
+
+
+def _facts_to_mcq(
+    facts: Sequence[AtomicFact],
+    *,
+    prefix: str,
+    split: str = "eval",
+    all_templates: bool = False,
+) -> List[MCQItem]:
     items: List[MCQItem] = []
+    idx = 0
     for i, f in enumerate(facts):
-        p = f.eval_qa_prompts[i % len(f.eval_qa_prompts)] if split == "eval" else f.cal_qa_prompts[i % len(f.cal_qa_prompts)]
-        items.append(MCQItem(
-            item_id=f"{prefix}_{i}_{f.entity}_{f.relation}",
-            regime="IN_DB",
-            subtype=f.relation,
-            prompt=p,
-            target=f.value,
-            distractors=f.distractors,
-            entities=(f.entity,),
-            metadata={"world": f.world, "fact_id": f"{f.entity}:{f.relation}"},
-        ))
+        t_list = f.eval_qa_prompts if split == "eval" else (f.cal_qa_prompts if split == "cal" else f.train_qa_prompts)
+        if all_templates:
+            for ti, p in enumerate(t_list):
+                items.append(MCQItem(
+                    item_id=f"{prefix}_{idx}_{f.entity}_{f.relation}_t{ti}",
+                    regime="IN_DB",
+                    subtype=f.relation,
+                    prompt=p,
+                    target=f.value,
+                    distractors=f.distractors,
+                    entities=(f.entity,),
+                    metadata={"world": f.world, "fact_id": f"{f.entity}:{f.relation}", "template_idx": ti},
+                ))
+                idx += 1
+        else:
+            # Break parity confound between alternating relation index (i % 2) and template index
+            t_idx = (i // 2) % len(t_list)
+            items.append(MCQItem(
+                item_id=f"{prefix}_{i}_{f.entity}_{f.relation}",
+                regime="IN_DB",
+                subtype=f.relation,
+                prompt=t_list[t_idx],
+                target=f.value,
+                distractors=f.distractors,
+                entities=(f.entity,),
+                metadata={"world": f.world, "fact_id": f"{f.entity}:{f.relation}", "template_idx": t_idx},
+            ))
     return items
 
 
-def _make_ood_prompts(entities: Sequence[str], rel_pair: Tuple[str, str], n_total: int) -> List[str]:
+def _make_split_prompts(
+    entities: Sequence[str],
+    relations: Sequence[str],
+    n_total: int,
+    *,
+    split: str = "eval",
+) -> List[str]:
+    """Balanced rel-first / ent-first prompts strictly scoped to `split` (`train` | `cal` | `eval`)."""
+    n_rel = max(1, len(relations))
     prompts: List[str] = []
     for i in range(int(n_total)):
         ent = str(entities[i % len(entities)])
-        rel = rel_pair[i % len(rel_pair)]
-        if i % 2 == 0:
-            prompts.append(wrap_qa(f"What is the {rel} of {ent}?"))
+        rel = str(relations[i % n_rel])
+        t_idx = (i // n_rel) % 2
+        if split == "train":
+            p = f"Identify the {rel} of {ent}." if t_idx == 0 else f"For {ent}, identify the {rel}."
+        elif split == "cal":
+            p = f"Under which {rel} is {ent} cataloged?" if t_idx == 0 else f"In {ent}'s record, what is the {rel}?"
+        elif split == "eval":
+            p = f"What is the {rel} of {ent}?" if t_idx == 0 else f"Tell me {ent}'s {rel}."
         else:
-            prompts.append(wrap_qa(f"Tell me {ent}'s {rel}."))
+            raise ValueError(f"Unknown split {split!r}; expected 'train', 'cal', or 'eval'.")
+        prompts.append(wrap_qa(p))
     return prompts
+
+
+def _make_ood_prompts(
+    entities: Sequence[str],
+    rel_pair: Sequence[str],
+    n_total: int,
+    *,
+    split: str = "eval",
+) -> List[str]:
+    return _make_split_prompts(entities, rel_pair, n_total, split=split)
 
 
 def assert_zero_overlap(
@@ -221,6 +283,8 @@ def assert_zero_overlap(
     cal_null_ents: Sequence[str],
     ood_ents: Sequence[str],
     ood_prompts: Sequence[str],
+    cal_ood_ents: Sequence[str] = (),
+    cal_ood_prompts: Sequence[str] = (),
 ) -> Dict[str, Any]:
     """Strict zero-leakage audit across entities, relations (Regime 4A), and prompt splits."""
     issues: List[str] = []
@@ -259,9 +323,17 @@ def assert_zero_overlap(
             issues.append(f"{label}: IN_DB/CAL_NULL entity overlap")
         if all_ents & set(ood_ents):
             issues.append(f"{label}: IN_DB/OOD entity overlap")
+        if cal_ood_ents and (all_ents & set(cal_ood_ents)):
+            issues.append(f"{label}: IN_DB/CAL_OOD entity overlap")
         ood_set = set(ood_prompts)
         if (train_p | cal_p | eval_p) & ood_set:
             issues.append(f"{label}: IN_DB/OOD prompt overlap")
+        if cal_ood_prompts:
+            cal_ood_set = set(cal_ood_prompts)
+            if (train_p | cal_p | eval_p) & cal_ood_set:
+                issues.append(f"{label}: IN_DB/CAL_OOD prompt overlap")
+            if ood_set & cal_ood_set:
+                issues.append(f"{label}: OOD/CAL_OOD prompt overlap")
         return {
             "n_shards": len(shards_map),
             "n_entities": len(all_ents),
@@ -275,6 +347,10 @@ def assert_zero_overlap(
     info_4b = _check_group("regime_4b_overlap", overlap_shards, check_rel_disjoint=False)
     if set(cal_null_ents) & set(ood_ents):
         issues.append("CAL_NULL / OOD entity overlap")
+    if cal_ood_ents and (set(cal_null_ents) & set(cal_ood_ents)):
+        issues.append("CAL_NULL / CAL_OOD entity overlap")
+    if cal_ood_ents and (set(ood_ents) & set(cal_ood_ents)):
+        issues.append("OOD / CAL_OOD entity overlap")
     return {
         "all_clean": len(issues) == 0,
         "issues": issues,
@@ -282,7 +358,88 @@ def assert_zero_overlap(
         "regime_4b": info_4b,
         "n_cal_null_entities": len(cal_null_ents),
         "n_ood_entities": len(ood_ents),
+        "n_cal_ood_entities": len(cal_ood_ents),
     }
+
+
+@torch.no_grad()
+def _per_passage_nll_and_toks(
+    model: Any,
+    tok: Any,
+    passages: Sequence[str],
+    *,
+    skip_first_tokens: int = 2,
+    batch_size: int = 4,
+) -> List[Tuple[float, int]]:
+    """Return exact `(sum_nll, n_valid_tokens)` per passage, matching `evaluate_perplexity`."""
+    import torch.nn.functional as F
+
+    pad_id = tok.pad_token_id if getattr(tok, "pad_token_id", None) is not None else 0
+    dev = get_model_device(model)
+    out: List[Tuple[float, int]] = [(0.0, 0)] * len(passages)
+    seqs = [tok.encode(t, add_special_tokens=True) for t in passages]
+    valid_idxs = [i for i, s in enumerate(seqs) if len(s) > skip_first_tokens + 1]
+    eff_bs = max(1, int(batch_size))
+    for st in range(0, len(valid_idxs), eff_bs):
+        b_idxs = valid_idxs[st : st + eff_bs]
+        batch = [seqs[i] for i in b_idxs]
+        max_len = max(len(s) for s in batch)
+        input_ids = torch.full((len(batch), max_len), pad_id, dtype=torch.long)
+        attn_mask = torch.zeros((len(batch), max_len), dtype=torch.long)
+        labels = torch.full((len(batch), max_len), -100, dtype=torch.long)
+        for bi, s in enumerate(batch):
+            input_ids[bi, : len(s)] = torch.tensor(s, dtype=torch.long)
+            attn_mask[bi, : len(s)] = 1
+            labels[bi, skip_first_tokens : len(s)] = torch.tensor(s[skip_first_tokens:], dtype=torch.long)
+        try:
+            logits = model(input_ids=input_ids.to(dev), attention_mask=attn_mask.to(dev), use_cache=False).logits[:, :-1, :]
+        except TypeError:
+            logits = model(input_ids=input_ids.to(dev), attention_mask=attn_mask.to(dev)).logits[:, :-1, :]
+        l_dev = logits.device
+        for bi, gi in enumerate(b_idxs):
+            tgt = labels[bi, 1:].to(l_dev)
+            mask = tgt != -100
+            if not torch.any(mask):
+                continue
+            nll = float(F.cross_entropy(logits[bi, mask, :].float(), tgt[mask], reduction="sum").item())
+            out[gi] = (nll, int(mask.sum().item()))
+    return out
+
+
+def _compute_exact_gated_ppl_ratio(
+    model: Any,
+    tok: Any,
+    shards: Sequence[ShardEntry],
+    passages: Sequence[str],
+    accepted_mask: Sequence[bool],
+    top1_idx: Sequence[int],
+    base_nll_toks: Sequence[Tuple[float, int]],
+    base_ppl: float,
+) -> float:
+    """Exact corpus token-weighted gated perplexity ratio: `exp(sum NLL / sum toks) / base_ppl`."""
+    if not passages or base_ppl <= 0.0:
+        return 1.0
+    tot_nll = 0.0
+    tot_toks = 0
+    grouped: Dict[int, List[int]] = {}
+    for pi in range(len(passages)):
+        if bool(accepted_mask[pi]):
+            grouped.setdefault(int(top1_idx[pi]), []).append(pi)
+        else:
+            bn, bt = base_nll_toks[pi]
+            tot_nll += bn
+            tot_toks += bt
+    for sid, p_idxs in grouped.items():
+        sub_p = [passages[i] for i in p_idxs]
+        with mount_single_shard(model, shards[sid]):
+            m_nt = _per_passage_nll_and_toks(model, tok, sub_p, batch_size=max(1, min(4, len(sub_p))))
+        for mn, mt in m_nt:
+            tot_nll += mn
+            tot_toks += mt
+    if tot_toks <= 0:
+        return 1.0
+    gated_ppl = math.exp(tot_nll / float(tot_toks))
+    return float(gated_ppl / max(base_ppl, 1e-6))
 
 
 def _baseline_probe_logits(model: Any, tok: Any, probe_prompt: str) -> torch.Tensor:
@@ -398,7 +555,7 @@ def _compile_shard(
     )
     g_rel = None
     if fit_g_rel and cal_null_ents:
-        cal_pos_p = [f.cal_qa_prompts[0] for f in facts if f.cal_qa_prompts]
+        cal_pos_p = [f.cal_qa_prompts[i % len(f.cal_qa_prompts)] for i, f in enumerate(facts) if f.cal_qa_prompts]
         g_rel = fit_shard_ingress_gate(
             model,
             tok,
@@ -444,9 +601,10 @@ def _select_eval_subset(
 def _select_cal_in_prompts(shards_facts: Sequence[Sequence[AtomicFact]], cal_per_shard: int) -> List[str]:
     out: List[str] = []
     for flist in shards_facts:
-        for f in flist[: max(1, int(cal_per_shard))]:
+        for i, f in enumerate(flist[: max(1, int(cal_per_shard))]):
             if f.cal_qa_prompts:
-                out.append(f.cal_qa_prompts[0])
+                t_idx = (i // 2) % len(f.cal_qa_prompts)
+                out.append(f.cal_qa_prompts[t_idx])
     return out
 
 
@@ -459,6 +617,7 @@ def _evaluate_overlap_k(
     ood_prompts: Sequence[str],
     cal_ood_prompts: Sequence[str],
     prose_passages: Sequence[str],
+    base_nll_toks: Sequence[Tuple[float, int]],
     base_ppl: float,
     probe_prompt: str,
     base_probe_logits: torch.Tensor,
@@ -470,13 +629,13 @@ def _evaluate_overlap_k(
     eval_items, eval_prompts, true_sids = _select_eval_subset(shards_facts, eval_per_shard)
     cal_in_prompts = _select_cal_in_prompts(shards_facts, max(2, eval_per_shard // 2))
     n_ev = len(eval_items)
-    n_ood = len(ood_prompts)
 
-    # Single bare forward pass cache for EVAL, OOD, CAL_IN, CAL_OOD
+    # Single bare forward pass cache for EVAL, OOD, CAL_IN, CAL_OOD, and prose (hoisted above KTRAIN_MODES loop!)
     ev_cache = bank.extract_query_cache(model, tok, eval_prompts, pre_layer=None, batch_size=batch_size)
     ood_cache = bank.extract_query_cache(model, tok, ood_prompts, pre_layer=None, batch_size=batch_size)
     cal_in_cache = bank.extract_query_cache(model, tok, cal_in_prompts, pre_layer=None, batch_size=batch_size)
     cal_ood_cache = bank.extract_query_cache(model, tok, cal_ood_prompts, pre_layer=None, batch_size=batch_size)
+    prose_cache = bank.extract_query_cache(model, tok, prose_passages, pre_layer=None, batch_size=max(1, min(4, batch_size)))
 
     out: Dict[str, Any] = {
         "k": k_val,
@@ -510,7 +669,7 @@ def _evaluate_overlap_k(
         tau_val = float(tau_info["tau_shard"])
         bank.tau_shard_by_mode[kt_mode] = tau_val
 
-        # ktrain_top1
+        # ktrain_top1 (apples-to-apples egress-gated metrics!)
         ev_r1 = bank.route_with_egress_fallback(
             model, tok, ev_cache, mode=kt_mode, tau_shard=tau_val,
             allow_top2_fallback=False, special_ids=special_ids, batch_size=max(1, min(8, batch_size)),
@@ -519,31 +678,32 @@ def _evaluate_overlap_k(
             model, tok, ood_cache, mode=kt_mode, tau_shard=tau_val,
             allow_top2_fallback=False, special_ids=special_ids, batch_size=max(1, min(8, batch_size)),
         )
+        raw_top1_acc = float(np.mean([int(ev_r1["routing"]["top1_idx"][i]) == int(true_sids[i]) for i in range(n_ev)])) if n_ev else 0.0
+        final_hit_ok_1 = [bool(ev_r1["final_hit"][i]) and (int(ev_r1["final_shard_idx"][i]) == int(true_sids[i])) for i in range(n_ev)]
         m1 = _eval_routed_mcq_and_bleed(
             model, tok, bank.shards, eval_items, true_sids,
-            ev_r1["routing"]["top1_idx"], ev_r1["routing"]["accepted"],
+            np.where(ev_r1["final_hit"], ev_r1["final_shard_idx"], -1),
+            ev_r1["final_hit"],
             batch_size=batch_size,
         )
-        # L_ppl_ratio on prose gated by tau_shard
-        prose_cache = bank.extract_query_cache(model, tok, prose_passages, pre_layer=None, batch_size=max(1, min(4, batch_size)))
         prose_sc = bank.score_shards_ktrain(prose_cache, mode=kt_mode, tau_shard=tau_val)
-        nll_ratios: List[float] = []
-        for pi, ptxt in enumerate(prose_passages):
-            if prose_sc["accepted"][pi]:
-                with mount_single_shard(model, bank.shards[int(prose_sc["top1_idx"][pi])]):
-                    p_val = evaluate_perplexity(model, tok, [ptxt], batch_size=1)
-                nll_ratios.append(p_val / max(base_ppl, 1e-6) if base_ppl > 0 else 1.0)
-            else:
-                nll_ratios.append(1.0)
+        ppl_ratio_1 = _compute_exact_gated_ppl_ratio(
+            model, tok, bank.shards, prose_passages,
+            prose_sc["accepted"], prose_sc["top1_idx"],
+            base_nll_toks, base_ppl,
+        )
         rst1 = measure_restore_diff(model, tok, probe_prompt, base_probe_logits)
 
         out["modes"][f"ktrain_top1_{kt_mode}"] = {
             **m1,
+            "top1_routing_acc": round(raw_top1_acc, 4),
+            "final_correct_shard_hit_rate": round(float(np.mean(final_hit_ok_1)), 4) if n_ev else 0.0,
             "tau_info": tau_info,
-            "egress_hit_rate_in_db": round(float(np.mean(ev_r1["final_hit"])), 4),
+            "tau_accept_rate_in_db": round(float(np.mean(ev_r1["routing"]["accepted"])), 4) if n_ev else 0.0,
+            "egress_hit_rate_in_db": round(float(np.mean(ev_r1["final_hit"])), 4) if n_ev else 0.0,
             "ood_abstain_rate": round(float(np.mean(~ood_r1["final_hit"])), 4),
             "ood_tau_reject_rate": round(float(np.mean(~ood_r1["routing"]["accepted"])), 4),
-            "l_ppl_ratio": round(float(np.mean(nll_ratios)), 4) if nll_ratios else 1.0,
+            "l_ppl_ratio": round(ppl_ratio_1, 4),
             "ktrain_ram_kb": bank.total_ktrain_kb(kt_mode),
             "total_fp16_kb": round(bank.total_fp16_kb() + bank.total_ktrain_kb(kt_mode), 2),
             "scan_ms_per_query": round(float(ev_r1["routing"]["scan_ms_per_query"]), 4),
@@ -551,7 +711,7 @@ def _evaluate_overlap_k(
             "restore_diff": round(rst1, 8),
         }
 
-        # ktrain_top2_fallback
+        # ktrain_top2_fallback (same apples-to-apples egress-gated metrics + separate raw top1_routing_acc!)
         ev_r2 = bank.route_with_egress_fallback(
             model, tok, ev_cache, mode=kt_mode, tau_shard=tau_val,
             allow_top2_fallback=True, special_ids=special_ids, batch_size=max(1, min(8, batch_size)),
@@ -570,9 +730,12 @@ def _evaluate_overlap_k(
         rst2 = measure_restore_diff(model, tok, probe_prompt, base_probe_logits)
         out["modes"][f"ktrain_top2_fallback_{kt_mode}"] = {
             **m2,
-            "top2_fallback_rate": round(float(np.mean(ev_r2["top2_used"])), 4),
-            "final_correct_shard_hit_rate": round(float(np.mean(fb_ok)), 4),
+            "top1_routing_acc": round(raw_top1_acc, 4),
+            "top2_fallback_rate": round(float(np.mean(ev_r2["top2_used"])), 4) if n_ev else 0.0,
+            "final_correct_shard_hit_rate": round(float(np.mean(fb_ok)), 4) if n_ev else 0.0,
+            "egress_hit_rate_in_db": round(float(np.mean(ev_r2["final_hit"])), 4) if n_ev else 0.0,
             "ood_abstain_rate": round(float(np.mean(~ood_r2["final_hit"])), 4),
+            "l_ppl_ratio": round(ppl_ratio_1, 4),
             "ktrain_ram_kb": bank.total_ktrain_kb(kt_mode),
             "ms_per_query": round(float(ev_r2["ms_per_query"]), 3),
             "restore_diff": round(rst2, 8),
@@ -634,7 +797,9 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
     prose_passages = list(bench["L_eval"][: (4 if args.smoke else 12)])
     anchor_texts = list(bench["L_cal"][: (4 if args.smoke else 16)]) + [it.prompt for it in bench["R_cal"][: (4 if args.smoke else 16)]]
     f_cal_items = list(bench["F_cal"][: (4 if args.smoke else 16)])
-    base_ppl = evaluate_perplexity(model, tok, prose_passages, batch_size=max(1, min(4, micro_batch)))
+    base_nll_toks = _per_passage_nll_and_toks(model, tok, prose_passages, batch_size=max(1, min(4, micro_batch)))
+    tot_base_toks = sum(bt for _bn, bt in base_nll_toks)
+    base_ppl = math.exp(sum(bn for bn, _bt in base_nll_toks) / max(1, tot_base_toks)) if tot_base_toks > 0 else 0.0
     probe_prompt = prose_passages[0]
     base_probe_logits = _baseline_probe_logits(model, tok, probe_prompt)
 
@@ -654,11 +819,12 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
     cal_ood_ents = all_ents[cursor : cursor + n_cal_ood_ents]; cursor += n_cal_ood_ents
 
     vocab = _select_value_pool(tok, 256, seed=int(args.seed))
-    ood_prompts = _make_ood_prompts(ood_ents, OVERLAP_RELATIONS, ood_n)
-    cal_ood_prompts = _make_ood_prompts(cal_ood_ents, OVERLAP_RELATIONS, ood_n)
+    ood_prompts = _make_ood_prompts(ood_ents, OVERLAP_RELATIONS, ood_n, split="eval")
+    cal_ood_prompts = _make_ood_prompts(cal_ood_ents, OVERLAP_RELATIONS, ood_n, split="cal")
 
-    cal_null_anchors = _make_ood_prompts(cal_null_ents, OVERLAP_RELATIONS, max(4, len(cal_null_ents) * 2))
-    null_anchor_texts = cal_null_anchors[: (4 if args.smoke else 16)]
+    # Strict 3-way template split: TRAIN for cartridge null anchors, CAL for egress calibration!
+    cal_null_anchors = _make_split_prompts(cal_null_ents, OVERLAP_RELATIONS, max(4, len(cal_null_ents) * 2), split="cal")
+    null_anchor_texts = _make_split_prompts(cal_null_ents, OVERLAP_RELATIONS, 4 if args.smoke else 16, split="train")
 
     # Build fact pools for Regime 4A and Regime 4B
     disjoint_facts_map: Dict[int, List[AtomicFact]] = {}
@@ -678,13 +844,23 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
         )
 
     # Strict zero-overlap audit
-    all_4a_ood = _make_ood_prompts(ood_ents, DISJOINT_RELATION_PAIRS[0], ood_n)
+    all_4a_ood = [
+        wrap_qa(
+            f"What is the {DISJOINT_RELATION_PAIRS[i % k_max_4a][(i // k_max_4a) % 2]} of {ood_ents[i % len(ood_ents)]}?"
+            if ((i // (2 * k_max_4a)) % 2 == 0)
+            else f"Tell me {ood_ents[i % len(ood_ents)]}'s {DISJOINT_RELATION_PAIRS[i % k_max_4a][(i // k_max_4a) % 2]}."
+        )
+        for i in range(ood_n)
+    ]
+    off_schema_prompts = _make_split_prompts(ood_ents, UNSEEN_OFF_SCHEMA_RELATIONS, ood_n, split="eval")
     audit = assert_zero_overlap(
         disjoint_shards=disjoint_facts_map,
         overlap_shards=overlap_facts_map,
         cal_null_ents=cal_null_ents,
         ood_ents=ood_ents,
-        ood_prompts=list(ood_prompts) + list(all_4a_ood),
+        ood_prompts=list(ood_prompts) + list(all_4a_ood) + list(off_schema_prompts),
+        cal_ood_ents=cal_ood_ents,
+        cal_ood_prompts=cal_ood_prompts,
     )
     assert audit["all_clean"], f"Zero-overlap audit failed: {audit['issues']}"
 
@@ -696,6 +872,7 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
     jl_down = make_jl_matrix(d_ff, proj_dim=64, seed=int(args.seed))
     train_bs = max(1, min(int(eff_batch), int(micro_batch)))
     lr_main = 2.5e-3
+    kn_limit = 2 if args.smoke else 16
 
     # ------------------------------------------------------------------
     # Regime 4A — Disjoint-Schema Shards (K in k_grid_4a)
@@ -704,11 +881,13 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
     for sid in range(k_max_4a):
         rel_pair = DISJOINT_RELATION_PAIRS[sid]
         neg_rels = [r for j in range(k_max_4a) if j != sid for r in DISJOINT_RELATION_PAIRS[j]]
-        kn_neg = build_known_ent_cal_neg_anchors(disjoint_facts_map[sid][: (2 if args.smoke else 16)])
+        kn_neg = _known_ent_neg_anchors_from_facts(disjoint_facts_map[sid], kn_limit)
+        sh_null_train = _make_split_prompts(cal_null_ents, rel_pair, 4 if args.smoke else 16, split="train")
+        sh_cal_null = _make_split_prompts(cal_null_ents, rel_pair, max(4, len(cal_null_ents) * 2), split="cal")
         sh = _compile_shard(
             model, tok, sid, f"4a_s{sid}_{rel_pair[0]}_{rel_pair[1]}",
             disjoint_facts_map[sid], rel_pair, mid_layers,
-            anchor_texts, null_anchor_texts, cal_null_anchors, kn_neg, f_cal_items,
+            anchor_texts, sh_null_train, sh_cal_null, kn_neg, f_cal_items,
             arch=primary_arch, rank=primary_rank, epochs=epochs, lr=lr_main, kl_weight=2.5,
             batch_size=train_bs, jl_mat=jl_primary, seed=int(args.seed) + 1000 + sid,
             fit_g_rel=True, cal_null_ents=cal_null_ents, neg_relations=neg_rels, bench=bench,
@@ -721,45 +900,76 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
         sub_facts = [disjoint_facts_map[i] for i in range(k_val)]
         ev_items, ev_prompts, true_sids = _select_eval_subset(sub_facts, eval_per_shard)
         ood_4a_prompts = [
-            wrap_qa(f"What is the {DISJOINT_RELATION_PAIRS[i % k_val][i % 2]} of {ood_ents[i % len(ood_ents)]}?")
+            wrap_qa(
+                f"What is the {DISJOINT_RELATION_PAIRS[i % k_val][(i // k_val) % 2]} of {ood_ents[i % len(ood_ents)]}?"
+                if ((i // (2 * k_val)) % 2 == 0)
+                else f"Tell me {ood_ents[i % len(ood_ents)]}'s {DISJOINT_RELATION_PAIRS[i % k_val][(i // k_val) % 2]}."
+            )
             for i in range(ood_n)
         ]
         ev_cache = bank_4a.extract_query_cache(model, tok, ev_prompts, key_layers=[], batch_size=train_bs)
         ood_cache = bank_4a.extract_query_cache(model, tok, ood_4a_prompts, key_layers=[], batch_size=train_bs)
+        off_cache = bank_4a.extract_query_cache(model, tok, off_schema_prompts, key_layers=[], batch_size=train_bs)
         r_ev = bank_4a.route_g_rel_disjoint(ev_cache)
         r_ood = bank_4a.route_g_rel_disjoint(ood_cache)
+        r_off = bank_4a.route_g_rel_disjoint(off_cache)
+
+        # Full Ingress + Egress checks on accepted EV and OOD queries (fixes MUST_FIX #3!)
+        def _run_4a_egress(prompts_seq: Sequence[str], routing_res: Dict[str, Any]) -> np.ndarray:
+            hits = np.zeros((len(prompts_seq),), dtype=bool)
+            by_shard: Dict[int, List[int]] = {}
+            for qi in range(len(prompts_seq)):
+                if routing_res["accepted"][qi]:
+                    by_shard.setdefault(int(routing_res["top1_idx"][qi]), []).append(qi)
+            for si, q_idxs in by_shard.items():
+                eg = bank_4a.run_egress_check(
+                    model, tok, bank_4a.shards[si],
+                    [prompts_seq[qi] for qi in q_idxs],
+                    special_ids=special_ids, batch_size=max(1, min(8, train_bs)),
+                )
+                for li, qi in enumerate(q_idxs):
+                    hits[qi] = bool(eg["is_hit"][li])
+            return hits
+
+        ev_final_hit = _run_4a_egress(ev_prompts, r_ev)
+        ood_final_hit = _run_4a_egress(ood_4a_prompts, r_ood)
+        raw_top1_acc_4a = float(np.mean([int(r_ev["top1_idx"][i]) == int(true_sids[i]) for i in range(len(ev_items))]))
         m_ev = _eval_routed_mcq_and_bleed(
             model, tok, bank_4a.shards, ev_items, true_sids,
-            r_ev["top1_idx"], r_ev["accepted"], batch_size=train_bs,
+            np.where(ev_final_hit, r_ev["top1_idx"], -1), ev_final_hit, batch_size=train_bs,
         )
         prose_cache = bank_4a.extract_query_cache(model, tok, prose_passages, key_layers=[], batch_size=max(1, min(4, train_bs)))
         r_prose = bank_4a.route_g_rel_disjoint(prose_cache)
-        ppl_ratios: List[float] = []
-        for pi, ptxt in enumerate(prose_passages):
-            if r_prose["accepted"][pi]:
-                with mount_single_shard(model, bank_4a.shards[int(r_prose["top1_idx"][pi])]):
-                    pv = evaluate_perplexity(model, tok, [ptxt], batch_size=1)
-                ppl_ratios.append(pv / max(base_ppl, 1e-6) if base_ppl > 0 else 1.0)
-            else:
-                ppl_ratios.append(1.0)
+        ppl_ratio_4a = _compute_exact_gated_ppl_ratio(
+            model, tok, bank_4a.shards, prose_passages,
+            r_prose["accepted"], r_prose["top1_idx"],
+            base_nll_toks, base_ppl,
+        )
         rst = measure_restore_diff(model, tok, probe_prompt, base_probe_logits)
         regime_4a_results.append({
             "k": k_val,
             "n_facts_total": int(sum(s.n_facts for s in bank_4a.shards)),
             **m_ev,
-            "ood_abstain_rate": round(float(np.mean(~r_ood["accepted"])), 4),
-            "l_ppl_ratio": round(float(np.mean(ppl_ratios)), 4) if ppl_ratios else 1.0,
+            "top1_routing_acc": round(raw_top1_acc_4a, 4),
+            "ingress_accept_rate_in_db": round(float(np.mean(r_ev["accepted"])), 4),
+            "egress_hit_rate_in_db": round(float(np.mean(ev_final_hit)), 4),
+            "ood_abstain_rate": round(float(np.mean(~ood_final_hit)), 4),
+            "ood_ingress_reject_rate": round(float(np.mean(~r_ood["accepted"])), 4),
+            "off_schema_reject_rate": round(float(np.mean(~r_off["accepted"])), 4),
+            "l_ppl_ratio": round(ppl_ratio_4a, 4),
             "ms_per_query": round((ev_cache.extract_sec * 1000.0) / max(1, len(ev_items)), 3),
             "fp16_kb_total": bank_4a.total_fp16_kb(),
             "restore_diff": round(rst, 8),
         })
+    del bank_4a, shards_4a
+    gc.collect()
 
     # ------------------------------------------------------------------
     # Regime 4B — Overlapping-Schema Shards (compile max(k_grid) ONCE!)
     # ------------------------------------------------------------------
     shards_4b: List[ShardEntry] = []
     for sid in range(k_max):
-        kn_neg = build_known_ent_cal_neg_anchors(overlap_facts_map[sid][: (2 if args.smoke else 16)])
+        kn_neg = _known_ent_neg_anchors_from_facts(overlap_facts_map[sid], kn_limit)
         sh = _compile_shard(
             model, tok, sid, f"4b_s{sid}",
             overlap_facts_map[sid], OVERLAP_RELATIONS, mid_layers,
@@ -777,7 +987,7 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
         res_k = _evaluate_overlap_k(
             model, tok, bank_4b, sub_facts,
             ood_prompts=ood_prompts, cal_ood_prompts=cal_ood_prompts,
-            prose_passages=prose_passages, base_ppl=base_ppl,
+            prose_passages=prose_passages, base_nll_toks=base_nll_toks, base_ppl=base_ppl,
             probe_prompt=probe_prompt, base_probe_logits=base_probe_logits,
             eval_per_shard=eval_per_shard, special_ids=special_ids, batch_size=train_bs,
         )
@@ -787,7 +997,7 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
     k_ctrl = min(int(down_control_k), k_max)
     shards_down_ctrl: List[ShardEntry] = []
     for sid in range(k_ctrl):
-        kn_neg = build_known_ent_cal_neg_anchors(overlap_facts_map[sid][: (2 if args.smoke else 16)])
+        kn_neg = _known_ent_neg_anchors_from_facts(overlap_facts_map[sid], kn_limit)
         sh_d = _compile_shard(
             model, tok, sid, f"4b_down_s{sid}",
             overlap_facts_map[sid], OVERLAP_RELATIONS, mid_layers,
@@ -801,7 +1011,7 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
     down_ctrl_eval = _evaluate_overlap_k(
         model, tok, bank_down, [overlap_facts_map[i] for i in range(k_ctrl)],
         ood_prompts=ood_prompts, cal_ood_prompts=cal_ood_prompts,
-        prose_passages=prose_passages, base_ppl=base_ppl,
+        prose_passages=prose_passages, base_nll_toks=base_nll_toks, base_ppl=base_ppl,
         probe_prompt=probe_prompt, base_probe_logits=base_probe_logits,
         eval_per_shard=eval_per_shard, special_ids=special_ids, batch_size=train_bs,
     )
@@ -814,13 +1024,18 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
         "n_params_down_per_shard": iso_n_params_down,
         "exact_match": (iso_n_params_gud == iso_n_params_down) if iso_n_params_gud is not None else None,
     }
+    del bank_down, shards_down_ctrl
+    gc.collect()
 
     # ------------------------------------------------------------------
-    # Regime 4C — Single-Fact Revocation Benchmark (at K = k_max)
+    # Regime 4C — Single-Fact & Full-Entity Revocation Benchmark (at K = k_max)
     # ------------------------------------------------------------------
     target_fact = overlap_facts_map[0][0]
     target_fid = f"{target_fact.entity}:{target_fact.relation}"
-    kn_neg_s0 = build_known_ent_cal_neg_anchors(overlap_facts_map[0][: (2 if args.smoke else 16)])
+    # Exclude target_fact.entity so the deleted entity never leaks into egress negative fitting!
+    kn_neg_s0 = _known_ent_neg_anchors_from_facts(
+        overlap_facts_map[0], kn_limit, exclude_entities=(target_fact.entity,),
+    )
     revoked_s0, recompile_shard_sec = revoke_single_fact_in_shard(
         model, tok, shards_4b[0], target_fid, overlap_facts_map[0],
         mid_layers, anchor_texts,
@@ -832,23 +1047,45 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
         seed=int(args.seed) + 4000,
     )
     bank_revoked = ShardedCartridgeBank([revoked_s0] + shards_4b[1:], jl_mat=jl_primary)
-    # Reuse calibrated tau_shard from k_max
     kmax_entry = next(r for r in regime_4b_results if r["k"] == k_max)
     tau_rev = float(kmax_entry["modes"]["ktrain_top1_fp32"]["tau_info"]["tau_shard"])
     bank_revoked.tau_shard_by_mode["fp32"] = tau_rev
 
-    # Evaluate deleted fact before & after
-    del_mcq = _facts_to_mcq([target_fact], prefix="del", split="eval")
+    # Evaluate ALL eval_qa_prompts (both rel-first & ent-first) + margin/target_lp drop on deleted fact
+    del_mcq = _facts_to_mcq([target_fact], prefix="del", split="eval", all_templates=True)
     del_prompts = [it.prompt for it in del_mcq]
     with mount_single_shard(model, shards_4b[0]):
-        del_pre_mcq = float(evaluate_mcq(model, tok, del_mcq, batch_size=1)["acc"])
+        del_pre_res = evaluate_mcq(model, tok, del_mcq, batch_size=len(del_mcq))
     with mount_single_shard(model, revoked_s0):
-        del_post_mcq = float(evaluate_mcq(model, tok, del_mcq, batch_size=1)["acc"])
-    del_cache = bank_revoked.extract_query_cache(model, tok, del_prompts, pre_layer=None, batch_size=1)
+        del_post_res = evaluate_mcq(model, tok, del_mcq, batch_size=len(del_mcq))
+    del_cache = bank_revoked.extract_query_cache(model, tok, del_prompts, pre_layer=None, batch_size=len(del_prompts))
     del_route = bank_revoked.route_with_egress_fallback(
         model, tok, del_cache, mode="fp32", tau_shard=tau_rev,
-        allow_top2_fallback=False, special_ids=special_ids, batch_size=1,
+        allow_top2_fallback=False, special_ids=special_ids, batch_size=len(del_prompts),
     )
+
+    # Full-entity revocation check (removes ALL relations for target_fact.entity from K_train & shard weights)
+    revoked_ent_s0, recompile_entity_sec = revoke_single_fact_in_shard(
+        model, tok, shards_4b[0], target_fact.entity, overlap_facts_map[0],
+        mid_layers, anchor_texts,
+        null_anchor_texts=null_anchor_texts,
+        arch=primary_arch, rank=primary_rank, epochs=epochs, lr=lr_main, kl_weight=2.5,
+        batch_size=train_bs, jl_mat=jl_primary,
+        fit_egress=True, cal_null_anchors=cal_null_anchors,
+        known_ent_neg_anchors=kn_neg_s0, f_cal_items=f_cal_items,
+        seed=int(args.seed) + 4050,
+    )
+    bank_revoked_ent = ShardedCartridgeBank([revoked_ent_s0] + shards_4b[1:], jl_mat=jl_primary)
+    bank_revoked_ent.tau_shard_by_mode["fp32"] = tau_rev
+    del_ent_cache = bank_revoked_ent.extract_query_cache(model, tok, del_prompts, pre_layer=None, batch_size=len(del_prompts))
+    del_ent_route = bank_revoked_ent.route_with_egress_fallback(
+        model, tok, del_ent_cache, mode="fp32", tau_shard=tau_rev,
+        allow_top2_fallback=False, special_ids=special_ids, batch_size=len(del_prompts),
+    )
+    with mount_single_shard(model, revoked_ent_s0):
+        del_ent_post_res = evaluate_mcq(model, tok, del_mcq, batch_size=len(del_mcq))
+    del bank_revoked_ent, revoked_ent_s0
+
     same_shard_mcq_items = _facts_to_mcq(overlap_facts_map[0][1 : max(2, eval_per_shard)], prefix="same_unt", split="eval")
     with mount_single_shard(model, revoked_s0):
         same_shard_mcq = float(evaluate_mcq(model, tok, same_shard_mcq_items, batch_size=train_bs)["acc"])
@@ -861,7 +1098,7 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
         other_sc["top1_idx"], other_sc["accepted"], batch_size=train_bs,
     )
 
-    # Monolithic compile baseline (N = K * facts_per_shard)
+    # Monolithic compile baseline (N = K * facts_per_shard; cartridge only — egress omitted!)
     all_overlap_facts = [f for sid in range(k_max) for f in overlap_facts_map[sid]]
     t_mono = time.perf_counter()
     _mono_cart = build_value_masked_kl_mlp_db(
@@ -893,19 +1130,37 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
         "deleted_fact_id": target_fid,
         "sharded_recompile_sec": round(recompile_shard_sec, 4),
         "monolithic_compile_sec": round(mono_compile_sec, 4),
+        "monolithic_compile_includes_egress": False,
         "speedup_vs_monolithic": round(mono_compile_sec / max(recompile_shard_sec, 1e-6), 2),
         "bm25_delete_ms": round(bm25_del_ms, 4),
         "bm25_deleted_absent_from_top3": bool(target_fid not in bm25_post_hits),
-        "deleted_fact_pre_mcq": round(del_pre_mcq, 4),
-        "deleted_fact_post_mcq": round(del_post_mcq, 4),
+        "n_deleted_eval_prompts": len(del_mcq),
+        "deleted_fact_pre_mcq": round(float(del_pre_res["acc"]), 4),
+        "deleted_fact_post_mcq": round(float(del_post_res["acc"]), 4),
+        "deleted_fact_pre_mean_margin": round(float(del_pre_res["mean_margin"]), 4),
+        "deleted_fact_post_mean_margin": round(float(del_post_res["mean_margin"]), 4),
+        "deleted_fact_margin_drop": round(float(del_pre_res["mean_margin"] - del_post_res["mean_margin"]), 4),
+        "deleted_fact_pre_target_lp": round(float(del_pre_res["mean_target_lp"]), 4),
+        "deleted_fact_post_target_lp": round(float(del_post_res["mean_target_lp"]), 4),
+        "deleted_fact_target_lp_drop": round(float(del_pre_res["mean_target_lp"] - del_post_res["mean_target_lp"]), 4),
         "deleted_fact_abstain_rate": round(float(np.mean(~del_route["final_hit"])), 4),
         "deleted_fact_tau_reject_rate": round(float(np.mean(~del_route["routing"]["accepted"])), 4),
+        "full_entity_revocation": {
+            "deleted_entity": target_fact.entity,
+            "recompile_sec": round(recompile_entity_sec, 4),
+            "post_mcq": round(float(del_ent_post_res["acc"]), 4),
+            "post_mean_margin": round(float(del_ent_post_res["mean_margin"]), 4),
+            "abstain_rate": round(float(np.mean(~del_ent_route["final_hit"])), 4),
+            "tau_reject_rate": round(float(np.mean(~del_ent_route["routing"]["accepted"])), 4),
+        },
         "untouched_same_shard_mcq": round(same_shard_mcq, 4),
         "untouched_other_shards_mcq": other_m["mcq_acc_all"],
         "untouched_other_shards_routing_acc": other_m["top1_routing_acc"],
         "untouched_shards_byte_identical": all(bank_revoked.shards[i] is shards_4b[i] for i in range(1, k_max)),
         "restore_diff": round(measure_restore_diff(model, tok, probe_prompt, base_probe_logits), 8),
     }
+    del _mono_cart, bank_revoked, revoked_s0, shards_4b
+    gc.collect()
 
     # ------------------------------------------------------------------
     # Regime 4D — High-N K_train Index Scan Benchmark
@@ -925,6 +1180,7 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
         "smoke": bool(args.smoke),
         "config": {
             "seed": int(args.seed),
+            "dtype": str(args.dtype),
             "k_grid": k_grid,
             "k_grid_4a": k_grid_4a,
             "facts_per_shard": facts_per_shard,
@@ -940,6 +1196,8 @@ def run_exp19(args: argparse.Namespace) -> Dict[str, Any]:
             "ood_n": ood_n,
             "eff_batch": eff_batch,
             "micro_batch": micro_batch,
+            "actual_train_batch_size": train_bs,
+            "grad_accum_note": "build_value_masked_kl_mlp_db uses batch_size=min(eff_batch, micro_batch) without micro-batch gradient accumulation",
             "epochs": epochs,
             "base_ppl": round(float(base_ppl), 4),
         },
