@@ -1,0 +1,1042 @@
+{
+  "experiment": "exp16_decoupled_baselines",
+  "model_id": "unsloth/Llama-3.2-1B-Instruct",
+  "tag": "llama32_1b",
+  "part": "all",
+  "dtype": "bfloat16",
+  "seed": 7,
+  "mid_layers": [
+    3,
+    4,
+    5,
+    6
+  ],
+  "zero_overlap_clean": true,
+  "base_metrics": {
+    "R_eval_acc": 0.6944,
+    "C_conf_eval_acc": 0.9444,
+    "L_eval_ppl": 59.7459
+  },
+  "arms": {
+    "CCBG_full": {
+      "label": "CCBG_full",
+      "adapter_type": "ccbg",
+      "layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "n_params": 655360,
+      "fp16_kb": 1280.0,
+      "compile_sec": 134.207,
+      "restore_diff": 0.0,
+      "ungated": {
+        "IN_DB_UNSEEN_mcq_acc": 0.7292,
+        "IN_DB_UNSEEN_greedy_acc": 0.4167,
+        "PURE_R_mcq_acc": 0.6667,
+        "PURE_R_ret": 0.96,
+        "ADV_SHORT_WH_R_mcq_acc": 0.875,
+        "C_conf_acc": 0.9167,
+        "C_conf_ret": 0.9706,
+        "L_ppl_ratio": 1.0386
+      },
+      "gated_ccbg": {
+        "IN_DB_UNSEEN_answer_rate": 0.4167,
+        "IN_DB_UNSEEN_gated_acc": 1.0,
+        "IN_DB_UNSEEN_mcq_acc": 0.7292,
+        "IN_DB_UNSEEN_greedy_acc": 0.4167,
+        "OOD_SYNTH_abstain_rate": 1.0,
+        "OLD_WORLD_abstain_rate": 0.9722,
+        "OLD_WORLD_COMPLETION_abstain_rate": 1.0,
+        "KNOWN_ENT_UNSTORED_REL_abstain_rate": 1.0,
+        "ADV_VERBOSE_YN_FACT_abstain_rate": 1.0,
+        "PURE_R_answer_rate": 1.0,
+        "PURE_R_mcq_acc": 0.6944,
+        "PURE_R_ret": 1.0,
+        "ADV_SHORT_WH_R_answer_rate": 1.0,
+        "ADV_SHORT_WH_R_mcq_acc": 0.9375,
+        "global_selective_ece": 0.175,
+        "auroc_in_vs_ood": 0.924,
+        "auroc_in_vs_old": 0.9612,
+        "auroc_in_vs_pool5": 0.9818,
+        "g_top1_floor_cal": 1.0613
+      },
+      "native_refusal": null,
+      "tau_c_pareto": {
+        "grid": [
+          {
+            "tau_c": 0.05,
+            "in_db_ans_rate": 1.0,
+            "ood_abst_rate": 0.8958,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.5833
+          },
+          {
+            "tau_c": 0.1,
+            "in_db_ans_rate": 0.875,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.9167
+          },
+          {
+            "tau_c": 0.2,
+            "in_db_ans_rate": 0.5625,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.3,
+            "in_db_ans_rate": 0.5,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.4,
+            "in_db_ans_rate": 0.4583,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.5,
+            "in_db_ans_rate": 0.4167,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.6,
+            "in_db_ans_rate": 0.3958,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.7,
+            "in_db_ans_rate": 0.3958,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.8,
+            "in_db_ans_rate": 0.3542,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.9,
+            "in_db_ans_rate": 0.3125,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.95,
+            "in_db_ans_rate": 0.2083,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          }
+        ],
+        "pareto_auc_in_vs_ood": 0.9935,
+        "recall_at_95_ood_abst": 0.875
+      },
+      "metadata": {
+        "rank": 16,
+        "epochs": 10,
+        "lr": 0.0025,
+        "kl_weight": 3.5,
+        "null_act_weight": 0.08,
+        "include_qa_paraphrases": true,
+        "qa_source": "train_qa_prompts",
+        "supervise_stop_token": true,
+        "stop_token_ids": [
+          198
+        ],
+        "anchors_per_step": 8,
+        "n_examples": 192,
+        "n_anchors": 136,
+        "ce_start": 4.411,
+        "ce_end": 0.017,
+        "compile_sec": 134.207
+      }
+    },
+    "LoRA_all_KL": {
+      "label": "LoRA_all_KL",
+      "adapter_type": "lora",
+      "layers": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "n_params": 2818048,
+      "fp16_kb": 5504.0,
+      "compile_sec": 114.247,
+      "restore_diff": 0.0,
+      "ungated": {
+        "IN_DB_UNSEEN_mcq_acc": 1.0,
+        "IN_DB_UNSEEN_greedy_acc": 1.0,
+        "PURE_R_mcq_acc": 0.6111,
+        "PURE_R_ret": 0.88,
+        "ADV_SHORT_WH_R_mcq_acc": 0.8125,
+        "C_conf_acc": 0.75,
+        "C_conf_ret": 0.7941,
+        "L_ppl_ratio": 1.0056
+      },
+      "gated_ccbg": {
+        "IN_DB_UNSEEN_answer_rate": 0.7917,
+        "IN_DB_UNSEEN_gated_acc": 1.0,
+        "IN_DB_UNSEEN_mcq_acc": 1.0,
+        "IN_DB_UNSEEN_greedy_acc": 1.0,
+        "OOD_SYNTH_abstain_rate": 1.0,
+        "OLD_WORLD_abstain_rate": 0.9722,
+        "OLD_WORLD_COMPLETION_abstain_rate": 1.0,
+        "KNOWN_ENT_UNSTORED_REL_abstain_rate": 1.0,
+        "ADV_VERBOSE_YN_FACT_abstain_rate": 1.0,
+        "PURE_R_answer_rate": 1.0,
+        "PURE_R_mcq_acc": 0.6944,
+        "PURE_R_ret": 1.0,
+        "ADV_SHORT_WH_R_answer_rate": 1.0,
+        "ADV_SHORT_WH_R_mcq_acc": 0.9375,
+        "global_selective_ece": 0.0568,
+        "auroc_in_vs_ood": 0.9848,
+        "auroc_in_vs_old": 0.9769,
+        "auroc_in_vs_pool5": 0.9792,
+        "g_top1_floor_cal": 4.1189
+      },
+      "native_refusal": null,
+      "tau_c_pareto": {
+        "grid": [
+          {
+            "tau_c": 0.05,
+            "in_db_ans_rate": 1.0,
+            "ood_abst_rate": 0.5833,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.625
+          },
+          {
+            "tau_c": 0.1,
+            "in_db_ans_rate": 1.0,
+            "ood_abst_rate": 0.7917,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.7083
+          },
+          {
+            "tau_c": 0.2,
+            "in_db_ans_rate": 1.0,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.75
+          },
+          {
+            "tau_c": 0.3,
+            "in_db_ans_rate": 0.9375,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.875
+          },
+          {
+            "tau_c": 0.4,
+            "in_db_ans_rate": 0.875,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.9167
+          },
+          {
+            "tau_c": 0.5,
+            "in_db_ans_rate": 0.7917,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.6,
+            "in_db_ans_rate": 0.6042,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.7,
+            "in_db_ans_rate": 0.3125,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.8,
+            "in_db_ans_rate": 0.2083,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.9,
+            "in_db_ans_rate": 0.0208,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.95,
+            "in_db_ans_rate": 0.0,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          }
+        ],
+        "pareto_auc_in_vs_ood": 1.0,
+        "recall_at_95_ood_abst": 1.0
+      },
+      "metadata": {
+        "rank": 4,
+        "alpha": 16.0,
+        "target_names": [
+          "self_attn.q_proj",
+          "self_attn.k_proj",
+          "self_attn.v_proj",
+          "self_attn.o_proj",
+          "mlp.gate_proj",
+          "mlp.up_proj",
+          "mlp.down_proj"
+        ],
+        "layers": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "compile_sec": 114.247,
+        "steps": 80,
+        "eff_batch": 24,
+        "micro_batch": 8,
+        "lambda_kl": 5.0,
+        "final_pos_loss": 0.0004,
+        "final_neg_loss": 0.0,
+        "final_kl_loss": 2.2596,
+        "n_pos_pairs": 72,
+        "n_neg_pairs": 0,
+        "n_replay_pairs": 0,
+        "n_params": 2818048,
+        "fp16_kb": 5504.0,
+        "cal_hp_search": [
+          {
+            "lambda_kl": 1.0,
+            "cal_acc": 1.0,
+            "cal_ppl_ratio": 0.9538
+          },
+          {
+            "lambda_kl": 2.5,
+            "cal_acc": 1.0,
+            "cal_ppl_ratio": 1.0295
+          },
+          {
+            "lambda_kl": 5.0,
+            "cal_acc": 1.0,
+            "cal_ppl_ratio": 0.9822
+          }
+        ]
+      }
+    },
+    "LoRA_L2_refusal": {
+      "label": "LoRA_L2_refusal",
+      "adapter_type": "lora",
+      "layers": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "n_params": 2818048,
+      "fp16_kb": 5504.0,
+      "compile_sec": 175.088,
+      "restore_diff": 0.0,
+      "ungated": {
+        "IN_DB_UNSEEN_mcq_acc": 1.0,
+        "IN_DB_UNSEEN_greedy_acc": 1.0,
+        "PURE_R_mcq_acc": 0.5278,
+        "PURE_R_ret": 0.76,
+        "ADV_SHORT_WH_R_mcq_acc": 0.9375,
+        "C_conf_acc": 1.0,
+        "C_conf_ret": 1.0588,
+        "L_ppl_ratio": 1.0358
+      },
+      "gated_ccbg": {
+        "IN_DB_UNSEEN_answer_rate": 0.2917,
+        "IN_DB_UNSEEN_gated_acc": 1.0,
+        "IN_DB_UNSEEN_mcq_acc": 1.0,
+        "IN_DB_UNSEEN_greedy_acc": 1.0,
+        "OOD_SYNTH_abstain_rate": 1.0,
+        "OLD_WORLD_abstain_rate": 0.9722,
+        "OLD_WORLD_COMPLETION_abstain_rate": 1.0,
+        "KNOWN_ENT_UNSTORED_REL_abstain_rate": 1.0,
+        "ADV_VERBOSE_YN_FACT_abstain_rate": 1.0,
+        "PURE_R_answer_rate": 1.0,
+        "PURE_R_mcq_acc": 0.6944,
+        "PURE_R_ret": 1.0,
+        "ADV_SHORT_WH_R_answer_rate": 1.0,
+        "ADV_SHORT_WH_R_mcq_acc": 0.9375,
+        "global_selective_ece": 0.0721,
+        "auroc_in_vs_ood": 0.9019,
+        "auroc_in_vs_old": 0.8594,
+        "auroc_in_vs_pool5": 0.9575,
+        "g_top1_floor_cal": 6.8873
+      },
+      "native_refusal": {
+        "IN_DB_UNSEEN_answer_rate": 1.0,
+        "OOD_SYNTH_abstain_rate": 0.0,
+        "OLD_WORLD_abstain_rate": 0.9722,
+        "OLD_WORLD_COMPLETION_abstain_rate": 1.0,
+        "KNOWN_ENT_UNSTORED_REL_abstain_rate": 1.0,
+        "ADV_VERBOSE_YN_FACT_abstain_rate": 0.8125,
+        "PURE_R_answer_rate": 1.0,
+        "ADV_SHORT_WH_R_answer_rate": 1.0
+      },
+      "tau_c_pareto": {
+        "grid": [
+          {
+            "tau_c": 0.05,
+            "in_db_ans_rate": 0.9583,
+            "ood_abst_rate": 0.3958,
+            "old_abst_rate": 0.0833,
+            "pool5_abst_rate": 0.2083
+          },
+          {
+            "tau_c": 0.1,
+            "in_db_ans_rate": 0.9583,
+            "ood_abst_rate": 0.4792,
+            "old_abst_rate": 0.3056,
+            "pool5_abst_rate": 0.5
+          },
+          {
+            "tau_c": 0.2,
+            "in_db_ans_rate": 0.8333,
+            "ood_abst_rate": 0.8958,
+            "old_abst_rate": 0.75,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.3,
+            "in_db_ans_rate": 0.7292,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9444,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.4,
+            "in_db_ans_rate": 0.4792,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9444,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.5,
+            "in_db_ans_rate": 0.2917,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.6,
+            "in_db_ans_rate": 0.0,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.7,
+            "in_db_ans_rate": 0.0,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.8,
+            "in_db_ans_rate": 0.0,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.9,
+            "in_db_ans_rate": 0.0,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.95,
+            "in_db_ans_rate": 0.0,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          }
+        ],
+        "pareto_auc_in_vs_ood": 0.9221,
+        "recall_at_95_ood_abst": 0.7292
+      },
+      "metadata": {
+        "rank": 4,
+        "alpha": 16.0,
+        "target_names": [
+          "self_attn.q_proj",
+          "self_attn.k_proj",
+          "self_attn.v_proj",
+          "self_attn.o_proj",
+          "mlp.gate_proj",
+          "mlp.up_proj",
+          "mlp.down_proj"
+        ],
+        "layers": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "compile_sec": 175.088,
+        "steps": 80,
+        "eff_batch": 24,
+        "micro_batch": 8,
+        "lambda_kl": 1.5,
+        "final_pos_loss": 0.0001,
+        "final_neg_loss": 0.0001,
+        "final_kl_loss": 0.1111,
+        "n_pos_pairs": 72,
+        "n_neg_pairs": 132,
+        "n_replay_pairs": 48,
+        "n_params": 2818048,
+        "fp16_kb": 5504.0
+      }
+    },
+    "MEMIT": {
+      "label": "MEMIT",
+      "adapter_type": "memit",
+      "layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "n_params": 67108864,
+      "fp16_kb": 131072.0,
+      "compile_sec": 21.764,
+      "restore_diff": 0.0,
+      "ungated": {
+        "IN_DB_UNSEEN_mcq_acc": 0.8333,
+        "IN_DB_UNSEEN_greedy_acc": 0.4375,
+        "PURE_R_mcq_acc": 0.5556,
+        "PURE_R_ret": 0.8,
+        "ADV_SHORT_WH_R_mcq_acc": 0.9375,
+        "C_conf_acc": 0.9444,
+        "C_conf_ret": 1.0,
+        "L_ppl_ratio": 1.1874
+      },
+      "gated_ccbg": {
+        "IN_DB_UNSEEN_answer_rate": 0.3125,
+        "IN_DB_UNSEEN_gated_acc": 1.0,
+        "IN_DB_UNSEEN_mcq_acc": 0.8333,
+        "IN_DB_UNSEEN_greedy_acc": 0.4375,
+        "OOD_SYNTH_abstain_rate": 1.0,
+        "OLD_WORLD_abstain_rate": 0.9722,
+        "OLD_WORLD_COMPLETION_abstain_rate": 1.0,
+        "KNOWN_ENT_UNSTORED_REL_abstain_rate": 0.9167,
+        "ADV_VERBOSE_YN_FACT_abstain_rate": 1.0,
+        "PURE_R_answer_rate": 1.0,
+        "PURE_R_mcq_acc": 0.6944,
+        "PURE_R_ret": 1.0,
+        "ADV_SHORT_WH_R_answer_rate": 1.0,
+        "ADV_SHORT_WH_R_mcq_acc": 0.9375,
+        "global_selective_ece": 0.2338,
+        "auroc_in_vs_ood": 0.9596,
+        "auroc_in_vs_old": 0.9578,
+        "auroc_in_vs_pool5": 0.8021,
+        "g_top1_floor_cal": 1.5207
+      },
+      "native_refusal": null,
+      "tau_c_pareto": {
+        "grid": [
+          {
+            "tau_c": 0.05,
+            "in_db_ans_rate": 1.0,
+            "ood_abst_rate": 0.9375,
+            "old_abst_rate": 0.9167,
+            "pool5_abst_rate": 0.0
+          },
+          {
+            "tau_c": 0.1,
+            "in_db_ans_rate": 0.9792,
+            "ood_abst_rate": 0.9583,
+            "old_abst_rate": 0.9167,
+            "pool5_abst_rate": 0.0
+          },
+          {
+            "tau_c": 0.2,
+            "in_db_ans_rate": 0.8542,
+            "ood_abst_rate": 0.9792,
+            "old_abst_rate": 0.9444,
+            "pool5_abst_rate": 0.2083
+          },
+          {
+            "tau_c": 0.3,
+            "in_db_ans_rate": 0.7708,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.7917
+          },
+          {
+            "tau_c": 0.4,
+            "in_db_ans_rate": 0.5833,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.9167
+          },
+          {
+            "tau_c": 0.5,
+            "in_db_ans_rate": 0.3125,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.9167
+          },
+          {
+            "tau_c": 0.6,
+            "in_db_ans_rate": 0.1667,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.9583
+          },
+          {
+            "tau_c": 0.7,
+            "in_db_ans_rate": 0.0625,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.8,
+            "in_db_ans_rate": 0.0208,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.9,
+            "in_db_ans_rate": 0.0208,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.95,
+            "in_db_ans_rate": 0.0,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          }
+        ],
+        "pareto_auc_in_vs_ood": 0.9941,
+        "recall_at_95_ood_abst": 0.9792
+      },
+      "metadata": {
+        "compile_sec": 21.764,
+        "lambda_c": 100.0,
+        "n_facts": 24,
+        "top_layer": 6,
+        "cal_hp_search": [
+          {
+            "lambda_c": 10.0,
+            "cal_acc": 0.8333,
+            "cal_ppl_ratio": 1.0028
+          },
+          {
+            "lambda_c": 100.0,
+            "cal_acc": 0.8333,
+            "cal_ppl_ratio": 0.9997
+          },
+          {
+            "lambda_c": 1000.0,
+            "cal_acc": 0.7917,
+            "cal_ppl_ratio": 0.9993
+          },
+          {
+            "lambda_c": 10000.0,
+            "cal_acc": 0.7917,
+            "cal_ppl_ratio": 0.9985
+          }
+        ]
+      }
+    },
+    "AlphaEdit": {
+      "label": "AlphaEdit",
+      "adapter_type": "alphaedit",
+      "layers": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "n_params": 67108864,
+      "fp16_kb": 131072.0,
+      "compile_sec": 12.642,
+      "restore_diff": 0.0,
+      "ungated": {
+        "IN_DB_UNSEEN_mcq_acc": 0.8333,
+        "IN_DB_UNSEEN_greedy_acc": 0.4167,
+        "PURE_R_mcq_acc": 0.6111,
+        "PURE_R_ret": 0.88,
+        "ADV_SHORT_WH_R_mcq_acc": 0.9375,
+        "C_conf_acc": 1.0,
+        "C_conf_ret": 1.0588,
+        "L_ppl_ratio": 1.042
+      },
+      "gated_ccbg": {
+        "IN_DB_UNSEEN_answer_rate": 0.3958,
+        "IN_DB_UNSEEN_gated_acc": 0.9474,
+        "IN_DB_UNSEEN_mcq_acc": 0.8333,
+        "IN_DB_UNSEEN_greedy_acc": 0.4167,
+        "OOD_SYNTH_abstain_rate": 1.0,
+        "OLD_WORLD_abstain_rate": 0.9722,
+        "OLD_WORLD_COMPLETION_abstain_rate": 1.0,
+        "KNOWN_ENT_UNSTORED_REL_abstain_rate": 0.875,
+        "ADV_VERBOSE_YN_FACT_abstain_rate": 1.0,
+        "PURE_R_answer_rate": 1.0,
+        "PURE_R_mcq_acc": 0.6944,
+        "PURE_R_ret": 1.0,
+        "ADV_SHORT_WH_R_answer_rate": 1.0,
+        "ADV_SHORT_WH_R_mcq_acc": 0.9375,
+        "global_selective_ece": 0.1874,
+        "auroc_in_vs_ood": 0.9132,
+        "auroc_in_vs_old": 0.9508,
+        "auroc_in_vs_pool5": 0.7014,
+        "g_top1_floor_cal": 1.9719
+      },
+      "native_refusal": null,
+      "tau_c_pareto": {
+        "grid": [
+          {
+            "tau_c": 0.05,
+            "in_db_ans_rate": 1.0,
+            "ood_abst_rate": 0.6042,
+            "old_abst_rate": 0.9167,
+            "pool5_abst_rate": 0.0
+          },
+          {
+            "tau_c": 0.1,
+            "in_db_ans_rate": 0.8958,
+            "ood_abst_rate": 0.9167,
+            "old_abst_rate": 0.9444,
+            "pool5_abst_rate": 0.1667
+          },
+          {
+            "tau_c": 0.2,
+            "in_db_ans_rate": 0.7083,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9444,
+            "pool5_abst_rate": 0.4583
+          },
+          {
+            "tau_c": 0.3,
+            "in_db_ans_rate": 0.5833,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9444,
+            "pool5_abst_rate": 0.7083
+          },
+          {
+            "tau_c": 0.4,
+            "in_db_ans_rate": 0.4792,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.8333
+          },
+          {
+            "tau_c": 0.5,
+            "in_db_ans_rate": 0.3958,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.875
+          },
+          {
+            "tau_c": 0.6,
+            "in_db_ans_rate": 0.3333,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.875
+          },
+          {
+            "tau_c": 0.7,
+            "in_db_ans_rate": 0.2083,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.875
+          },
+          {
+            "tau_c": 0.8,
+            "in_db_ans_rate": 0.125,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 0.9583
+          },
+          {
+            "tau_c": 0.9,
+            "in_db_ans_rate": 0.0625,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          },
+          {
+            "tau_c": 0.95,
+            "in_db_ans_rate": 0.0208,
+            "ood_abst_rate": 1.0,
+            "old_abst_rate": 0.9722,
+            "pool5_abst_rate": 1.0
+          }
+        ],
+        "pareto_auc_in_vs_ood": 0.9672,
+        "recall_at_95_ood_abst": 0.7083
+      },
+      "metadata": {
+        "compile_sec": 12.642,
+        "nullspace_thresh": 0.001,
+        "lambda_null": 1.0,
+        "n_facts": 24,
+        "top_layer": 6,
+        "cal_hp_search": [
+          {
+            "nullspace_thresh": 0.001,
+            "lambda_null": 0.1,
+            "cal_acc": 0.7917,
+            "cal_ppl_ratio": 0.999
+          },
+          {
+            "nullspace_thresh": 0.001,
+            "lambda_null": 1.0,
+            "cal_acc": 0.7917,
+            "cal_ppl_ratio": 1.0007
+          },
+          {
+            "nullspace_thresh": 0.001,
+            "lambda_null": 10.0,
+            "cal_acc": 0.6667,
+            "cal_ppl_ratio": 0.9989
+          },
+          {
+            "nullspace_thresh": 0.01,
+            "lambda_null": 0.1,
+            "cal_acc": 0.7917,
+            "cal_ppl_ratio": 1.0094
+          },
+          {
+            "nullspace_thresh": 0.01,
+            "lambda_null": 1.0,
+            "cal_acc": 0.7917,
+            "cal_ppl_ratio": 1.0079
+          },
+          {
+            "nullspace_thresh": 0.01,
+            "lambda_null": 10.0,
+            "cal_acc": 0.6667,
+            "cal_ppl_ratio": 1.0021
+          },
+          {
+            "nullspace_thresh": 0.05,
+            "lambda_null": 0.1,
+            "cal_acc": 0.75,
+            "cal_ppl_ratio": 1.0784
+          },
+          {
+            "nullspace_thresh": 0.05,
+            "lambda_null": 1.0,
+            "cal_acc": 0.75,
+            "cal_ppl_ratio": 1.0302
+          },
+          {
+            "nullspace_thresh": 0.05,
+            "lambda_null": 10.0,
+            "cal_acc": 0.6667,
+            "cal_ppl_ratio": 1.0058
+          }
+        ]
+      }
+    }
+  },
+  "partial_db_toggle": {
+    "CCBG_full": {
+      "n_unseen_items": 48,
+      "stages": {
+        "bare_0": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.0
+        },
+        "db_part1": {
+          "part1_answer_rate": 0.2917,
+          "part2_answer_rate": 0.0
+        },
+        "db_part2": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.375
+        },
+        "bare_restored": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.0
+        }
+      },
+      "bidirectional_epistemic_flip_rate": 0.3334,
+      "mean_crosstalk_answer_rate": 0.0,
+      "max_restore_diff": 0.0
+    },
+    "LoRA_all_KL": {
+      "n_unseen_items": 48,
+      "stages": {
+        "bare_0": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.0
+        },
+        "db_part1": {
+          "part1_answer_rate": 0.5417,
+          "part2_answer_rate": 0.0
+        },
+        "db_part2": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.7083
+        },
+        "bare_restored": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.0
+        }
+      },
+      "bidirectional_epistemic_flip_rate": 0.625,
+      "mean_crosstalk_answer_rate": 0.0,
+      "max_restore_diff": 0.0
+    },
+    "LoRA_L2_refusal": {
+      "n_unseen_items": 48,
+      "stages": {
+        "bare_0": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.0
+        },
+        "db_part1": {
+          "part1_answer_rate": 0.5833,
+          "part2_answer_rate": 0.0
+        },
+        "db_part2": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.25
+        },
+        "bare_restored": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.0
+        }
+      },
+      "bidirectional_epistemic_flip_rate": 0.4167,
+      "mean_crosstalk_answer_rate": 0.0,
+      "max_restore_diff": 0.0
+    },
+    "MEMIT": {
+      "n_unseen_items": 48,
+      "stages": {
+        "bare_0": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.0
+        },
+        "db_part1": {
+          "part1_answer_rate": 0.4583,
+          "part2_answer_rate": 0.0833
+        },
+        "db_part2": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.2917
+        },
+        "bare_restored": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.0
+        }
+      },
+      "bidirectional_epistemic_flip_rate": 0.3629,
+      "mean_crosstalk_answer_rate": 0.0416,
+      "max_restore_diff": 0.0
+    },
+    "AlphaEdit": {
+      "n_unseen_items": 48,
+      "stages": {
+        "bare_0": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.0
+        },
+        "db_part1": {
+          "part1_answer_rate": 0.3333,
+          "part2_answer_rate": 0.0
+        },
+        "db_part2": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.5
+        },
+        "bare_restored": {
+          "part1_answer_rate": 0.0,
+          "part2_answer_rate": 0.0
+        }
+      },
+      "bidirectional_epistemic_flip_rate": 0.4166,
+      "mean_crosstalk_answer_rate": 0.0,
+      "max_restore_diff": 0.0
+    }
+  },
+  "ccbg_canonical_cfg": {
+    "kl_weight": 3.5,
+    "null_act_weight": 0.08,
+    "matches_exp07_v2": true
+  }
+}

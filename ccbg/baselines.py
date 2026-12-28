@@ -118,6 +118,27 @@ def _forward_logits(
         return model(**kwargs).logits
 
 
+def _forward_logits_tail(
+    model: nn.Module,
+    input_ids: torch.Tensor,
+    attention_mask: Optional[torch.Tensor] = None,
+    keep_tail: Optional[int] = None,
+) -> torch.Tensor:
+    """Portable forward returning tail logits `[:, -keep_tail:, :]`, using `logits_to_keep` when supported."""
+    kwargs: Dict[str, Any] = {"input_ids": input_ids}
+    if attention_mask is not None:
+        kwargs["attention_mask"] = attention_mask
+    if keep_tail is not None and keep_tail > 0:
+        try:
+            return model(**kwargs, use_cache=False, logits_to_keep=int(keep_tail)).logits
+        except TypeError:
+            pass
+    logits = _forward_logits(model, input_ids, attention_mask)
+    if keep_tail is not None and keep_tail > 0:
+        return logits[:, -int(keep_tail) :, :]
+    return logits
+
+
 def _value_masked_ce(
     model: nn.Module,
     prompt_ids: Sequence[int],
@@ -125,12 +146,50 @@ def _value_masked_ce(
     dev: torch.device,
 ) -> torch.Tensor:
     full = torch.tensor([list(prompt_ids) + list(target_ids)], dtype=torch.long, device=dev)
-    logits = _forward_logits(model, full)
-    start = max(0, len(prompt_ids) - 1)
-    end = start + len(target_ids)
-    ans_logits = logits[0, start:end, :].float()
+    keep = len(target_ids) + 1
+    logits = _forward_logits_tail(model, full, keep_tail=keep)
+    ans_logits = logits[0, :-1, :].float()
     tgt = torch.tensor(list(target_ids), dtype=torch.long, device=ans_logits.device)
     return F.cross_entropy(ans_logits, tgt)
+
+
+def _batched_value_masked_ce_sum(
+    model: nn.Module,
+    pairs: Sequence[Tuple[Sequence[int], Sequence[int]]],
+    dev: torch.device,
+    pad_id: int,
+) -> torch.Tensor:
+    """Sum of per-example mean value-masked CE over a left-padded batch (mathematically identical to unbatched)."""
+    if not pairs:
+        return torch.tensor(0.0, device=dev, dtype=torch.float32)
+    if len(pairs) == 1:
+        pi, ti = pairs[0]
+        return _value_masked_ce(model, pi, ti, dev)
+    seqs = [list(p) + list(t) for p, t in pairs]
+    max_len = max(len(s) for s in seqs)
+    max_tgt = max(len(t) for _, t in pairs)
+    keep_ce = min(max_len - 1, max_tgt)
+    in_ids = torch.full((len(pairs), max_len), pad_id, dtype=torch.long)
+    amask = torch.zeros((len(pairs), max_len), dtype=torch.long)
+    labs = torch.full((len(pairs), max_len), -100, dtype=torch.long)
+    for bi, (p, t) in enumerate(pairs):
+        s = seqs[bi]
+        st = max_len - len(s)
+        in_ids[bi, st:] = torch.tensor(s, dtype=torch.long)
+        amask[bi, st:] = 1
+        labs[bi, max_len - len(t) :] = torch.tensor(list(t), dtype=torch.long)
+    logits_tail = _forward_logits_tail(model, in_ids.to(dev), amask.to(dev), keep_tail=keep_ce + 1)[:, :-1, :].float()
+    tgt_tail = labs[:, -keep_ce:].to(logits_tail.device)
+    # Per-example mean CE summed across batch (matches unbatched sum(_value_masked_ce))
+    tok_loss = F.cross_entropy(
+        logits_tail.reshape(-1, logits_tail.shape[-1]),
+        tgt_tail.reshape(-1),
+        ignore_index=-100,
+        reduction="none",
+    ).reshape(len(pairs), keep_ce)
+    valid = (tgt_tail != -100).float()
+    per_ex = (tok_loss * valid).sum(dim=1) / valid.sum(dim=1).clamp(min=1.0)
+    return per_ex.sum()
 
 
 def is_refusal_text(text: str) -> bool:
@@ -586,18 +645,20 @@ def _train_lora_loop(
     neg_tok = [(p, t) for p, t in neg_tok if p and t]
     rep_tok = [(_tok_ids(tok, p), _tok_ids(tok, t)) for p, t in replay_pairs]
     rep_tok = [(p, t) for p, t in rep_tok if p and t]
+    pad_id = _pad_id(tok)
 
-    kl_cache: List[Tuple[torch.Tensor, torch.Tensor]] = []
+    kl_cache: List[Tuple[List[int], torch.Tensor]] = []
     if kl_texts and lambda_kl > 0.0:
         with torch.no_grad():
             for txt in list(kl_texts)[:32]:
                 ids = _tok_ids(tok, txt, add_special_tokens=True)
                 if len(ids) < 3:
                     continue
-                t_ids = torch.tensor([ids[-128:]], dtype=torch.long, device=dev)
-                k_tail = min(8, t_ids.shape[1])
-                lg = _forward_logits(model, t_ids)[0, -k_tail:, :].float()
-                kl_cache.append((t_ids, F.log_softmax(lg, dim=-1).detach()))
+                ids_cut = ids[-128:]
+                t_ids = torch.tensor([ids_cut], dtype=torch.long, device=dev)
+                k_tail = min(8, len(ids_cut))
+                lg = _forward_logits_tail(model, t_ids, keep_tail=k_tail)[0, :, :].float()
+                kl_cache.append((ids_cut, F.log_softmax(lg, dim=-1).detach().cpu()))
 
     opt = torch.optim.AdamW(lora.parameters(), lr=lr, weight_decay=0.0)
     total_steps = max(1, int(steps))
@@ -614,53 +675,47 @@ def _train_lora_loop(
         for _step in range(total_steps):
             opt.zero_grad(set_to_none=True)
 
-            # Gradient-accumulated positive value-masked CE (effective batch = eff_batch)
+            # Gradient-accumulated batched positive value-masked CE (effective batch = eff_batch)
             p_idxs = rng.integers(0, len(pos_tok), size=n_pos_per_step)
             step_pos_val = 0.0
             for st in range(0, len(p_idxs), chunk):
-                sub = p_idxs[st : st + chunk]
-                loss_sub = torch.tensor(0.0, device=dev, dtype=torch.float32)
-                for idx in sub:
-                    pi, ti = pos_tok[int(idx)]
-                    loss_sub = loss_sub + _value_masked_ce(model, pi, ti, dev)
-                loss_sub = loss_sub / len(p_idxs)
+                sub_pairs = [pos_tok[int(idx)] for idx in p_idxs[st : st + chunk]]
+                loss_sub = _batched_value_masked_ce_sum(model, sub_pairs, dev, pad_id) / len(p_idxs)
                 step_pos_val += float(loss_sub.item())
                 loss_sub.backward()
             pos_loss_last = step_pos_val
 
-            # Optional explicit refusal SFT (steel-man L2)
+            # Optional batched explicit refusal SFT (steel-man L2)
             if neg_tok and refusal_weight > 0.0:
                 n_cnt = min(chunk, len(neg_tok))
-                n_idxs = rng.integers(0, len(neg_tok), size=n_cnt)
-                loss_neg = torch.tensor(0.0, device=dev, dtype=torch.float32)
-                for idx in n_idxs:
-                    pi, ti = neg_tok[int(idx)]
-                    loss_neg = loss_neg + _value_masked_ce(model, pi, ti, dev)
-                loss_neg = (loss_neg / n_cnt) * float(refusal_weight)
+                n_pairs = [neg_tok[int(idx)] for idx in rng.integers(0, len(neg_tok), size=n_cnt)]
+                loss_neg = (_batched_value_masked_ce_sum(model, n_pairs, dev, pad_id) / n_cnt) * float(refusal_weight)
                 neg_loss_last = float(loss_neg.item())
                 loss_neg.backward()
 
-            # Optional CAL replay batch
+            # Optional batched CAL replay batch
             if rep_tok and replay_weight > 0.0:
                 r_cnt = min(2, len(rep_tok))
-                r_idxs = rng.integers(0, len(rep_tok), size=r_cnt)
-                loss_rep = torch.tensor(0.0, device=dev, dtype=torch.float32)
-                for idx in r_idxs:
-                    pi, ti = rep_tok[int(idx)]
-                    loss_rep = loss_rep + _value_masked_ce(model, pi, ti, dev)
-                ((loss_rep / r_cnt) * float(replay_weight)).backward()
+                r_pairs = [rep_tok[int(idx)] for idx in rng.integers(0, len(rep_tok), size=r_cnt)]
+                ((_batched_value_masked_ce_sum(model, r_pairs, dev, pad_id) / r_cnt) * float(replay_weight)).backward()
 
-            # Optional prose + reasoning KL anchor
+            # Optional batched prose + reasoning KL anchor
             if kl_cache and lambda_kl > 0.0:
                 k_cnt = min(2, len(kl_cache))
-                k_idxs = rng.integers(0, len(kl_cache), size=k_cnt)
-                loss_kl = torch.tensor(0.0, device=dev, dtype=torch.float32)
-                for ki in k_idxs:
-                    k_ids, k_base_lp = kl_cache[int(ki)]
-                    k_tail = int(k_base_lp.shape[0])
-                    k_lg = _forward_logits(model, k_ids)[0, -k_tail:, :].float()
-                    k_lp = F.log_softmax(k_lg, dim=-1)
-                    loss_kl = loss_kl + F.kl_div(k_lp, k_base_lp.exp(), reduction="batchmean")
+                k_sel = [kl_cache[int(ki)] for ki in rng.integers(0, len(kl_cache), size=k_cnt)]
+                max_kl_len = max(len(s) for s, _ in k_sel)
+                max_k_tail = max(int(lp.shape[0]) for _, lp in k_sel)
+                k_in = torch.full((k_cnt, max_kl_len), pad_id, dtype=torch.long)
+                k_mask = torch.zeros((k_cnt, max_kl_len), dtype=torch.long)
+                for bi, (s, _lp) in enumerate(k_sel):
+                    k_in[bi, max_kl_len - len(s) :] = torch.tensor(s, dtype=torch.long)
+                    k_mask[bi, max_kl_len - len(s) :] = 1
+                k_lg_tail = _forward_logits_tail(model, k_in.to(dev), k_mask.to(dev), keep_tail=max_k_tail).float()
+                loss_kl = torch.tensor(0.0, device=k_lg_tail.device, dtype=torch.float32)
+                for bi, (_s, base_lp) in enumerate(k_sel):
+                    kt = int(base_lp.shape[0])
+                    lp = F.log_softmax(k_lg_tail[bi, -kt:, :], dim=-1)
+                    loss_kl = loss_kl + F.kl_div(lp, base_lp.to(lp.device).exp(), reduction="batchmean")
                 loss_kl = (loss_kl / k_cnt) * float(lambda_kl)
                 kl_loss_last = float(loss_kl.item())
                 loss_kl.backward()
@@ -959,8 +1014,8 @@ def compute_memit_targets(
     anchor_texts: Sequence[str],
     *,
     n_steps: int = 25,
-    lr: float = 0.1,
-    kl_weight: float = 1.0,
+    lr: float = 0.3,
+    kl_weight: float = 0.1,
     weight_decay: float = 0.1,
     seed: int = 7,
 ) -> torch.Tensor:
@@ -1084,16 +1139,19 @@ def fit_memit_delta(
     targets: torch.Tensor,
     *,
     lambda_c: float = 100.0,
+    cov_shrinkage: float = 1e-2,
     K_train: Optional[Dict[int, torch.Tensor]] = None,
     a_anchor_mean: Optional[Dict[int, torch.Tensor]] = None,
     label: str = "MEMIT",
 ) -> MatrixDeltaAdapter:
     """Standard layer-distributed MEMIT closed-form update (Meng et al., 2023).
 
-        Delta W_l = R_l K_l^T (lambda_C C_0 + K_l K_l^T)^{-1}
+        Delta W_l = R_l K_l^T (lambda_C C_0_reg + K_l K_l^T)^{-1}
 
-    Uses damped ridge solve in float64 (for `d_ff <= 4096`) or float32 (large `d_ff`)
-    so singular covariances never crash. Returns a zero-mutation `MatrixDeltaAdapter`.
+    Uses float64 solve with relative Ledoit-Wolf-style covariance shrinkage
+    (`C_0_reg = C_0 + cov_shrinkage * (tr(C_0)/d_ff) * I`) because finite-sample
+    `L_cal` key covariances are rank-deficient (~89% near-zero eigenvalues).
+    Returns a zero-mutation `MatrixDeltaAdapter`.
     """
     t0 = time.time()
     layers_sorted = sorted(int(li) for li in layers)
@@ -1108,15 +1166,18 @@ def fit_memit_delta(
         R_l = (z_target - Z_cur) / float(remaining)  # (d, N)
 
         d_ff = int(K_l.shape[0])
-        solve_dtype = torch.float64 if d_ff <= 4096 else torch.float32
+        solve_dtype = torch.float64
         K_s = K_l.to(dtype=solve_dtype)
         R_s = R_l.to(dtype=solve_dtype)
         C0_s = C0_by_layer[li].detach().cpu().to(dtype=solve_dtype)
         C0_s = 0.5 * (C0_s + C0_s.T)
+        c0_diag_mean = float(torch.trace(C0_s).item()) / max(1, d_ff)
+        shrink = max(1e-8, float(cov_shrinkage) * abs(c0_diag_mean))
+        C0_reg = C0_s + shrink * torch.eye(d_ff, dtype=solve_dtype)
 
-        M = float(lambda_c) * C0_s + (K_s @ K_s.T)
+        M = float(lambda_c) * C0_reg + (K_s @ K_s.T)
         diag_mean = float(torch.trace(M).item()) / max(1, d_ff)
-        jitter = max(1e-6, 1e-6 * abs(diag_mean))
+        jitter = max(1e-8, 1e-8 * abs(diag_mean))
         M.diagonal().add_(jitter)
 
         try:
@@ -1143,6 +1204,28 @@ def fit_memit_delta(
     return MatrixDeltaAdapter(deltas, label=label, adapter_type="memit", metadata=meta)
 
 
+def _projector_from_eigh(
+    eigvals: torch.Tensor,
+    eigvecs: torch.Tensor,
+    *,
+    nullspace_thresh: float = 1e-2,
+    relative: bool = True,
+) -> torch.Tensor:
+    d_ff = int(eigvecs.shape[0])
+    lam_max = float(eigvals.max().item()) if eigvals.numel() > 0 else 0.0
+    cutoff = float(nullspace_thresh) * lam_max if (relative and lam_max > 0.0) else float(nullspace_thresh)
+    mask = eigvals <= cutoff
+    if not torch.any(mask):
+        # Guarantee non-empty nullspace on degenerate small/full-rank toy matrices
+        k_keep = max(1, d_ff // 4)
+        mask = torch.zeros_like(eigvals, dtype=torch.bool)
+        mask[:k_keep] = True
+    U_null = eigvecs[:, mask]  # (d_ff, k_null)
+    P = (U_null @ U_null.T)
+    P = 0.5 * (P + P.T)
+    return P.float()
+
+
 def compute_nullspace_projector(
     C0: torch.Tensor,
     *,
@@ -1161,18 +1244,7 @@ def compute_nullspace_projector(
     C_s = 0.5 * (C_s + C_s.T)
     eigvals, eigvecs = torch.linalg.eigh(C_s)
     eigvals = torch.clamp(eigvals, min=0.0)
-    lam_max = float(eigvals.max().item()) if eigvals.numel() > 0 else 0.0
-    cutoff = float(nullspace_thresh) * lam_max if (relative and lam_max > 0.0) else float(nullspace_thresh)
-    mask = eigvals <= cutoff
-    if not torch.any(mask):
-        # Guarantee non-empty nullspace on degenerate small/full-rank toy matrices
-        k_keep = max(1, d_ff // 4)
-        mask = torch.zeros_like(eigvals, dtype=torch.bool)
-        mask[:k_keep] = True
-    U_null = eigvecs[:, mask]  # (d_ff, k_null)
-    P = (U_null @ U_null.T).to(dtype=dtype)
-    P = 0.5 * (P + P.T)
-    return P.float()
+    return _projector_from_eigh(eigvals, eigvecs, nullspace_thresh=nullspace_thresh, relative=relative)
 
 
 def fit_alphaedit_delta(
@@ -1311,9 +1383,21 @@ def select_best_editing_hp(
                 best_key = key
                 best_adapter = ad
     elif method == "alphaedit":
+        # Eigendecompose C0 ONCE per layer (3x faster than recomputing inside thr loop!)
+        eigh_by_layer: Dict[int, Tuple[torch.Tensor, torch.Tensor]] = {}
+        for li in layers:
+            li_i = int(li)
+            C_raw = C0_by_layer[li_i].detach().cpu()
+            d_ff = int(C_raw.shape[0])
+            dtype = torch.float64 if d_ff <= 4096 else torch.float32
+            C_s = 0.5 * (C_raw.to(dtype=dtype) + C_raw.to(dtype=dtype).T)
+            ev, evec = torch.linalg.eigh(C_s)
+            eigh_by_layer[li_i] = (torch.clamp(ev, min=0.0), evec)
         for thr in nullspace_thresh_grid:
             projs = {
-                int(li): compute_nullspace_projector(C0_by_layer[int(li)], nullspace_thresh=float(thr))
+                int(li): _projector_from_eigh(
+                    eigh_by_layer[int(li)][0], eigh_by_layer[int(li)][1], nullspace_thresh=float(thr)
+                )
                 for li in layers
             }
             for lam_n in lambda_null_grid:
@@ -1633,8 +1717,21 @@ def compute_tau_c_pareto_sweep(
             "pool5_abst_rate": round(p5_abst, 4),
         })
 
-    # Trapezoidal AUC of IN_DB answer rate vs OOD abstention rate
-    pts = sorted([(r["ood_abst_rate"], r["in_db_ans_rate"]) for r in rows], key=lambda x: x[0])
+    # Exact [0, 1] trapezoidal AUC over the upper IN_DB-vs-OOD Pareto envelope,
+    # anchored at the analytical tau_c=0 endpoint (ood_abst=0.0, in_db_ans=1.0).
+    best_by_x: Dict[float, float] = {}
+    for r in rows:
+        x, y = float(r["ood_abst_rate"]), float(r["in_db_ans_rate"])
+        if x not in best_by_x or y > best_by_x[x]:
+            best_by_x[x] = y
+    pts = sorted(best_by_x.items(), key=lambda kv: kv[0])
+    if not pts:
+        pts = [(0.0, 1.0), (1.0, 0.0)]
+    else:
+        if pts[0][0] > 0.0:
+            pts = [(0.0, 1.0)] + pts
+        if pts[-1][0] < 1.0:
+            pts = pts + [(1.0, 0.0)]
     auc = 0.0
     for i in range(1, len(pts)):
         x0, y0 = pts[i - 1]
@@ -1966,28 +2063,53 @@ class BM25Index:
         return [(self.docs[fid], float(sc)) for fid, sc in ranked]
 
 
-class DenseHiddenRetriever:
-    """Cosine-similarity retriever over L2-normalized frozen-Core mean-pooled hidden states."""
+def _strip_qa_wrapper(text: str) -> str:
+    """Strip boilerplate `Question:` / `Answer:` wrappers for symmetric dense retrieval."""
+    s = re.sub(r"^\s*Question:\s*", "", text, flags=re.IGNORECASE)
+    s = re.sub(r"\s*Answer:\s*$", "", s, flags=re.IGNORECASE)
+    return s.strip() or text
 
-    def __init__(self, model: nn.Module, tok: Any, *, layer_idx: int = -1, batch_size: int = 32) -> None:
+
+class DenseHiddenRetriever:
+    """Cosine-similarity retriever over centered, L2-normalized frozen-Core hidden states.
+
+    Defaults to early layer `layer_idx=0` (lexical/entity-preserving rather than final-layer
+    next-token prediction bias), subtracts the indexed document mean vector (anisotropy fix,
+    strictly zero eval leakage), and strips `Question:`/`Answer:` wrappers on queries.
+    """
+
+    def __init__(
+        self,
+        model: nn.Module,
+        tok: Any,
+        *,
+        layer_idx: int = 0,
+        batch_size: int = 32,
+        center: bool = True,
+        strip_qa_wrapper: bool = True,
+    ) -> None:
         self.model = model
         self.tok = tok
         self.layer_idx = int(layer_idx)
         self.batch_size = int(batch_size)
+        self.center = bool(center)
+        self.strip_qa_wrapper = bool(strip_qa_wrapper)
         self.docs: List[FactDocument] = []
         self.id_to_row: Dict[str, int] = {}
         self.active_mask: np.ndarray = np.zeros((0,), dtype=bool)
         self.embeddings: np.ndarray = np.zeros((0, 0), dtype=np.float32)
+        self.doc_mean: Optional[np.ndarray] = None
         self.index_build_sec: float = 0.0
         self.last_delete_ms: float = 0.0
 
     @property
     def memory_bytes(self) -> int:
         doc_bytes = sum(len(d.text.encode("utf-8")) + len(d.fact_id) + 64 for d in self.docs)
-        return int(self.embeddings.nbytes + self.active_mask.nbytes + doc_bytes)
+        mu_bytes = int(self.doc_mean.nbytes) if self.doc_mean is not None else 0
+        return int(self.embeddings.nbytes + self.active_mask.nbytes + mu_bytes + doc_bytes)
 
     @torch.no_grad()
-    def _encode_texts(self, texts: Sequence[str]) -> np.ndarray:
+    def _encode_texts(self, texts: Sequence[str], *, fit_mean: bool = False) -> np.ndarray:
         if not texts:
             return np.zeros((0, 0), dtype=np.float32)
         all_layers = get_transformer_layers(self.model)
@@ -2022,16 +2144,22 @@ class DenseHiddenRetriever:
             h_t = buf[0]  # (B, T, d)
             mask_f = amask.to(h_t.device).unsqueeze(-1).float()
             pooled = (h_t * mask_f).sum(dim=1) / mask_f.sum(dim=1).clamp(min=1.0)
-            normed = F.normalize(pooled, p=2, dim=-1)
-            out_vecs.append(normed.cpu().numpy().astype(np.float32))
-        return np.concatenate(out_vecs, axis=0)
+            out_vecs.append(pooled.cpu().numpy().astype(np.float32))
+        mat = np.concatenate(out_vecs, axis=0)
+        if self.center:
+            if fit_mean or self.doc_mean is None:
+                self.doc_mean = mat.mean(axis=0, keepdims=True).astype(np.float32)
+            mat = mat - self.doc_mean
+        norms = np.maximum(np.linalg.norm(mat, axis=1, keepdims=True), 1e-8)
+        return (mat / norms).astype(np.float32)
 
     def build(self, docs: Sequence[FactDocument]) -> float:
         t0 = time.perf_counter()
         self.docs = list(docs)
         self.id_to_row = {d.fact_id: i for i, d in enumerate(self.docs)}
         self.active_mask = np.ones((len(self.docs),), dtype=bool)
-        self.embeddings = self._encode_texts([d.text for d in self.docs])
+        self.doc_mean = None
+        self.embeddings = self._encode_texts([d.text for d in self.docs], fit_mean=True)
         self.index_build_sec = time.perf_counter() - t0
         return self.index_build_sec
 
@@ -2047,7 +2175,8 @@ class DenseHiddenRetriever:
     def query(self, q: str, top_k: int = 3) -> List[Tuple[FactDocument, float]]:
         if len(self.docs) == 0 or not np.any(self.active_mask) or top_k <= 0:
             return []
-        q_vec = self._encode_texts([q])[0]  # (d,)
+        q_in = _strip_qa_wrapper(q) if self.strip_qa_wrapper else q
+        q_vec = self._encode_texts([q_in], fit_mean=False)[0]  # (d,)
         sims = self.embeddings @ q_vec
         sims = np.where(self.active_mask, sims, -1e9)
         k = min(int(top_k), int(np.sum(self.active_mask)))
@@ -2061,7 +2190,7 @@ def format_rag_context_prompt(query: str, retrieved_docs: Sequence[FactDocument]
     if not retrieved_docs:
         return query
     ctx = "\n".join(f"- {d.text}" for d in retrieved_docs)
-    return f"Facts:\n{ctx}\n\n{query}"
+    return f"Answer concisely with only the short answer.\nFacts:\n{ctx}\n\n{query}"
 
 
 def format_rag_closed_world_prompt(query: str, retrieved_docs: Sequence[FactDocument]) -> str:

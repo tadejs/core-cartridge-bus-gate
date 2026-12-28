@@ -1,0 +1,130 @@
+{
+  "experiment": "exp16_rag_scaling",
+  "model_id": "unsloth/Llama-3.2-1B-Instruct",
+  "tag": "llama32_1b",
+  "dtype": "bfloat16",
+  "seed": 7,
+  "rag_sizes": [
+    24
+  ],
+  "top_k_grid": [
+    1,
+    3,
+    5
+  ],
+  "base_R_eval_acc": 0.6944,
+  "results": [
+    {
+      "N": 24,
+      "mode": "top_1",
+      "top_k": 1,
+      "retrieval_hit_at_k": 1.0,
+      "index_build_sec": 0.0001,
+      "memory_bytes": 6535,
+      "single_fact_delete_ms": 0.0033,
+      "prompt_tokens_overhead": 22.08,
+      "inference_ms_per_query": 1851.58,
+      "recall_ungated": 1.0,
+      "recall_gated": 1.0,
+      "greedy_contains_ungated": 0.9792,
+      "greedy_contains_gated": 0.9792,
+      "rag_prompt_refusal": {
+        "in_db_answer_rate": 1.0,
+        "ood_abstain": 0.9792,
+        "old_abstain": 0.7222,
+        "pool5_abstain": 0.5,
+        "pure_r_answer_rate": 1.0
+      },
+      "rag_counterfactual_gate": {
+        "tau_cal": 0.47,
+        "in_db_answer_rate": 1.0,
+        "ood_abstain": 0.8125,
+        "old_abstain": 1.0,
+        "pool5_abstain": 0.875,
+        "pure_r_answer_rate": 0.0,
+        "pure_r_ret": 0.9999,
+        "global_ece": 0.1479
+      },
+      "multihop_acc": 0.7917,
+      "retriever": "BM25",
+      "cal_top_k_scores": {
+        "1": 1.0,
+        "3": 1.0,
+        "5": 1.0
+      }
+    },
+    {
+      "N": 24,
+      "mode": "top_1",
+      "top_k": 1,
+      "retrieval_hit_at_k": 0.5,
+      "index_build_sec": 0.1264,
+      "memory_bytes": 207398,
+      "single_fact_delete_ms": 0.0018,
+      "prompt_tokens_overhead": 22.35,
+      "inference_ms_per_query": 2128.68,
+      "recall_ungated": 0.75,
+      "recall_gated": 0.8158,
+      "greedy_contains_ungated": 0.5208,
+      "greedy_contains_gated": 0.6053,
+      "rag_prompt_refusal": {
+        "in_db_answer_rate": 0.5208,
+        "ood_abstain": 0.6042,
+        "old_abstain": 0.5833,
+        "pool5_abstain": 0.5417,
+        "pure_r_answer_rate": 1.0
+      },
+      "rag_counterfactual_gate": {
+        "tau_cal": 0.5,
+        "in_db_answer_rate": 0.7917,
+        "ood_abstain": 0.2917,
+        "old_abstain": 0.9722,
+        "pool5_abstain": 0.625,
+        "pure_r_answer_rate": 0.6111,
+        "pure_r_ret": 0.88,
+        "global_ece": 0.1557
+      },
+      "multihop_acc": 0.0417,
+      "retriever": "Dense",
+      "cal_top_k_scores": {
+        "1": 0.5417,
+        "3": 0.5417,
+        "5": 0.5417
+      }
+    },
+    {
+      "N": 24,
+      "mode": "full_context",
+      "top_k": 24,
+      "retrieval_hit_at_k": 1.0,
+      "index_build_sec": 0.0001,
+      "memory_bytes": 6535,
+      "single_fact_delete_ms": 0.0,
+      "prompt_tokens_overhead": 231.0,
+      "inference_ms_per_query": 1859.69,
+      "recall_ungated": 0.9792,
+      "recall_gated": 0.9792,
+      "greedy_contains_ungated": 0.9792,
+      "greedy_contains_gated": 0.9792,
+      "rag_prompt_refusal": {
+        "in_db_answer_rate": 0.5417,
+        "ood_abstain": 0.5417,
+        "old_abstain": 0.8889,
+        "pool5_abstain": 1.0,
+        "pure_r_answer_rate": 1.0
+      },
+      "rag_counterfactual_gate": {
+        "tau_cal": 0.22,
+        "in_db_answer_rate": 1.0,
+        "ood_abstain": 0.4167,
+        "old_abstain": 0.3889,
+        "pool5_abstain": 0.625,
+        "pure_r_answer_rate": 0.4722,
+        "pure_r_ret": 0.84,
+        "global_ece": 0.3366
+      },
+      "multihop_acc": 0.5833,
+      "retriever": "full_context"
+    }
+  ]
+}

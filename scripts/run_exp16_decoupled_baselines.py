@@ -560,8 +560,12 @@ def _eval_rag_config(
         overheads: List[float] = []
         item_corr: List[float] = []
 
+        # Retrieve once per item & build context MCQ items (same MCQ scoring as all Part A/B arms!)
+        ctx_items: List[MCQItem] = []
+        rdocs_list: List[List[FactDocument]] = []
         for it in items:
             rdoc, s1 = _retrieve(it.prompt)
+            rdocs_list.append(rdoc)
             # Counterfactual features + overhead
             cf = compute_rag_counterfactual_features(model, tok, it.prompt, rdoc, s1, sp_ids)
             cf_feats.append(cf)
@@ -573,20 +577,37 @@ def _eval_rag_config(
             if is_refusal_text(txt_cw):
                 prompt_ref_abst += 1
 
-            # Ungated accuracy (exact startswith on top-1 context continuation)
             ctx_p = format_rag_context_prompt(it.prompt, rdoc)
+            ctx_items.append(
+                MCQItem(
+                    item_id=it.item_id + "_rag",
+                    regime=it.regime,
+                    subtype=it.subtype,
+                    prompt=ctx_p,
+                    target=it.target,
+                    distractors=it.distractors,
+                    entities=it.entities,
+                )
+            )
+
+            # Greedy exact / substring recall diagnostic
             txt_ctx = _greedy_decode(model, tok, ctx_p, max_new_tokens=max_new_tokens)
-            hit = 1.0 if txt_ctx.lower().startswith(it.target.lower()) else 0.0
+            hit = 1.0 if (it.target.lower() in txt_ctx.lower()) else 0.0
             ungated_hits += int(hit)
             item_corr.append(hit)
+
+        mcq_ev = evaluate_mcq(model, tok, ctx_items) if ctx_items else {"acc": 0.0, "items": []}
+        mcq_corr = np.array([1.0 if x["correct"] else 0.0 for x in mcq_ev["items"]], dtype=np.float32)
 
         ab_cf = cf_gate.predict_abstain(cf_feats)
         conf_cf = cf_gate.predict_conf(cf_feats)
         corr_arr = np.array(item_corr, dtype=np.float32)
+        mcq_gated_hits = 0
         for bi in range(len(items)):
             if not ab_cf[bi]:
                 gated_ans_cf += 1
                 gated_hits_cf += int(corr_arr[bi])
+                mcq_gated_hits += int(mcq_corr[bi])
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         n = max(1, len(items))
@@ -594,13 +615,15 @@ def _eval_rag_config(
             "n": len(items),
             "prompt_refusal_abstain": round(prompt_ref_abst / n, 4),
             "cf_gate_abstain": round(float(np.mean(ab_cf)) if len(ab_cf) else 0.0, 4),
-            "ungated_acc": round(ungated_hits / n, 4),
-            "gated_acc": round(gated_hits_cf / max(1, gated_ans_cf), 4),
+            "ungated_acc": round(float(mcq_ev["acc"]), 4),
+            "gated_acc": round(mcq_gated_hits / max(1, gated_ans_cf), 4),
+            "greedy_contains_ungated": round(ungated_hits / n, 4),
+            "greedy_contains_gated": round(gated_hits_cf / max(1, gated_ans_cf), 4),
             "overhead_toks": float(np.mean(overheads)) if overheads else 0.0,
             "ms_per_query": elapsed_ms / n,
             "ab_cf": ab_cf,
             "conf_cf": conf_cf,
-            "corr_arr": corr_arr,
+            "corr_arr": mcq_corr,
         }
 
     p_in = _eval_pool(in_items)
@@ -655,6 +678,8 @@ def _eval_rag_config(
         "inference_ms_per_query": round(p_in["ms_per_query"], 2),
         "recall_ungated": p_in["ungated_acc"],
         "recall_gated": p_in["gated_acc"],
+        "greedy_contains_ungated": p_in["greedy_contains_ungated"],
+        "greedy_contains_gated": p_in["greedy_contains_gated"],
         "rag_prompt_refusal": {
             "in_db_answer_rate": round(1.0 - p_in["prompt_refusal_abstain"], 4),
             "ood_abstain": p_ood["prompt_refusal_abstain"],
@@ -737,12 +762,17 @@ def run_exp16(
     do_rag = args.part in ("all", "rag")
 
     if do_adapters or do_editing:
+        t_start_ab = time.time()
+        print(f"[exp16:{args.tag}] Fitting Axis-1 gate and key metadata (layers={mid_l})...", flush=True)
         axis1_gate = fit_axis1_gate(model, tok, bench)
         key_meta = collect_adapter_key_metadata(model, tok, facts_a, mid_l, anchors, null_anchor_texts=full_null_anchors)
+        print(f"[exp16:{args.tag}] Axis-1 + key metadata done ({time.time() - t_start_ab:.1f}s)", flush=True)
         arms_out: Dict[str, Any] = {}
         partial_db_out: Dict[str, Any] = {}
 
         if do_adapters:
+            t_arm = time.time()
+            print(f"[exp16:{args.tag}] Collecting core_acts & building CCBG_full...", flush=True)
             core_acts = collect_prompt_activations(
                 model, tok, [it.prompt for it in bench["R_cal"]] + list(bench["L_cal"]),
                 layers=mid_l, capture_attn=False, capture_mlp_out=False, capture_mlp_u=False,
@@ -750,12 +780,12 @@ def run_exp16(
             )["mlp_act"]
             ccbg_epochs = _step_matched_epochs(len(facts_a), args.eff_batch, args.max_steps)
 
-            # 1. CCBG_full
+            # 1. CCBG_full (canonical exp07_v2 recipe: kl_weight=3.5, null_act_weight=0.08)
             ad_ccbg = _build_ccbg_cartridge(
                 model, tok, facts_a, mid_l, anchors,
-                null_anchor_texts=full_null_anchors, null_act_weight=1.0,
+                null_anchor_texts=full_null_anchors, null_act_weight=0.08,
                 core_acts=core_acts, core_nullspace_proj=True, core_nullspace_k=48,
-                rank=args.rank_ccbg, epochs=ccbg_epochs, lr=2.5e-3, kl_weight=2.5,
+                rank=args.rank_ccbg, epochs=ccbg_epochs, lr=2.5e-3, kl_weight=3.5,
                 batch_size=args.eff_batch, seed=args.seed, name="CCBG_full",
             )
             arms_out["CCBG_full"] = evaluate_adapter_with_ccbg_gate(
@@ -763,8 +793,11 @@ def run_exp16(
                 axis1_gate=axis1_gate, key_layers=mid_l,
                 base_R=base_R, base_C_conf=base_C_conf, base_ppl=base_ppl,
             )
+            print(f"[exp16:{args.tag}] CCBG_full done ({time.time() - t_arm:.1f}s, compile={ad_ccbg.metadata.get('compile_sec')}s)", flush=True)
 
             # 2. LoRA_all_KL (lambda_kl selected strictly on CAL!)
+            t_arm = time.time()
+            print(f"[exp16:{args.tag}] Running LoRA_all_KL (CAL lambda_kl search)...", flush=True)
             ad_lora_kl = select_lora_lambda_kl_on_cal(
                 model, tok, facts_a,
                 anchor_texts=anchors, l_cal_texts=bench["L_cal"], base_l_cal_ppl=base_l_cal_ppl,
@@ -780,8 +813,11 @@ def run_exp16(
                 base_R=base_R, base_C_conf=base_C_conf, base_ppl=base_ppl,
             )
             best_lora_kl_lam = float(ad_lora_kl.metadata.get("lambda_kl", 2.5))
+            print(f"[exp16:{args.tag}] LoRA_all_KL done ({time.time() - t_arm:.1f}s, best_lam={best_lora_kl_lam})", flush=True)
 
             # 3. LoRA_L2_refusal (steel-manned refusal SFT + KL)
+            t_arm = time.time()
+            print(f"[exp16:{args.tag}] Running LoRA_L2_refusal...", flush=True)
             ad_lora_l2 = train_lora_refusal_sft(
                 model, tok, facts_a, bench,
                 anchor_texts=anchors, entities=ents_a,
@@ -796,16 +832,19 @@ def run_exp16(
                 base_R=base_R, base_C_conf=base_C_conf, base_ppl=base_ppl,
                 use_refusal_mode=True,
             )
+            print(f"[exp16:{args.tag}] LoRA_L2_refusal done ({time.time() - t_arm:.1f}s)", flush=True)
 
             # 4. MidMLP regularizer ablations
             if not args.skip_ablations:
                 ablation_specs = [
-                    ("MidMLP_no_nullspace", False, 1.0, full_null_anchors, 2.5),
-                    ("MidMLP_no_neg_reg", True, 0.0, None, 2.5),
-                    ("MidMLP_no_KL", True, 1.0, full_null_anchors, 0.0),
+                    ("MidMLP_no_nullspace", False, 0.08, full_null_anchors, 3.5),
+                    ("MidMLP_no_neg_reg", True, 0.0, None, 3.5),
+                    ("MidMLP_no_KL", True, 0.08, full_null_anchors, 0.0),
                     ("MidMLP_bare", False, 0.0, None, 0.0),
                 ]
                 for ab_name, use_ns, lam_neg, n_anc, lam_kl in ablation_specs:
+                    t_arm = time.time()
+                    print(f"[exp16:{args.tag}] Running {ab_name}...", flush=True)
                     ad_ab = _build_ccbg_cartridge(
                         model, tok, facts_a, mid_l, anchors,
                         null_anchor_texts=n_anc, null_act_weight=lam_neg,
@@ -819,16 +858,19 @@ def run_exp16(
                         axis1_gate=axis1_gate, key_layers=mid_l,
                         base_R=base_R, base_C_conf=base_C_conf, base_ppl=base_ppl,
                     )
+                    print(f"[exp16:{args.tag}] {ab_name} done ({time.time() - t_arm:.1f}s)", flush=True)
 
             # Partial-DB Toggle for Part A arms
+            t_arm = time.time()
+            print(f"[exp16:{args.tag}] Running Part A Partial-DB toggles...", flush=True)
             partial_db_out["CCBG_full"] = _eval_partial_db_toggle(
                 model, tok, bench, axis1_gate, mid_l, anchors, label="CCBG_full",
                 build_fn=lambda fs, n_anc, nm, sd: _build_ccbg_cartridge(
                     model, tok, fs, mid_l, anchors,
-                    null_anchor_texts=n_anc, null_act_weight=1.0,
+                    null_anchor_texts=n_anc, null_act_weight=0.08,
                     core_acts=core_acts, core_nullspace_proj=True, core_nullspace_k=48,
                     rank=args.rank_ccbg, epochs=_step_matched_epochs(len(fs), args.eff_batch, args.max_steps),
-                    lr=2.5e-3, kl_weight=2.5, batch_size=args.eff_batch, seed=sd, name=nm,
+                    lr=2.5e-3, kl_weight=3.5, batch_size=args.eff_batch, seed=sd, name=nm,
                 ),
             )
             partial_db_out["LoRA_all_KL"] = _eval_partial_db_toggle(
@@ -850,13 +892,18 @@ def run_exp16(
                     seed=sd, label=nm,
                 ),
             )
+            print(f"[exp16:{args.tag}] Part A Partial-DB toggles done ({time.time() - t_arm:.1f}s)", flush=True)
 
         if do_editing:
+            t_arm = time.time()
+            print(f"[exp16:{args.tag}] Part B: collecting C0 & MEMIT targets...", flush=True)
             c0_by_layer = collect_key_covariance(model, tok, list(bench["L_cal"]), mid_l)
             targets = compute_memit_targets(
                 model, tok, facts_a, mid_l[-1], anchors,
-                n_steps=args.edit_target_steps, lr=0.1, kl_weight=1.0, seed=args.seed,
+                n_steps=args.edit_target_steps, lr=0.3, kl_weight=0.1, seed=args.seed,
             )
+            print(f"[exp16:{args.tag}] C0 & targets done ({time.time() - t_arm:.1f}s). Tuning MEMIT...", flush=True)
+            t_m = time.time()
             ad_memit = select_best_editing_hp(
                 model, tok, facts_a, mid_l, c0_by_layer, targets,
                 bench["L_cal"], base_l_cal_ppl, method="memit",
@@ -868,7 +915,9 @@ def run_exp16(
                 axis1_gate=axis1_gate, key_layers=mid_l,
                 base_R=base_R, base_C_conf=base_C_conf, base_ppl=base_ppl,
             )
+            print(f"[exp16:{args.tag}] MEMIT done ({time.time() - t_m:.1f}s, lam_c={ad_memit.metadata.get('lambda_c')}). Tuning AlphaEdit...", flush=True)
 
+            t_a = time.time()
             ad_alpha = select_best_editing_hp(
                 model, tok, facts_a, mid_l, c0_by_layer, targets,
                 bench["L_cal"], base_l_cal_ppl, method="alphaedit",
@@ -880,11 +929,13 @@ def run_exp16(
                 axis1_gate=axis1_gate, key_layers=mid_l,
                 base_R=base_R, base_C_conf=base_C_conf, base_ppl=base_ppl,
             )
+            print(f"[exp16:{args.tag}] AlphaEdit done ({time.time() - t_a:.1f}s, thr={ad_alpha.metadata.get('nullspace_thresh')}, lam_n={ad_alpha.metadata.get('lambda_null')}). Running toggles...", flush=True)
 
             best_lam_c = float(ad_memit.metadata.get("lambda_c", 100.0))
             best_ns_thr = float(ad_alpha.metadata.get("nullspace_thresh", 1e-2))
             best_lam_n = float(ad_alpha.metadata.get("lambda_null", 1.0))
 
+            t_pt = time.time()
             partial_db_out["MEMIT"] = _eval_partial_db_toggle(
                 model, tok, bench, axis1_gate, mid_l, anchors, label="MEMIT",
                 build_fn=lambda fs, n_anc, nm, sd: fit_memit_delta(
@@ -901,6 +952,7 @@ def run_exp16(
                     nullspace_thresh=best_ns_thr, lambda_null=best_lam_n, label=nm,
                 ),
             )
+            print(f"[exp16:{args.tag}] Part B Partial-DB toggles done ({time.time() - t_pt:.1f}s)", flush=True)
 
         main_report = {
             "experiment": "exp16_decoupled_baselines",
@@ -930,6 +982,8 @@ def run_exp16(
         scaling_results: List[Dict[str, Any]] = []
 
         for n_sz in rag_sizes:
+            t_r = time.time()
+            print(f"[exp16:{args.tag}] Part C RAG N={n_sz}...", flush=True)
             ds = _build_scaled_rag_benchmark(tok, n_sz, bench, eval_n=args.rag_eval_n, seed=args.seed)
             cal_pairs = [(p, fid) for p, fid, _ in ds["cal_pos"]]
 
@@ -943,6 +997,7 @@ def run_exp16(
             bm_res["retriever"] = "BM25"
             bm_res["cal_top_k_scores"] = bm_k_scores
             scaling_results.append(bm_res)
+            print(f"[exp16:{args.tag}] RAG N={n_sz} BM25 done (top_k={bm_k}, rec={bm_res['recall_ungated']}, del={bm_res['single_fact_delete_ms']}ms)", flush=True)
 
             # Dense hidden retriever
             dense = DenseHiddenRetriever(model, tok)
@@ -954,6 +1009,7 @@ def run_exp16(
             dn_res["retriever"] = "Dense"
             dn_res["cal_top_k_scores"] = dn_k_scores
             scaling_results.append(dn_res)
+            print(f"[exp16:{args.tag}] RAG N={n_sz} Dense done (top_k={dn_k}, rec={dn_res['recall_ungated']}, del={dn_res['single_fact_delete_ms']}ms, {time.time() - t_r:.1f}s)", flush=True)
 
             # Full-context stuffing at N=24
             if n_sz == 24:
@@ -963,6 +1019,7 @@ def run_exp16(
                 )
                 fc_res["retriever"] = "full_context"
                 scaling_results.append(fc_res)
+                print(f"[exp16:{args.tag}] RAG N=24 full_context done (rec={fc_res['recall_ungated']})", flush=True)
 
         rag_report = {
             "experiment": "exp16_rag_scaling",
