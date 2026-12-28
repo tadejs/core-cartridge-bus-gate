@@ -15,6 +15,7 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from ccbg.baselines import build_positive_pairs
 from ccbg.bus_controller import BusReadResult
 from ccbg.decomposer import (
     CoreQueryDecomposer,
@@ -109,6 +110,18 @@ def test_real_counterfact_and_mquake_disjointness() -> None:
 
     audit_cf = audit_realworld_disjointness(cf_ds)
     assert audit_cf["all_clean"] is True, f"CounterFact audit failed: {audit_cf}"
+    # Fix #6 & #8 explicit checks
+    assert audit_cf["l_cal_vs_gen_subject_overlap"] == 0
+    assert audit_cf["l_eval_vs_gen_subject_overlap"] == 0
+    assert audit_cf["null_anchor_vs_cal_subject_overlap"] == 0
+    assert audit_cf["null_anchor_vs_cal_prompt_overlap"] == 0
+    assert cf_ds["null_anchor_prompts"]
+    assert set(cf_ds["null_anchor_prompts"]).isdisjoint(set(cf_ds["cal_stored_prompts"]))
+    assert set(cf_ds["null_anchor_prompts"]).isdisjoint(set(cf_ds["cal_unstored_prompts"]))
+    # Fix #7 LoRA paraphrase parity check
+    assert len(build_positive_pairs(cf_ds["facts"], include_paraphrases=True)) > len(
+        build_positive_pairs(cf_ds["facts"], include_paraphrases=False)
+    )
 
     # Verify BOTH raw official paraphrase & clean paraphrase exist and differ
     f0 = cf_ds["facts"][0]
@@ -137,6 +150,20 @@ def test_real_counterfact_and_mquake_disjointness() -> None:
     audit_mq = audit_mquake_disjointness(mq_ds)
     assert audit_mq["all_clean"] is True, f"MQuAKE audit failed: {audit_mq}"
     assert audit_mq["ood_hop_leakage"] == 0
+    # Fix #1: 100% exact entity in cloze & real Wikidata relation PID
+    assert audit_mq["entity_not_in_cloze"] == 0
+    assert all(f.entity.lower() in f.cloze.lower() for f in mq_ds["facts"])
+    assert all(f.relation.startswith("P") for f in mq_ds["facts"])
+    # Fix #2: zero ood overlap with l_cal / l_eval / cal_ood_hop_prompts
+    assert audit_mq["l_cal_vs_ood_case_overlap"] == 0
+    assert audit_mq["l_eval_vs_ood_case_overlap"] == 0
+    assert audit_mq["cal_ood_vs_ood_case_overlap"] == 0
+    assert audit_mq["cal_ood_vs_mounted_hop_overlap"] == 0
+    assert audit_mq["cal_ood_vs_ood_hop_overlap"] == 0
+    # Fix #3: matched plain wrap_qa format (zero "Briefly answer:" confound!)
+    assert mq_ds["cal_ood_hop_prompts"]
+    assert all(p.startswith("Question: ") and "\nAnswer:" in p for p in mq_ds["cal_ood_hop_prompts"])
+    assert all("Briefly answer:" not in f.cal_qa_prompts[0] for f in mq_ds["facts"])
 
 
 def test_match_answer_alias() -> None:
@@ -145,8 +172,12 @@ def test_match_answer_alias() -> None:
     assert match_answer_alias("The answer is UK!", "United Kingdom", ["UK", "Britain"]) is True
     assert match_answer_alias("Great Britain", "United Kingdom", ["Great Britain", "GB"]) is True
     assert match_answer_alias("Republic of Indonesia", "Indonesia", ["IDN", "ID"]) is True
-    # Guard against short-alias false substring positives!
+    # Guard against short-alias / 2-letter stopword false positives!
     assert match_answer_alias("president", "Indonesia", ["id", "IDN"]) is False
+    assert match_answer_alias("The answer is France", "Iceland", ["IS"]) is False
+    assert match_answer_alias("I do not know", "Dominican Republic", ["DO"]) is False
+    assert match_answer_alias("The answer is is", "Iceland", ["IS"]) is False
+    assert match_answer_alias("IS", "Iceland", ["IS"]) is True
     assert match_answer_alias("France", "United Kingdom", ["UK", "Britain"]) is False
     assert match_answer_alias("", "United Kingdom", ["UK"]) is False
 
@@ -158,6 +189,10 @@ def test_core_query_decomposer_and_multihop_bus_query() -> None:
     assert parse_decomposer_output("Sure! Next:\nSubquery 2: Where was he born?") == (
         "SUBQUERY",
         "Where was he born?",
+    )
+    assert parse_decomposer_output("Subquery: Who wrote Dune? -> Answer 1: Frank") == (
+        "SUBQUERY",
+        "Who wrote Dune?",
     )
     assert parse_decomposer_output("I cannot parse this format")[0] == "INVALID"
 
@@ -354,6 +389,10 @@ def test_exp18_cli_help_and_toy_cpu_e2e(tmp_path: Path) -> None:
     for name in ("CCBG_down_only", "CCBG_gate_up_down", "LoRA_all_KL", "AlphaEdit", "RAG_BM25", "RAG_Dense"):
         assert name in arms, f"Missing arm {name}"
         assert arms[name]["restore_diff"] == 0.0
+        # Fix #5: gated efficacy & IN_DB answer/abstain rates present across ALL arms
+        for k in ("in_db_answer_rate", "in_db_abstain_rate", "efficacy_para_raw_gated", "efficacy_para_clean_gated"):
+            assert k in arms[name], f"Missing {k} in {name}"
+    assert arms["LoRA_all_KL"]["lora_n_train_pairs"] >= 2 * sz["N"]
     # Verify EXACT iso-parameter parity between down_only (r=18) and gate_up_down (r=6)!
     assert arms["CCBG_down_only"]["n_params"] == arms["CCBG_gate_up_down"]["n_params"]
 

@@ -574,14 +574,30 @@ class PurePyTorchLoRA(ReversibleAdapterHandle):
         return max_diff
 
 
-def build_positive_pairs(facts: Sequence[AtomicFact]) -> List[Tuple[str, str]]:
-    """Strictly TRAIN-split positive pairs (`fact.train_qa_prompts`, zero EVAL leakage!)."""
+def build_positive_pairs(
+    facts: Sequence[AtomicFact],
+    *,
+    include_paraphrases: bool = False,
+) -> List[Tuple[str, str]]:
+    """Strictly TRAIN-split positive pairs (zero EVAL leakage!).
+
+    When `include_paraphrases=True`, includes all declarative `fact.paraphrases`
+    alongside `fact.train_qa_prompts` to match `build_value_masked_kl_mlp_db`.
+    """
     pairs: List[Tuple[str, str]] = []
     for f in facts:
+        if include_paraphrases and getattr(f, "paraphrases", None):
+            val = str(f.value).strip()
+            for sent in f.paraphrases:
+                idx = sent.rfind(val)
+                if idx > 0:
+                    is_tail = idx + len(val) >= len(sent) - 2
+                    target = (" " + val + "\n") if is_tail else (" " + val)
+                    pairs.append((sent[:idx].rstrip(), target))
         if f.train_qa_prompts:
             for q in f.train_qa_prompts:
                 pairs.append((q, " " + f.value.strip() + "\n"))
-        else:
+        elif not include_paraphrases:
             canon = _canonical_fact_prompt(f)
             pairs.append((canon, " " + f.value.strip() + "\n"))
     return pairs
@@ -762,6 +778,7 @@ def train_lora_all_kl(
     micro_batch: int = 4,
     seed: int = 7,
     label: str = "LoRA_all_KL",
+    include_paraphrases: bool = False,
 ) -> PurePyTorchLoRA:
     """Train KL-anchored reversible LoRA strictly on TRAIN facts + CAL anchor texts."""
     lora = PurePyTorchLoRA(
@@ -778,7 +795,7 @@ def train_lora_all_kl(
         model,
         tok,
         lora,
-        build_positive_pairs(facts),
+        build_positive_pairs(facts, include_paraphrases=include_paraphrases),
         kl_texts=anchor_texts,
         lr=lr,
         lambda_kl=lambda_kl,
@@ -969,35 +986,54 @@ def _collect_layer_keys_and_outputs(
     facts: Sequence[AtomicFact],
     key_layer: int,
     top_layer: int,
+    *,
+    batch_size: int = 16,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Extract `K_l` `(d_ff, N)` at `key_layer` and block output `Z` `(d, N)` at `top_layer`."""
     all_layers = get_transformer_layers(model)
     dev = get_model_device(model)
+    pad_id = _pad_id(tok)
     k_list: List[torch.Tensor] = []
     z_list: List[torch.Tensor] = []
 
+    meta = [_fact_subject_prompt_and_pos(tok, f) for f in facts]
     with torch.no_grad():
-        for f in facts:
-            p_ids, ent_pos, _ = _fact_subject_prompt_and_pos(tok, f)
-            t_ids = torch.tensor([p_ids], dtype=torch.long, device=dev)
+        for st in range(0, len(meta), max(1, int(batch_size))):
+            chunk = meta[st : st + max(1, int(batch_size))]
+            if len(chunk) == 1:
+                p_ids, ent_pos, _ = chunk[0]
+                t_ids = torch.tensor([p_ids], dtype=torch.long, device=dev)
+                amask = None
+                ent_positions = [ent_pos]
+            else:
+                mlen = max(len(p) for p, _, _ in chunk)
+                t_ids = torch.full((len(chunk), mlen), pad_id, dtype=torch.long, device=dev)
+                amask = torch.zeros((len(chunk), mlen), dtype=torch.long, device=dev)
+                ent_positions = []
+                for bi, (p_ids, ent_pos, _) in enumerate(chunk):
+                    t_ids[bi, : len(p_ids)] = torch.tensor(p_ids, dtype=torch.long, device=dev)
+                    amask[bi, : len(p_ids)] = 1
+                    ent_positions.append(ent_pos)
+
             buf: Dict[str, torch.Tensor] = {}
 
             def _pre(_m: nn.Module, inp: Tuple[Any, ...]) -> None:
-                buf["k"] = inp[0][0, ent_pos, :].detach().float().cpu()
+                x = inp[0].detach().float().cpu()
+                buf["k"] = torch.stack([x[bi, ep, :] for bi, ep in enumerate(ent_positions)], dim=0)
 
             def _out(_m: nn.Module, _inp: Tuple[Any, ...], out: Any) -> None:
-                h = out[0] if isinstance(out, tuple) else out
-                buf["z"] = h[0, ent_pos, :].detach().float().cpu()
+                h = (out[0] if isinstance(out, tuple) else out).detach().float().cpu()
+                buf["z"] = torch.stack([h[bi, ep, :] for bi, ep in enumerate(ent_positions)], dim=0)
 
             h1 = all_layers[key_layer].mlp.down_proj.register_forward_pre_hook(_pre)
             h2 = all_layers[top_layer].register_forward_hook(_out)
             try:
-                _ = _forward_logits(model, t_ids)
+                _ = _forward_logits_tail(model, t_ids, attention_mask=amask, keep_tail=1)
             finally:
                 h1.remove()
                 h2.remove()
-            k_list.append(buf["k"])
-            z_list.append(buf["z"])
+            k_list.extend(buf["k"].unbind(dim=0))
+            z_list.extend(buf["z"].unbind(dim=0))
 
     d_ff = int(model.config.intermediate_size)
     d = int(model.config.hidden_size)
@@ -1041,7 +1077,7 @@ def compute_memit_targets(
                 if len(a_ids) < 2:
                     continue
                 t_a = torch.tensor([a_ids[-64:]], dtype=torch.long, device=dev)
-                lg = _forward_logits(model, t_a)[0, -1, :].float()
+                lg = _forward_logits_tail(model, t_a, keep_tail=1)[0, -1, :].float()
                 kl_refs.append((t_a, F.softmax(lg, dim=-1).detach()))
 
     targets: List[torch.Tensor] = []
@@ -1089,8 +1125,8 @@ def compute_memit_targets(
 
                 hi = all_layers[top_layer].register_forward_hook(_inject)
                 try:
-                    logits = _forward_logits(model, full_ids)
-                    ans_logits = logits[0, start:end, :].float()
+                    keep_ce = len(v_ids) + 1
+                    ans_logits = _forward_logits_tail(model, full_ids, keep_tail=keep_ce)[0, :-1, :].float()
                     loss_ce = F.cross_entropy(ans_logits, tgt_ids.to(ans_logits.device))
                     loss = loss_ce + float(weight_decay) * ((delta.pow(2).sum()) / (h0_norm ** 2))
                 finally:
@@ -1109,7 +1145,7 @@ def compute_memit_targets(
 
                     hk = all_layers[top_layer].register_forward_hook(_inject_kl)
                     try:
-                        a_lg = _forward_logits(model, t_a)[0, -1, :].float()
+                        a_lg = _forward_logits_tail(model, t_a, keep_tail=1)[0, -1, :].float()
                         loss_kl = F.kl_div(F.log_softmax(a_lg, dim=-1), p_ref.to(a_lg.device), reduction="sum")
                         loss = loss + float(kl_weight) * loss_kl
                     finally:
@@ -1345,10 +1381,12 @@ def select_best_editing_hp(
     nullspace_thresh_grid: Sequence[float] = (1e-3, 1e-2, 5e-2),
     lambda_null_grid: Sequence[float] = (0.1, 1.0, 10.0),
     max_ppl_ratio: float = 1.08,
+    max_cal_items: int = 96,
     K_train: Optional[Dict[int, torch.Tensor]] = None,
     a_anchor_mean: Optional[Dict[int, torch.Tensor]] = None,
 ) -> MatrixDeltaAdapter:
     """Tune MEMIT/AlphaEdit hyperparameters strictly on `CAL` (zero EVAL leakage!)."""
+    cal_facts = list(facts)[: max(1, int(max_cal_items))] if max_cal_items else list(facts)
     cal_items = [
         MCQItem(
             item_id=f"edit_cal_{f.entity}_{f.relation}",
@@ -1359,7 +1397,7 @@ def select_best_editing_hp(
             distractors=f.distractors,
             entities=(f.entity,),
         )
-        for f in facts
+        for f in cal_facts
     ]
     l_cal_sub = list(l_cal_texts)[:16]
     best_adapter: Optional[MatrixDeltaAdapter] = None
@@ -2377,18 +2415,19 @@ def select_rag_top_k_on_cal(
     cal_items: Sequence[Tuple[str, str]],
     *,
     top_k_grid: Sequence[int] = (1, 3, 5),
+    max_cal_items: int = 96,
 ) -> Tuple[int, Dict[int, float]]:
-    """Select `top_k` strictly on `CAL` hit-rate (smallest `k` reaching max hit-rate or tie)."""
+    """Select `top_k` strictly on `CAL` hit-rate (queries `max(top_k_grid)` once per item)."""
+    ks = sorted(int(x) for x in top_k_grid)
+    max_k = ks[-1]
+    sub_items = list(cal_items)[: max(1, int(max_cal_items))] if max_cal_items else list(cal_items)
+    cached_ids = [[d.fact_id for d, _ in retriever.query(q, top_k=max_k)] for q, _ in sub_items]
     scores: Dict[int, float] = {}
-    best_k = int(top_k_grid[0])
+    best_k = ks[0]
     best_hit = -1.0
-    for k in sorted(int(x) for x in top_k_grid):
-        hits = 0
-        for q, gold_fid in cal_items:
-            res = retriever.query(q, top_k=k)
-            if any(d.fact_id == gold_fid for d, _ in res):
-                hits += 1
-        hr = hits / max(1, len(cal_items))
+    for k in ks:
+        hits = sum(1 for (_, gold_fid), ids in zip(sub_items, cached_ids) if gold_fid in ids[:k])
+        hr = hits / max(1, len(sub_items))
         scores[k] = round(hr, 4)
         if hr > best_hit + 1e-6:
             best_hit = hr

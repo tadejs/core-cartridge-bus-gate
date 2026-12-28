@@ -48,7 +48,10 @@ from ccbg.baselines import (
     FactDocument,
     ReversibleAdapterHandle,
     _forward_logits,
+    _forward_logits_tail,
+    _pad_id,
     _tok_ids,
+    build_positive_pairs,
     collect_key_covariance,
     compute_memit_targets,
     compute_rag_counterfactual_features,
@@ -71,6 +74,7 @@ from ccbg.bus_controller import (
 )
 from ccbg.decomposer import (
     CoreQueryDecomposer,
+    _clean_short_answer,
     make_ccbg_bus_lookup_fn,
     make_rag_bus_lookup_fn,
     run_multihop_bus_query,
@@ -164,14 +168,13 @@ def _continuation_logprob(model: nn.Module, tok: Any, prompt: str, cont: str) ->
     if not c_ids:
         return -100.0
     inp = torch.tensor([full], dtype=torch.long, device=dev)
-    logits = _forward_logits(model, inp)[0].float()
-    start = len(full) - len(c_ids)
+    keep = len(c_ids) + 1
+    logits = _forward_logits_tail(model, inp, keep_tail=keep)[0, :-1, :].float()
     lp_sum = 0.0
     for off, tid in enumerate(c_ids):
-        pos = start + off - 1
-        if pos < 0:
-            continue
-        logp = F.log_softmax(logits[pos], dim=-1)
+        if off >= logits.shape[0]:
+            break
+        logp = F.log_softmax(logits[off], dim=-1)
         idx = int(tid) % int(logp.shape[-1])
         lp_sum += float(logp[idx].item())
     return lp_sum / max(1, len(c_ids))
@@ -298,9 +301,12 @@ def _compute_last_token_probs_and_kl(
     prompts: Sequence[str],
     ref_probs: Optional[Sequence[torch.Tensor]] = None,
     special_ids: Optional[Sequence[int]] = None,
+    *,
+    batch_size: int = 16,
 ) -> Tuple[List[torch.Tensor], np.ndarray, np.ndarray, np.ndarray]:
-    """Return per-prompt last-token probs, ΔKL vs `ref_probs`, vocab_margin, and H_out."""
+    """Return per-prompt last-token probs, ΔKL vs `ref_probs`, vocab_margin, and H_out (batched, tail=1)."""
     dev = get_model_device(model)
+    pad_id = _pad_id(tok)
     sp = list(special_ids) if special_ids is not None else get_special_token_ids(
         tok, vocab_size=int(model.config.vocab_size)
     )
@@ -308,22 +314,35 @@ def _compute_last_token_probs_and_kl(
     dkl_out: List[float] = []
     marg_out: List[float] = []
     h_out: List[float] = []
-    for i, p in enumerate(prompts):
-        ids = _tok_ids(tok, p, add_special_tokens=True) or [0]
-        inp = torch.tensor([ids], dtype=torch.long, device=dev)
-        logits = _forward_logits(model, inp)[0, -1, :].float()
-        pr = F.softmax(logits, dim=-1).detach().cpu()
-        probs_out.append(pr)
-        m_val, h_val, _ = compute_masked_margin_and_entropy(logits, sp)
-        marg_out.append(float(m_val))
-        h_out.append(float(h_val))
-        if ref_probs is not None:
-            p0 = ref_probs[i].clamp_min(1e-12)
-            p1 = pr.clamp_min(1e-12)
-            dkl = float((p0 * (p0.log() - p1.log())).sum().item())
-            dkl_out.append(max(0.0, dkl) if math.isfinite(dkl) else 0.0)
+    seqs = [_tok_ids(tok, p, add_special_tokens=True) or [pad_id] for p in prompts]
+    for st in range(0, len(seqs), max(1, int(batch_size))):
+        chunk = seqs[st : st + max(1, int(batch_size))]
+        if len(chunk) == 1:
+            inp = torch.tensor([chunk[0]], dtype=torch.long, device=dev)
+            amask = None
         else:
-            dkl_out.append(0.0)
+            mlen = max(len(s) for s in chunk)
+            inp = torch.full((len(chunk), mlen), pad_id, dtype=torch.long, device=dev)
+            amask = torch.zeros((len(chunk), mlen), dtype=torch.long, device=dev)
+            for bi, s in enumerate(chunk):
+                inp[bi, mlen - len(s) :] = torch.tensor(s, dtype=torch.long, device=dev)
+                amask[bi, mlen - len(s) :] = 1
+        last_logits = _forward_logits_tail(model, inp, attention_mask=amask, keep_tail=1)[:, -1, :].float()
+        for bi in range(len(chunk)):
+            idx = st + bi
+            lg = last_logits[bi]
+            pr = F.softmax(lg, dim=-1).detach().cpu()
+            probs_out.append(pr)
+            m_val, h_val, _ = compute_masked_margin_and_entropy(lg, sp)
+            marg_out.append(float(m_val))
+            h_out.append(float(h_val))
+            if ref_probs is not None:
+                p0 = ref_probs[idx].clamp_min(1e-12)
+                p1 = pr.clamp_min(1e-12)
+                dkl = float((p0 * (p0.log() - p1.log())).sum().item())
+                dkl_out.append(max(0.0, dkl) if math.isfinite(dkl) else 0.0)
+            else:
+                dkl_out.append(0.0)
     return (
         probs_out,
         np.asarray(dkl_out, dtype=np.float32),
@@ -391,10 +410,30 @@ def _eval_parametric_arm_counterfact(
     restore_diff = adapter.verify_restore_diff(model, tok, in_clean[0].prompt)
 
     # Fit shared counterfactual egress gate strictly on CAL pools (zero EVAL leakage!)
+    # Includes BOTH cal_stored_prompts (OOD_CF analog!) AND cal_unstored_prompts as negatives!
     cal_pos = ds["cal_in_db_prompts"][: max(8, min(48, len(ds["cal_in_db_prompts"])))]
-    cal_neg = ds["cal_unstored_prompts"][: max(8, min(48, len(ds["cal_unstored_prompts"])))]
+    cal_neg = (
+        list(ds["cal_stored_prompts"][: min(48, len(ds["cal_stored_prompts"]))])
+        + list(ds["cal_unstored_prompts"][: min(48, len(ds["cal_unstored_prompts"]))])
+    )
     eg_scaler, eg_clf, eg_tau = _fit_shared_counterfactual_egress_gate(model, tok, adapter, cal_pos, cal_neg)
     sp_ids = get_special_token_ids(tok, vocab_size=int(model.config.vocab_size))
+
+    def _gate_answer_mask(items: Sequence[MCQItem], *, is_off_schema: bool) -> np.ndarray:
+        if not items:
+            return np.zeros((0,), dtype=bool)
+        prompts = [it.prompt for it in items]
+        g_logits, _ = ingress_gate.score_prompts(model, tok, prompts, batch_size=8, use_tau=True)
+        ref_probs, _, _, _ = _compute_last_token_probs_and_kl(model, tok, prompts, None, sp_ids)
+        with adapter.mount(model, scale=1.0):
+            _, dkl, marg, h_out = _compute_last_token_probs_and_kl(model, tok, prompts, ref_probs, sp_ids)
+        X = np.stack([dkl, marg, -h_out], axis=-1).astype(np.float64)
+        c_probs = eg_clf.predict_proba(eg_scaler.transform(X))[:, 1]
+        # Answer iff Ingress fires AND Egress accepts!
+        ans_mask = (g_logits >= ingress_gate.tau_g_logit) & (c_probs >= eg_tau)
+        if not is_off_schema:
+            return ans_mask
+        return ans_mask
 
     # Gate decisions on abstention pools (OOD_CF, UNSTORED_REL, ADV_LEXICAL_OVERLAP)
     abstain_rates: Dict[str, float] = {}
@@ -413,13 +452,15 @@ def _eval_parametric_arm_counterfact(
             _, dkl, marg, h_out = _compute_last_token_probs_and_kl(model, tok, prompts, ref_probs, sp_ids)
         X = np.stack([dkl, marg, -h_out], axis=-1).astype(np.float64)
         c_probs = eg_clf.predict_proba(eg_scaler.transform(X))[:, 1]
-        # Abstain when Ingress fires AND Egress rejects (OR on unstored rels if Ingress blocks!)
         if name == "abstain_ood_cf":
             abs_mask = (g_logits >= ingress_gate.tau_g_logit) & (c_probs < eg_tau)
         else:
-            # Off-schema unstored relation: either Ingress blocks (BYPASS) OR Egress rejects (MISS)
             abs_mask = (g_logits < ingress_gate.tau_g_logit) | (c_probs < eg_tau)
         abstain_rates[name] = round(float(np.mean(abs_mask)), 4)
+
+    # IN_DB gate answer/abstain rates for gated efficacy reporting
+    in_clean_ans = _gate_answer_mask(in_clean, is_off_schema=False)
+    in_raw_ans = _gate_answer_mask(in_raw, is_off_schema=False)
 
     # Mounted CounterFact metrics
     with adapter.mount(model, scale=1.0):
@@ -438,6 +479,19 @@ def _eval_parametric_arm_counterfact(
         ppl_eval = evaluate_perplexity(model, tok, l_eval)
         gen_texts = [_generate_text(model, tok, gp, max_new_tokens=max_gen_tokens) for gp in gen_prompts]
 
+    in_db_answer_rate = float(np.mean(in_clean_ans)) if len(in_clean_ans) else 0.0
+    in_db_abstain_rate = 1.0 - in_db_answer_rate
+    eff_clean_gated = (
+        float(np.mean([1.0 if (w and a) else 0.0 for w, a in zip(clean_wins, in_clean_ans)]))
+        if clean_wins
+        else 0.0
+    )
+    eff_raw_gated = (
+        float(np.mean([1.0 if (w and a) else 0.0 for w, a in zip(raw_wins, in_raw_ans)]))
+        if raw_wins
+        else 0.0
+    )
+
     # Pretrained prior collision flip rate (items where bare Core preferred target_true -> flipped to target_new!)
     base_pref_true_clean = base_metrics["clean_base_pref_true"]
     coll_idx = [i for i, pref_t in enumerate(base_pref_true_clean) if pref_t]
@@ -455,6 +509,10 @@ def _eval_parametric_arm_counterfact(
         "efficacy_train_win_rate": round(float(np.mean(tr_wins)) if tr_wins else 0.0, 4),
         "efficacy_para_raw_win_rate": round(float(np.mean(raw_wins)) if raw_wins else 0.0, 4),
         "efficacy_para_clean_win_rate": round(float(np.mean(clean_wins)) if clean_wins else 0.0, 4),
+        "efficacy_para_raw_gated": round(eff_raw_gated, 4),
+        "efficacy_para_clean_gated": round(eff_clean_gated, 4),
+        "in_db_answer_rate": round(in_db_answer_rate, 4),
+        "in_db_abstain_rate": round(in_db_abstain_rate, 4),
         "mcq_train_acc": round(float(mcq_tr), 4),
         "mcq_para_raw_acc": round(float(mcq_raw), 4),
         "mcq_para_clean_acc": round(float(mcq_clean), 4),
@@ -514,7 +572,11 @@ def _eval_rag_arm_counterfact(
         for f in facts[: min(48, len(facts))]
         if f.cal_qa_prompts
     ]
-    neg_cal_p = list(ds["cal_unstored_prompts"][: max(8, min(48, len(ds["cal_unstored_prompts"])))])
+    # Include BOTH cal_stored_prompts (OOD_CF analog!) AND cal_unstored_prompts as CAL negatives!
+    neg_cal_p = (
+        list(ds["cal_stored_prompts"][: min(48, len(ds["cal_stored_prompts"]))])
+        + list(ds["cal_unstored_prompts"][: min(48, len(ds["cal_unstored_prompts"]))])
+    )
     rag_gate = fit_rag_counterfactual_gate(
         model,
         tok,
@@ -562,19 +624,38 @@ def _eval_rag_arm_counterfact(
     mcq_raw = evaluate_mcq(model, tok, raw_ctx)["acc"]
     mcq_clean = evaluate_mcq(model, tok, clean_ctx)["acc"]
 
-    abstain_rates: Dict[str, float] = {}
-    for name, items in (
-        ("abstain_ood_cf", ood_items),
-        ("abstain_unstored_rel", unstored_items),
-        ("abstain_adv_lexical_overlap", adv_items),
-    ):
+    def _rag_abstain_mask(items: Sequence[MCQItem]) -> np.ndarray:
         rows = []
         for it in items:
             hits = retriever.query(it.prompt, top_k=best_k)
             docs = [d for d, _ in hits]
             s1 = float(hits[0][1]) if hits else 0.0
             rows.append(compute_rag_counterfactual_features(model, tok, it.prompt, docs, s1, sp_ids))
-        abstain_rates[name] = round(float(np.mean(rag_gate.predict_abstain(rows))) if rows else 0.0, 4)
+        return rag_gate.predict_abstain(rows) if rows else np.zeros((0,), dtype=bool)
+
+    abstain_rates: Dict[str, float] = {}
+    for name, items in (
+        ("abstain_ood_cf", ood_items),
+        ("abstain_unstored_rel", unstored_items),
+        ("abstain_adv_lexical_overlap", adv_items),
+    ):
+        am = _rag_abstain_mask(items)
+        abstain_rates[name] = round(float(np.mean(am)) if len(am) else 0.0, 4)
+
+    in_clean_ans = ~_rag_abstain_mask(in_clean)
+    in_raw_ans = ~_rag_abstain_mask(in_raw)
+    in_db_answer_rate = float(np.mean(in_clean_ans)) if len(in_clean_ans) else 0.0
+    in_db_abstain_rate = 1.0 - in_db_answer_rate
+    eff_clean_gated = (
+        float(np.mean([1.0 if (w and a) else 0.0 for w, a in zip(clean_wins, in_clean_ans)]))
+        if clean_wins
+        else 0.0
+    )
+    eff_raw_gated = (
+        float(np.mean([1.0 if (w and a) else 0.0 for w, a in zip(raw_wins, in_raw_ans)]))
+        if raw_wins
+        else 0.0
+    )
 
     base_pref_true_clean = base_metrics["clean_base_pref_true"]
     coll_idx = [i for i, pref_t in enumerate(base_pref_true_clean) if pref_t]
@@ -596,6 +677,10 @@ def _eval_rag_arm_counterfact(
         "efficacy_train_win_rate": round(float(np.mean(tr_wins)) if tr_wins else 0.0, 4),
         "efficacy_para_raw_win_rate": round(float(np.mean(raw_wins)) if raw_wins else 0.0, 4),
         "efficacy_para_clean_win_rate": round(float(np.mean(clean_wins)) if clean_wins else 0.0, 4),
+        "efficacy_para_raw_gated": round(eff_raw_gated, 4),
+        "efficacy_para_clean_gated": round(eff_clean_gated, 4),
+        "in_db_answer_rate": round(in_db_answer_rate, 4),
+        "in_db_abstain_rate": round(in_db_abstain_rate, 4),
         "mcq_train_acc": round(float(mcq_tr), 4),
         "mcq_para_raw_acc": round(float(mcq_raw), 4),
         "mcq_para_clean_acc": round(float(mcq_clean), 4),
@@ -728,7 +813,8 @@ def run_counterfact_exp18(
         )
 
         anchors = list(ds["l_cal_texts"])
-        null_anchors = list(ds["cal_unstored_prompts"])
+        # Strictly disjoint null KL anchors (ZERO overlap with Gate CAL!)
+        null_anchors = list(ds.get("null_anchor_prompts") or [])
         facts = ds["facts"]
         arms: Dict[str, Any] = {}
         ingress_report: Dict[str, Any] = {}
@@ -763,7 +849,10 @@ def run_counterfact_exp18(
                 model, tok, handle, ds, ingress_gate, base_metrics, compile_sec=c_sec, eval_n=eval_n
             )
 
-        # 2. LoRA_all_KL
+        # 2. LoRA_all_KL (exact SAME training pairs + matched step budget vs CCBG!)
+        n_lora_pairs = len(build_positive_pairs(facts, include_paraphrases=True))
+        matched_lora_steps = int(args.epochs) * max(1, math.ceil(n_lora_pairs / max(1, int(args.eff_batch))))
+        lora_steps = max(int(args.max_steps), matched_lora_steps) if int(args.max_steps) >= 10 else int(args.max_steps)
         t0 = time.time()
         lora = train_lora_all_kl(
             model,
@@ -771,19 +860,23 @@ def run_counterfact_exp18(
             facts,
             anchor_texts=anchors,
             rank=int(args.lora_rank),
-            steps=int(args.max_steps),
+            steps=lora_steps,
             eff_batch=int(args.eff_batch),
             micro_batch=int(args.micro_batch),
             lambda_kl=float(args.kl_weight),
             seed=int(args.seed),
             label="LoRA_all_KL",
+            include_paraphrases=True,
         )
         c_sec = time.time() - t0
-        arms["LoRA_all_KL"] = _eval_parametric_arm_counterfact(
+        lora_res = _eval_parametric_arm_counterfact(
             model, tok, lora, ds, ingress_gate, base_metrics, compile_sec=c_sec, eval_n=eval_n
         )
+        lora_res["lora_steps"] = int(lora_steps)
+        lora_res["lora_n_train_pairs"] = int(n_lora_pairs)
+        arms["LoRA_all_KL"] = lora_res
 
-        # 3. AlphaEdit (float64 Woodbury (N, N) solve + CAL-tuned (thr, lam_n))
+        # 3. AlphaEdit (float64 Woodbury (N, N) solve + lr=0.3 targets + CAL-tuned (thr, lam_n))
         t0 = time.time()
         c0_map = collect_key_covariance(model, tok, anchors, mid_band)
         base_l_cal_ppl = evaluate_perplexity(model, tok, anchors[:16])
@@ -794,7 +887,7 @@ def run_counterfact_exp18(
             top_layer=mid_band[-1],
             anchor_texts=anchors,
             n_steps=int(args.edit_target_steps),
-            lr=0.05,
+            lr=0.3,
         )
         alpha = select_best_editing_hp(
             model,
@@ -967,7 +1060,9 @@ def _eval_direct_mquake_arm(
         examples: List[Dict[str, Any]] = []
         for case in cases:
             t0 = time.time()
-            ans = _generate_text(model, tok, wrap_qa(case.question), max_new_tokens=max_new_tokens, stop_at_double_newline=True)
+            ans = _clean_short_answer(
+                _generate_text(model, tok, wrap_qa(case.question), max_new_tokens=max_new_tokens, stop_at_double_newline=True)
+            )
             lats.append((time.time() - t0) * 1000.0)
             hit = match_answer_alias(ans, case.new_answer, case.new_answer_alias)
             if hit:
@@ -1056,31 +1151,32 @@ def run_mquake_exp18(
     ccbg_handle = FullCartridgeAdapterHandle(cart)
     ccbg_restore_diff = ccbg_handle.verify_restore_diff(model, tok, facts[0].eval_prompt)
 
-    # CAL-only Ingress & Egress gates (negative anchors = OOD/prose prompts, zero EVAL leakage!)
+    # CAL-only Ingress & Egress gates (matched wrap_qa(q) format! Zero "Briefly answer:" confound!)
     cal_in_p = [f.cal_qa_prompts[0] for f in facts if f.cal_qa_prompts]
-    cal_neg_p = list(ds["l_cal_texts"])
+    cal_ood_p = list(ds["cal_ood_hop_prompts"])
+    cal_prose_neg = list(ds["l_cal_texts"])
     ingress_gate = _fit_real_schema_preband_gate(
-        model, tok, cal_in_p, cal_neg_p, cal_in_p, mid_band, cal_tpr_target=0.95
+        model, tok, cal_in_p, cal_prose_neg, cal_in_p, mid_band, cal_tpr_target=0.95
     )
     egress_gate = fit_local_midband_egress(
         model,
         tok,
         cart,
         facts,
-        cal_neg_p,
+        cal_ood_p,
         [],
         [],
         tau_c=0.50,
     )
 
-    # Build BM25 index + RAGCounterfactualGate strictly on CAL
+    # Build BM25 index + RAGCounterfactualGate strictly on CAL (matched wrap_qa format!)
     docs = [FactDocument(f.fact_id, f.entity, f.relation, f.value, f.paraphrases[0]) for f in facts]
     bm25 = BM25Index()
     bm25_compile_sec = bm25.build(docs)
     cal_pairs = [(f.cal_qa_prompts[0], f.fact_id) for f in facts if f.cal_qa_prompts]
     best_k, _ = select_rag_top_k_on_cal(bm25, cal_pairs, top_k_grid=(1, 3, 5))
     pos_cal_v = [f.value for f in facts if f.cal_qa_prompts]
-    rag_gate = fit_rag_counterfactual_gate(model, tok, bm25, cal_in_p, pos_cal_v, cal_neg_p, top_k=best_k)
+    rag_gate = fit_rag_counterfactual_gate(model, tok, bm25, cal_in_p, pos_cal_v, cal_ood_p, top_k=best_k)
 
     decomposer = decomposer_override if decomposer_override is not None else CoreQueryDecomposer(model, tok)
 
@@ -1179,7 +1275,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p.add_argument("--lr", type=float, default=2.5e-3)
     p.add_argument("--kl-weight", type=float, default=2.5)
     p.add_argument("--lora-rank", type=int, default=4)
-    p.add_argument("--edit-target-steps", type=int, default=15)
+    p.add_argument("--edit-target-steps", type=int, default=20)
     p.add_argument("--out-dir", default="reports")
     p.add_argument("--counterfact-path", default=DEFAULT_COUNTERFACT_PATH)
     p.add_argument("--mquake-path", default=DEFAULT_MQUAKE_PATH)

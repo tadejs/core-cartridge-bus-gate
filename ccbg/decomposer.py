@@ -114,6 +114,12 @@ def format_decomposer_prompt(
     )
 
 
+def _strip_echoed_trace(val: str) -> str:
+    """Strip trailing `-> Answer...` if a small model echoes the few-shot trace format."""
+    val = re.split(r"\s*->\s*answer(?:\s+\d+)?\s*:", val, maxsplit=1, flags=re.IGNORECASE)[0]
+    return val.strip().strip("`")
+
+
 def parse_decomposer_output(text: str) -> Tuple[Literal["SUBQUERY", "FINAL", "INVALID"], str]:
     """Parse a decomposer response into `('SUBQUERY' | 'FINAL' | 'INVALID', payload)`."""
     cleaned = (text or "").strip().replace("```", "")
@@ -121,23 +127,23 @@ def parse_decomposer_output(text: str) -> Tuple[Literal["SUBQUERY", "FINAL", "IN
     for ln in lines:
         m_sub = _SUBQUERY_RE.match(ln)
         if m_sub:
-            val = m_sub.group(1).strip().strip("`")
+            val = _strip_echoed_trace(m_sub.group(1))
             if val:
                 return "SUBQUERY", val
         m_fin = _FINAL_RE.match(ln)
         if m_fin:
-            val = m_fin.group(1).strip().strip("`")
+            val = _strip_echoed_trace(m_fin.group(1))
             if val:
                 return "FINAL", val
     # Check inline occurrence if chatty model put prefix text before marker
     m_sub_in = re.search(r"subquery(?:\s+\d+)?\s*:\s*([^\n]+)", cleaned, re.IGNORECASE)
     if m_sub_in:
-        val = m_sub_in.group(1).strip().strip("`")
+        val = _strip_echoed_trace(m_sub_in.group(1))
         if val:
             return "SUBQUERY", val
     m_fin_in = re.search(r"final(?:\s+answer)?\s*:\s*([^\n]+)", cleaned, re.IGNORECASE)
     if m_fin_in:
-        val = m_fin_in.group(1).strip().strip("`")
+        val = _strip_echoed_trace(m_fin_in.group(1))
         if val:
             return "FINAL", val
     first = lines[0] if lines else ""
@@ -217,16 +223,70 @@ class CoreQueryDecomposer:
         self.bypass_generate_fn = bypass_generate_fn
         self.use_chat_template = bool(use_chat_template)
 
-    def _call_core(self, prompt: str, *, max_new_tokens: Optional[int] = None) -> str:
+    def _call_core(self, prompt: str, *, max_new_tokens: Optional[int] = None, stop_on_newline: bool = False) -> str:
         if self.generate_fn is not None:
             return str(self.generate_fn(prompt))
         if self.model is None or self.tok is None:
             raise ValueError("CoreQueryDecomposer requires either `generate_fn` or (`model`, `tok`).")
+        n_tok = self.max_new_tokens if max_new_tokens is None else int(max_new_tokens)
+        if stop_on_newline and not self.use_chat_template:
+            # Single KV-cached generate() call with optional newline StoppingCriteria (zero re-prefill!)
+            dev = next(self.model.parameters()).device
+            ids = self.tok.encode(prompt, return_tensors="pt", add_special_tokens=True).to(dev)
+            prompt_len = int(ids.shape[1])
+            eos_id = getattr(self.tok, "eos_token_id", None)
+            pad_id = getattr(self.tok, "pad_token_id", None)
+            if pad_id is None:
+                pad_id = eos_id if eos_id is not None else 0
+            gen_kw: Dict[str, Any] = {
+                "input_ids": ids,
+                "max_new_tokens": n_tok,
+                "do_sample": False,
+                "pad_token_id": pad_id,
+            }
+            if eos_id is not None:
+                gen_kw["eos_token_id"] = eos_id
+            try:
+                from transformers import StoppingCriteria, StoppingCriteriaList
+
+                nl_ids = {int(x) for x in self.tok.encode("\n", add_special_tokens=False)}
+
+                class _StopOnFirstNonEmptyNewline(StoppingCriteria):
+                    def __init__(self, tok_ref: Any, start_len: int, nl_set: set[int]) -> None:
+                        self._tok = tok_ref
+                        self._start = start_len
+                        self._nl = nl_set
+
+                    def __call__(self, input_ids: torch.LongTensor, _scores: torch.FloatTensor, **_kw: Any) -> bool:
+                        if input_ids.shape[1] <= self._start:
+                            return False
+                        last_id = int(input_ids[0, -1].item())
+                        if last_id in self._nl:
+                            txt = self._tok.decode(input_ids[0, self._start :], skip_special_tokens=True).strip()
+                            return bool(txt)
+                        return False
+
+                if nl_ids:
+                    gen_kw["stopping_criteria"] = StoppingCriteriaList(
+                        [_StopOnFirstNonEmptyNewline(self.tok, prompt_len, nl_ids)]
+                    )
+            except ImportError:
+                pass
+            with torch.no_grad():
+                try:
+                    out = self.model.generate(**gen_kw)
+                except TypeError:
+                    gen_kw.pop("stopping_criteria", None)
+                    out = self.model.generate(**gen_kw)
+            txt = self.tok.decode(out[0, prompt_len:], skip_special_tokens=True).strip()
+            if "\n" in txt:
+                txt = next((ln.strip() for ln in txt.splitlines() if ln.strip()), "")
+            return txt
         return _generate_text(
             self.model,
             self.tok,
             prompt,
-            max_new_tokens=self.max_new_tokens if max_new_tokens is None else int(max_new_tokens),
+            max_new_tokens=n_tok,
             use_chat_template=self.use_chat_template,
             stop_at_double_newline=True,
         )
@@ -237,7 +297,7 @@ class CoreQueryDecomposer:
         steps: Sequence[MultiHopStep],
     ) -> Tuple[Literal["SUBQUERY", "FINAL", "INVALID"], str, str]:
         prompt = format_decomposer_prompt(question, steps, few_shot=self.few_shot)
-        raw = self._call_core(prompt, max_new_tokens=self.max_new_tokens)
+        raw = self._call_core(prompt, max_new_tokens=self.max_new_tokens, stop_on_newline=True)
         kind, payload = parse_decomposer_output(raw)
         return kind, payload, raw
 

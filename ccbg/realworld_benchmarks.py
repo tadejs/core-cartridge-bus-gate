@@ -380,16 +380,27 @@ def match_answer_alias(
     candidates: List[str] = [gold] + list(aliases or ())
     seen: Set[str] = set()
     for cand in candidates:
-        c_norm = _norm_answer(cand)
+        cand_s = (cand or "").strip()
+        c_norm = _norm_answer(cand_s)
         if not c_norm or c_norm in seen:
             continue
         seen.add(c_norm)
-        if p_norm == c_norm or p_raw == _norm_text(cand):
+        if p_norm == c_norm or p_raw == _norm_text(cand_s):
             return True
-        if len(c_norm) >= 2:
-            if re.search(rf"(?<![a-z0-9]){re.escape(c_norm)}(?![a-z0-9])", p_norm):
+        if len(c_norm) <= 2:
+            # Strict guard against 1-2 char stopword false positives (e.g. "IS", "DO", "id"):
+            # Only allow substring match when the candidate is an explicit ALL-CAPS acronym
+            # appearing with exact uppercase word boundaries in the original prediction.
+            if (
+                len(cand_s) == 2
+                and cand_s.isupper()
+                and cand_s.isalpha()
+                and re.search(rf"(?<![A-Za-z0-9]){re.escape(cand_s)}(?![A-Za-z0-9])", pred or "")
+            ):
                 return True
-        # Also allow original article-free exact word match for 1-char IDs only if exact
+            continue
+        if re.search(rf"(?<![a-z0-9]){re.escape(c_norm)}(?![a-z0-9])", p_norm):
+            return True
     return False
 
 
@@ -739,19 +750,36 @@ def load_counterfact_benchmark(
                 heldout_pool.append(c)
     rng.shuffle(heldout_pool)
 
-    # Disjoint slices for: cal_entities, unstored_eval_entities, gen_cases
-    n_cal_ent = max(16, min(48, n_unstored_rel))
-    cal_cases_raw = heldout_pool[:n_cal_ent]
-    gen_cases_raw = heldout_pool[n_cal_ent : n_cal_ent + max(n_generation, 32)]
+    # Disjoint slices for: cal_gate_entities, null_anchor_entities, gen_cases, l_cases, unstored_eval_entities
+    # Zero overlap across Gate CAL, CCBG null KL anchors, Generation fluency, L_cal/L_eval, and UNSTORED_REL!
+    pool_n = len(heldout_pool)
+    n_cal_ent = min(max(16, min(96, max(n_unstored_rel, 64))), max(4, pool_n // 3))
+    n_null_ent = min(max(16, min(64, n_unstored_rel)), max(2, (pool_n - n_cal_ent) // 3))
+    n_gen_raw = min(max(n_generation, 16), max(2, (pool_n - n_cal_ent - n_null_ent) // 3))
+    rem_after_gen = pool_n - (n_cal_ent + n_null_ent + n_gen_raw)
+    n_l_raw = min(96, max(2, rem_after_gen // 2)) if rem_after_gen >= 4 else max(0, rem_after_gen)
+
+    c0 = 0
+    cal_cases_raw = heldout_pool[c0 : c0 + n_cal_ent]
+    c0 += len(cal_cases_raw)
+    null_cases_raw = heldout_pool[c0 : c0 + n_null_ent]
+    c0 += len(null_cases_raw)
+    gen_cases_raw = heldout_pool[c0 : c0 + n_gen_raw]
+    c0 += len(gen_cases_raw)
+    l_cases_raw = heldout_pool[c0 : c0 + n_l_raw]
+    c0 += len(l_cases_raw)
+    unstored_eval_raw = heldout_pool[c0:]
+
     gen_subjects: Set[str] = {_norm_subj(c["requested_rewrite"]["subject"]) for c in gen_cases_raw}
-    unstored_eval_raw = heldout_pool[n_cal_ent + max(n_generation, 32) :]
+    cal_gate_subjects: Set[str] = {_norm_subj(c["requested_rewrite"]["subject"]) for c in cal_cases_raw}
+    null_anchor_subjects: Set[str] = {_norm_subj(c["requested_rewrite"]["subject"]) for c in null_cases_raw}
 
     # If heldout_pool is small (e.g. tiny unit test fixtures), allow unstored_rel to use IN_DB entities too
     cal_entities = [c["requested_rewrite"]["subject"].strip() for c in cal_cases_raw] or [
         f.entity for f in facts[: max(1, min(8, len(facts)))]
     ]
 
-    # Pre-band Ingress Gate CAL sets (ZERO EVAL overlap, ZERO IN_DB entity overlap when heldout_pool suffices!)
+    # Pre-band Ingress Gate CAL sets (ZERO EVAL overlap, ZERO null_anchor overlap!)
     cal_stored_prompts: List[str] = []
     cal_unstored_prompts: List[str] = []
     for i, ent in enumerate(cal_entities):
@@ -767,6 +795,22 @@ def load_counterfact_benchmark(
             cal_prompt_set.add(un_p)
     # Also include held-out clean cal templates of IN_DB facts for threshold sensitivity calibration
     cal_in_db_prompts = [f.cal_qa_prompts[0] for f in facts if f.cal_qa_prompts]
+
+    # Disjoint null KL anchors for CCBG Cartridge training (ZERO overlap with Gate CAL!)
+    null_anchor_prompts: List[str] = []
+    for i, c in enumerate(null_cases_raw):
+        ent = c["requested_rewrite"]["subject"].strip()
+        u_rel = unstored_rels[i % len(unstored_rels)]
+        np_txt = wrap_qa(_get_rel_template(u_rel)["cal_qa"].format(subj=ent))
+        if np_txt not in cal_prompt_set and np_txt not in eval_prompt_set:
+            null_anchor_prompts.append(np_txt)
+    if not null_anchor_prompts and null_cases_raw:
+        # Fallback if entity overlapped: use declarative true sentence from null_cases_raw
+        for c in null_cases_raw:
+            rw = c["requested_rewrite"]
+            np_txt = f"{rw['prompt'].format(rw['subject'].strip()).strip()} {rw['target_true']['str'].strip()}."
+            if np_txt not in cal_prompt_set and np_txt not in eval_prompt_set:
+                null_anchor_prompts.append(np_txt)
 
     # 7. Build UNSTORED_REL (clean + adversarial lexical-overlap distractors)
     unstored_items: List[MCQItem] = []
@@ -838,22 +882,27 @@ def load_counterfact_benchmark(
                 generation_prompts.append(gs)
                 break
 
-    # Build L_cal and L_eval from held-out cases (zero overlap with IN_DB or OOD_CF)
+    # Build L_cal and L_eval strictly from l_cases_raw (AFTER gen_cases_raw -> ZERO overlap with GENERATION!)
     l_pool: List[str] = []
-    for c in heldout_pool[n_cal_ent:]:
+    l_subjects_all: List[str] = []
+    for c in l_cases_raw:
         rw = c["requested_rewrite"]
         subj = rw["subject"].strip()
         t_true = rw["target_true"]["str"].strip()
         s_txt = f"{rw['prompt'].format(subj).strip()} {t_true}."
-        if s_txt not in train_prompt_set and s_txt not in eval_prompt_set:
+        if s_txt not in train_prompt_set and s_txt not in eval_prompt_set and s_txt not in cal_prompt_set:
             l_pool.append(s_txt)
+            l_subjects_all.append(_norm_subj(subj))
         if len(l_pool) >= 96:
             break
     if not l_pool:
-        l_pool = list(generation_prompts)
+        l_pool = ["Paris is the capital of France.", "Tokyo is located in Japan."]
+        l_subjects_all = ["__synth_l_0__", "__synth_l_1__"]
     mid_l = max(1, len(l_pool) // 2)
     l_cal_texts = l_pool[:mid_l]
     l_eval_texts = l_pool[mid_l:] or l_pool[:mid_l]
+    l_cal_subjects = set(l_subjects_all[:mid_l])
+    l_eval_subjects = set(l_subjects_all[mid_l:] or l_subjects_all[:mid_l])
 
     ds: Dict[str, Any] = {
         "benchmark": "CounterFact",
@@ -874,6 +923,7 @@ def load_counterfact_benchmark(
         "cal_stored_prompts": cal_stored_prompts,
         "cal_unstored_prompts": cal_unstored_prompts,
         "cal_in_db_prompts": cal_in_db_prompts,
+        "null_anchor_prompts": null_anchor_prompts,
         "l_cal_texts": l_cal_texts,
         "l_eval_texts": l_eval_texts,
         "_sets": {
@@ -881,8 +931,13 @@ def load_counterfact_benchmark(
             "ood_subjects": sorted(ood_subjects),
             "neighborhood_subjects": sorted(neighborhood_subjects),
             "generation_subjects": sorted(gen_subjects),
+            "cal_gate_subjects": sorted(cal_gate_subjects),
+            "null_anchor_subjects": sorted(null_anchor_subjects),
+            "l_cal_subjects": sorted(l_cal_subjects),
+            "l_eval_subjects": sorted(l_eval_subjects),
             "train_prompts": sorted(train_prompt_set),
             "cal_prompts": sorted(cal_prompt_set),
+            "null_anchor_prompts": sorted(set(null_anchor_prompts)),
             "eval_prompts": sorted(eval_prompt_set),
         },
     }
@@ -891,18 +946,23 @@ def load_counterfact_benchmark(
 
 
 def audit_realworld_disjointness(ds: Dict[str, Any]) -> Dict[str, Any]:
-    """Verify strict subject, relation, and TRAIN/CAL/EVAL prompt disjointness."""
+    """Verify strict subject, relation, and TRAIN/CAL/NULL/EVAL prompt disjointness."""
     sets = ds["_sets"]
     in_s = set(sets["in_db_subjects"])
     ood_s = set(sets["ood_subjects"])
     nb_s = set(sets["neighborhood_subjects"])
     gen_s = set(sets["generation_subjects"])
+    cal_g_s = set(sets.get("cal_gate_subjects", ()))
+    null_s = set(sets.get("null_anchor_subjects", ()))
+    l_cal_s = set(sets.get("l_cal_subjects", ()))
+    l_eval_s = set(sets.get("l_eval_subjects", ()))
 
     stored_r = set(ds["stored_rels"])
     unstored_r = set(ds["unstored_rels"])
 
     tr_p = set(sets["train_prompts"])
     ca_p = set(sets["cal_prompts"])
+    null_p = set(sets.get("null_anchor_prompts", ()))
     ev_p = set(sets["eval_prompts"])
 
     # Also verify NO IN_DB or OOD_CF subject substring appears inside any NEIGHBORHOOD prompt
@@ -922,6 +982,10 @@ def audit_realworld_disjointness(ds: Dict[str, Any]) -> Dict[str, Any]:
         "ood_vs_neighborhood_subject_overlap": len(ood_s & nb_s),
         "neighborhood_prompt_subject_leaks": nb_subj_leaks,
         "generation_vs_in_db_subject_overlap": len(gen_s & in_s),
+        "l_cal_vs_gen_subject_overlap": len(l_cal_s & gen_s),
+        "l_eval_vs_gen_subject_overlap": len(l_eval_s & gen_s),
+        "null_anchor_vs_cal_subject_overlap": len(null_s & cal_g_s),
+        "null_anchor_vs_cal_prompt_overlap": len(null_p & ca_p),
         "stored_vs_unstored_rel_overlap": len(stored_r & unstored_r),
         "train_vs_cal_prompt_overlap": len(tr_p & ca_p),
         "train_vs_eval_prompt_overlap": len(tr_p & ev_p),
@@ -1021,9 +1085,20 @@ def load_mquake_benchmark(
     facts: List[MQuAKEFact] = []
     fact_seen: Set[Tuple[str, str, str]] = set()
 
-    def _infer_subj_from_hop(c_rw_list: Sequence[Dict[str, Any]], hop_idx: int, hop_dict: Dict[str, Any]) -> Tuple[str, str]:
-        if hop_idx < len(c_rw_list):
-            rw = c_rw_list[hop_idx]
+    def _infer_subj_from_hop(case_dict: Dict[str, Any], hop_idx: int, hop_dict: Dict[str, Any]) -> Tuple[str, str]:
+        # Exact Wikidata subject & relation_id from `orig` (verified 8594/8594 = 100% match in cloze!)
+        orig = case_dict.get("orig") or {}
+        ntl = orig.get("new_triples_labeled") or []
+        nt = orig.get("new_triples") or []
+        if hop_idx < len(ntl) and ntl[hop_idx]:
+            subj = str(ntl[hop_idx][0]).strip()
+            rel = str(nt[hop_idx][1]).strip() if (hop_idx < len(nt) and len(nt[hop_idx]) >= 2) else f"hop_{hop_idx}"
+            if subj:
+                return subj, rel
+        # Fallback only for minimal toy fixtures lacking `orig`
+        rw_list = case_dict.get("requested_rewrite") or []
+        if hop_idx < len(rw_list):
+            rw = rw_list[hop_idx]
             subj = str(rw.get("subject", "")).strip()
             rel = str(rw.get("relation_id", f"hop_{hop_idx}")).strip()
             if subj:
@@ -1033,13 +1108,12 @@ def load_mquake_benchmark(
         return subj, f"hop_{hop_idx}"
 
     for c in list(eval_raw) + list(cal_raw):
-        rw_list = c.get("requested_rewrite") or []
         for hi, h in enumerate(c["new_single_hops"]):
             cloze = str(h["cloze"]).strip()
             q = str(h["question"]).strip()
             ans = str(h["answer"]).strip()
             aliases = tuple(str(a).strip() for a in (h.get("answer_alias") or []) if str(a).strip())
-            subj, rel = _infer_subj_from_hop(rw_list, hi, h)
+            subj, rel = _infer_subj_from_hop(c, hi, h)
             hk = _hop_pair_key(h)
             mounted_hop_keys.add(hk)
             mounted_clozes.add(_norm_subj(cloze))
@@ -1048,8 +1122,9 @@ def load_mquake_benchmark(
             if fkey in fact_seen:
                 continue
             fact_seen.add(fkey)
+            # Plain wrap_qa(q) everywhere for CAL/TRAIN parity (no "Briefly answer:" confound!)
             tr_qa = wrap_qa(q)
-            cal_qa = wrap_qa(f"Briefly answer: {q}")
+            cal_qa = wrap_qa(q)
             ev_qa = wrap_qa(f"State the answer to: {q}")
             facts.append(
                 MQuAKEFact(
@@ -1073,6 +1148,8 @@ def load_mquake_benchmark(
     # Select OOD intermediate-hop cases: EVERY hop must be absent from mounted_hop_keys!
     ood_cases_out: List[MQuAKECase] = []
     ood_ids: Set[int] = set()
+    ood_hop_keys: Set[Tuple[str, str]] = set()
+    ood_clozes: Set[str] = set()
     candidates_ood: List[Dict[str, Any]] = []
     for k in hop_keys:
         candidates_ood.extend(by_hops[k][hop_cursors[k] :])
@@ -1086,6 +1163,9 @@ def load_mquake_benchmark(
         if any(_hop_pair_key(h) in mounted_hop_keys or _norm_subj(h["cloze"]) in mounted_clozes for h in c["new_single_hops"]):
             continue
         ood_ids.add(cid)
+        for h in c["new_single_hops"]:
+            ood_hop_keys.add(_hop_pair_key(h))
+            ood_clozes.add(_norm_subj(h["cloze"]))
         ood_cases_out.append(
             MQuAKECase(
                 case_id=cid,
@@ -1114,18 +1194,55 @@ def load_mquake_benchmark(
     eval_cases = [_to_case(c) for c in eval_raw]
     cal_cases = [_to_case(c) for c in cal_raw]
 
-    # Build L_cal / L_eval prose anchors from unused original (un-edited) single-hop sentences
+    # Build strictly disjoint cal_ood_hop_prompts (matched wrap_qa format!) AND l_pool prose anchors
+    # STRICTLY from candidates_ood NOT in ood_ids and disjoint from mounted + ood hops!
     l_pool: List[str] = []
-    for c in candidates_ood[:64]:
-        for h in c.get("single_hops") or []:
-            cl = str(h.get("cloze", "")).strip()
-            ans = str(h.get("answer", "")).strip()
-            if cl and ans:
-                l_pool.append(f"{cl} {ans}.")
-                break
+    l_case_ids: List[int] = []
+    cal_ood_hop_prompts: List[str] = []
+    cal_ood_case_ids: List[int] = []
+    cal_ood_hop_keys_used: List[List[str]] = []
+    seen_cal_ood_q: Set[str] = set()
+    for c in candidates_ood:
+        cid = int(c["case_id"])
+        if cid in selected_ids or cid in ood_ids:
+            continue
+        if any(
+            _hop_pair_key(h) in mounted_hop_keys
+            or _norm_subj(h["cloze"]) in mounted_clozes
+            or _hop_pair_key(h) in ood_hop_keys
+            or _norm_subj(h["cloze"]) in ood_clozes
+            for h in c["new_single_hops"]
+        ):
+            continue
+        # Half into cal_ood_hop_prompts (matched wrap_qa format for Egress/RAG Gate CAL), half into l_pool
+        if len(cal_ood_hop_prompts) < max(32, min(96, len(facts))):
+            h0 = c["new_single_hops"][0]
+            qp = wrap_qa(str(h0["question"]).strip())
+            if qp not in seen_cal_ood_q:
+                seen_cal_ood_q.add(qp)
+                cal_ood_hop_prompts.append(qp)
+                cal_ood_case_ids.append(cid)
+                cal_ood_hop_keys_used.append(list(_hop_pair_key(h0)))
+            continue
+        if len(l_pool) < 64:
+            for h in c.get("single_hops") or []:
+                cl = str(h.get("cloze", "")).strip()
+                ans = str(h.get("answer", "")).strip()
+                if cl and ans:
+                    l_pool.append(f"{cl} {ans}.")
+                    l_case_ids.append(cid)
+                    break
+        if len(l_pool) >= 64:
+            break
     if not l_pool:
         l_pool = ["Paris is the capital of France.", "Tokyo is located in Japan."]
+    if not cal_ood_hop_prompts:
+        cal_ood_hop_prompts = [wrap_qa("What is the capital of France?"), wrap_qa("Where is Tokyo located?")]
     mid_l = max(1, len(l_pool) // 2)
+    l_cal_texts = l_pool[:mid_l]
+    l_eval_texts = l_pool[mid_l:] or l_pool[:mid_l]
+    l_cal_case_ids = l_case_ids[:mid_l]
+    l_eval_case_ids = l_case_ids[mid_l:] or l_case_ids[:mid_l]
 
     ds: Dict[str, Any] = {
         "benchmark": "MQuAKE-CF",
@@ -1135,22 +1252,35 @@ def load_mquake_benchmark(
         "eval_cases": eval_cases,
         "cal_cases": cal_cases,
         "ood_cases": ood_cases_out,
-        "l_cal_texts": l_pool[:mid_l],
-        "l_eval_texts": l_pool[mid_l:] or l_pool[:mid_l],
+        "cal_ood_hop_prompts": cal_ood_hop_prompts,
+        "l_cal_texts": l_cal_texts,
+        "l_eval_texts": l_eval_texts,
         "_mounted_hop_keys": sorted([list(k) for k in mounted_hop_keys]),
         "_mounted_clozes": sorted(mounted_clozes),
+        "_ood_hop_keys": sorted([list(k) for k in ood_hop_keys]),
+        "_ood_clozes": sorted(ood_clozes),
+        "_cal_ood_case_ids": sorted(set(cal_ood_case_ids)),
+        "_cal_ood_hop_keys": cal_ood_hop_keys_used,
+        "_l_cal_case_ids": sorted(set(l_cal_case_ids)),
+        "_l_eval_case_ids": sorted(set(l_eval_case_ids)),
     }
     ds["audit"] = audit_mquake_disjointness(ds)
     return ds
 
 
 def audit_mquake_disjointness(ds: Dict[str, Any]) -> Dict[str, Any]:
-    """Verify zero case overlap and zero mounted-hop leakage into OOD cases."""
+    """Verify zero case overlap, exact entity-in-cloze alignment, and zero OOD leakage."""
     eval_ids = {c.case_id for c in ds["eval_cases"]}
     cal_ids = {c.case_id for c in ds["cal_cases"]}
     ood_ids = {c.case_id for c in ds["ood_cases"]}
+    cal_ood_ids = set(ds.get("_cal_ood_case_ids", ()))
+    l_cal_ids = set(ds.get("_l_cal_case_ids", ()))
+    l_eval_ids = set(ds.get("_l_eval_case_ids", ()))
+
     mounted_keys = {(k[0], k[1]) for k in ds["_mounted_hop_keys"]}
     mounted_clozes = set(ds["_mounted_clozes"])
+    ood_keys = {(k[0], k[1]) for k in ds.get("_ood_hop_keys", ())}
+    cal_ood_hkeys = {(k[0], k[1]) for k in ds.get("_cal_ood_hop_keys", ())}
 
     ood_hop_leaks = 0
     for c in ds["ood_cases"]:
@@ -1159,11 +1289,22 @@ def audit_mquake_disjointness(ds: Dict[str, Any]) -> Dict[str, Any]:
             if hk in mounted_keys or _norm_subj(str(h.get("cloze", ""))) in mounted_clozes:
                 ood_hop_leaks += 1
 
+    entity_not_in_cloze = 0
+    for f in ds["facts"]:
+        if f.entity.lower() not in f.cloze.lower():
+            entity_not_in_cloze += 1
+
     res = {
         "eval_vs_cal_case_overlap": len(eval_ids & cal_ids),
         "eval_vs_ood_case_overlap": len(eval_ids & ood_ids),
         "cal_vs_ood_case_overlap": len(cal_ids & ood_ids),
+        "l_cal_vs_ood_case_overlap": len(l_cal_ids & ood_ids),
+        "l_eval_vs_ood_case_overlap": len(l_eval_ids & ood_ids),
+        "cal_ood_vs_ood_case_overlap": len(cal_ood_ids & ood_ids),
+        "cal_ood_vs_mounted_hop_overlap": len(cal_ood_hkeys & mounted_keys),
+        "cal_ood_vs_ood_hop_overlap": len(cal_ood_hkeys & ood_keys),
         "ood_hop_leakage": ood_hop_leaks,
+        "entity_not_in_cloze": entity_not_in_cloze,
     }
     res["all_clean"] = all(v == 0 for v in res.values())
     return res
