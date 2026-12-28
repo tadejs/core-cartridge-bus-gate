@@ -211,6 +211,77 @@ Table~\ref{tab:app_specs} summarizes the seven evaluated checkpoints, profiled m
   \end{tabular}
 \end{table}
 
+\section{Track 6 (\texttt{exp15}): 1-Pass Gate + Scoped Memory-Bus Full Tables}
+\label{app:exp15}
+
+All six dense checkpoints ran on Colab L4 (\texttt{bfloat16}, uncarved $M_{\text{base}} + \text{DB}$, $r = 16$, $k = 48$ nullspace projection). \texttt{Qwen2.5-1.5B} and \texttt{3B} ran Suite 1 only; \texttt{0.5B}, \texttt{1B}, \texttt{1.7B}, and \texttt{8B} ran Suites 1--4.
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{\texttt{exp15} 1-Pass $\tau_c$ Pareto sweep (\texttt{IN\_DB} / \texttt{OOD} / \texttt{P5} / Global ECE; \texttt{OLD} $=$ \texttt{OLD\_C} $= 1.000$ everywhere).}}
+  \label{tab:app_exp15_pareto}
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    \textbf{Model} & $\tau_c = 0.10$ & $\tau_c = 0.20$ & $\tau_c = 0.30$ & $\tau_c = 0.50$ (default) \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} & .854 / .979 / .750 / .1216 & .771 / 1.00 / .958 / .0776 & .625 / 1.00 / 1.00 / .0895 & .500 / 1.00 / 1.00 / .0891 \\
+    \textbf{Llama-3.2-1B} & .792 / 1.00 / 1.00 / .0536 & .750 / 1.00 / 1.00 / .0497 & .750 / 1.00 / 1.00 / .0497 & .750 / 1.00 / 1.00 / .0497 \\
+    \textbf{Qwen2.5-1.5B} & 1.00 / 1.00 / 1.00 / .0785 & 1.00 / 1.00 / 1.00 / .0785 & .958 / 1.00 / 1.00 / .0754 & .896 / 1.00 / 1.00 / .0729 \\
+    \textbf{SmolLM2-1.7B} & .854 / .896 / .625 / .0981 & .750 / 1.00 / .792 / .0576 & .646 / 1.00 / .917 / .0769 & .604 / 1.00 / 1.00 / .0914 \\
+    \textbf{Qwen2.5-3B} & .896 / .958 / 1.00 / .0837 & .833 / 1.00 / 1.00 / .0767 & .813 / 1.00 / 1.00 / .0729 & .771 / 1.00 / 1.00 / .0691 \\
+    \textbf{Llama-3.1-8B} & .896 / .708 / 1.00 / .1065 & .792 / .792 / 1.00 / .0779 & .729 / 1.00 / 1.00 / .0269 & .708 / 1.00 / 1.00 / .0252 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{\texttt{exp15} \texttt{PreBandIngressGate} ($L_{\text{pre}}$) vs.\ \texttt{DualTap} ($N=48$ each; AUROC \texttt{RF}/\texttt{EF} $= 1.000/1.000$ and stored pass $= 1.000/1.000$ on $6/6$).}}
+  \label{tab:app_exp15_ingress}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    \textbf{Model} & \textbf{\texttt{PreBand} ($L_{\text{pre}}$)} & \textbf{Pre RF Bleed ($\Delta$KL)} & \textbf{Pre EF Bleed ($\Delta$KL)} & \textbf{\texttt{DualTap} Size} & \textbf{Dual RF Bleed ($\Delta$KL)} & \textbf{Dual EF Bleed ($\Delta$KL)} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} & 1,794 B (\texttt{L03}) & 0.229 (1.834) & 0.000 (0.000) & 3,586 B & 0.083 (0.919) & 0.000 (0.000) \\
+    \textbf{Llama-3.2-1B} & 4,098 B (\texttt{L02}) & 0.542 (5.830) & 0.000 (0.000) & 8,194 B & 0.542 (6.755) & 0.000 (0.000) \\
+    \textbf{Qwen2.5-1.5B} & 3,074 B (\texttt{L04}) & 0.521 (3.919) & 0.000 (0.000) & 6,146 B & 0.396 (2.889) & 0.000 (0.000) \\
+    \textbf{SmolLM2-1.7B} & 4,098 B (\texttt{L03}) & 0.062 (0.475) & 0.000 (0.000) & 8,194 B & 0.062 (0.514) & 0.000 (0.000) \\
+    \textbf{Qwen2.5-3B} & 4,098 B (\texttt{L05}) & 0.188 (1.562) & 0.000 (0.133) & 8,194 B & 0.188 (2.455) & 0.000 (0.000) \\
+    \textbf{Llama-3.1-8B} & 8,194 B (\texttt{L04}) & 0.167 (2.349) & 0.021 (0.339) & 16,386 B & 0.146 (1.736) & 0.000 (0.001) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{\texttt{exp15} Suites 2--4 on the four full-suite models.} Suite 2 ($N=24$): joint clean success. Suite 3 ($N=12$): \texttt{t1}/\texttt{t2}/\texttt{t3}/\texttt{full} (raw report values; see \texttt{\_ABSTAIN\_REGEX} note). Suite 4 ($N=12$): per-token AUROC.}
+  \label{tab:app_exp15_suites234}
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    \textbf{Suite / Mode} & \textbf{Qwen2.5-0.5B} & \textbf{Llama-3.2-1B} & \textbf{SmolLM2-1.7B} & \textbf{Llama-3.1-8B} \\
+    \midrule
+    S2 \texttt{oracle\_bus} / \texttt{oracle\_notes} & 0.208 / 0.708 & 0.250 / 0.875 & 0.792 / 0.708 & 0.958 / 1.000 \\
+    S2 \texttt{baseline\_hard\_abort} & 0.000 & 0.000 & 0.000 & 0.000 \\
+    S2 \texttt{option\_a\_bus\_1pass} / \texttt{2pass} & 0.125 / 0.083 & 0.250 / 0.250 & \textbf{0.792} / 0.750 & 0.833 / 0.667 \\
+    S2 \texttt{option\_b\_soft\_fallback} & 0.000 & 0.000 & 0.125 & 0.333 \\
+    S2 \texttt{option\_c\_internal\_steer} ($\alpha=1$) & 0.042 & 0.125 & 0.125 & 0.458 \\
+    S2 \texttt{option\_d\_hybrid\_trap\_1pass} / \texttt{2pass} & \textbf{0.625} / 0.542 & \textbf{0.833} / 0.750 & 0.708 / 0.667 & \textbf{0.875} / 0.708 \\
+    \midrule
+    S3 \texttt{baseline\_hard\_abort} & 1.00 / 0.00 / 0.00 / 0.00 & 0.75 / 0.00 / 0.00 / 0.00 & 0.50 / 0.00 / 0.00 / 0.00 & 0.42 / 0.17 / 0.08 / 0.00 \\
+    S3 \texttt{option\_a\_bus\_2pass} & 0.25 / 0.42 / 0.33 / 0.08 & 0.92 / 0.67 / 0.25 / 0.25 & 0.75 / 0.83 / 0.25 / 0.17 & 0.67 / 0.75 / 0.83 / \textbf{0.42} \\
+    S3 \texttt{option\_d\_hybrid\_trap\_2pass} & 0.58 / 0.50 / 0.33 / \textbf{0.17} & 0.00$^*$ / 0.00 / 0.33 / 0.00 & 0.58 / 0.92 / 0.67 / \textbf{0.50} & 0.58 / 0.83 / 0.83 / \textbf{0.42} \\
+    \midrule
+    S4 Per-Token Trigger AUROC (\texttt{off} $\bar{\gamma}_t$) & 0.7889 (0.563) & \textbf{1.0000} (0.031) & \textbf{1.0000} (0.022) & 0.9524 (0.116) \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.2em}
+  \par\raggedright\footnotesize
+  $^*$\texttt{\_ABSTAIN\_REGEX} false negative audit: regex matches \texttt{"do not have information"} but misses \texttt{"do not have any information"}, \texttt{"couldn't find any information"}, \texttt{"not aware of any information"}, and \texttt{"unable to verify"}. Both saved \texttt{Llama-3.2-1B} \texttt{option\_d\_hybrid\_trap\_2pass} Turn-1 transcripts actually abstained cleanly (\texttt{D\_0}: \emph{``I do not have any information about Zelvar's league.''}; \texttt{D\_1}: \emph{``I do not have any information about the mayor of Keldon.''}; raw $0/2$ vs.\ corrected $2/2$, with Turn-2 over-refusal rather than hallucination). Option B bare Cores confabulated $97.9\%\text{--}100.0\%$ on \texttt{OOD\_SYNTH} and $83.3\%\text{--}100.0\%$ on \texttt{Pool 5} across $6/6$ models.
+\end{table}
+
 \section{Capacity Phase Transition, $K_{\text{train}}$ Compression (\texttt{exp10\_v2}), and \texttt{exp09} Partial Toggle}
 \label{app:capacity}
 

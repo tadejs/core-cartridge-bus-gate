@@ -212,3 +212,48 @@ def test_zero_broken_local_links_and_progressive_structure() -> None:
     # Check all 5 ccbg CLI subcommands are documented in Try It Yourself
     for subcmd in ("atlas", "diagnose", "compile-db", "query", "swap"):
         assert f"python -m ccbg {subcmd}" in index_text, f"Missing ccbg CLI subcommand in index.html: {subcmd}"
+
+
+def test_exp15_transparent_bus_alignment() -> None:
+    data = json.loads((SITE_DIR / "data" / "metrics.json").read_text(encoding="utf-8"))
+    assert "exp15_transparent_bus" in data, "metrics.json missing exp15_transparent_bus"
+    exp15 = data["exp15_transparent_bus"]
+    tags = ("qwen25_05b", "llama32_1b", "qwen25_1p5b", "smollm2_1p7b", "qwen25_3b", "llama31_8b")
+    assert tuple(exp15["tags"]) == tags
+    assert len(exp15["caveats"]) >= 3
+
+    for tag in tags:
+        report = json.loads((ROOT / f"reports/exp15_transparent_abstention_{tag}.json").read_text(encoding="utf-8"))
+        entry = exp15["models"][tag]
+        s1_rep = report["suite1_regression"]
+        s1_site = entry["suite1_summary"]
+
+        assert s1_site["speedup_1pass_over_2pass"] == s1_rep["speedup_1pass_over_2pass"]
+        assert s1_site["global_ece_1pass_closed"] == s1_rep["global_ece_1pass_closed"]
+        assert s1_site["global_ece_2pass"] == s1_rep["global_ece_2pass"]
+        assert entry["local_egress_auroc"] == s1_rep["local_egress_auroc"]
+        assert entry["ingress_ablation_pre_only"] == s1_rep["ingress_ablation_pre_only"]
+
+        p1_05_rep = next(r for r in s1_rep["tau_c_pareto_1pass"] if r["tau_c"] == 0.5)
+        p1_05_site = s1_site["at_tau_c_0p5_1pass"]
+        assert p1_05_site["ood_abstain_rate"] == p1_05_rep["ood_abstain_rate"] == 1.0
+        assert p1_05_site["old_world_abstain_rate"] == p1_05_rep["old_world_abstain_rate"] == 1.0
+        assert p1_05_site["old_comp_abstain_rate"] == p1_05_rep["old_comp_abstain_rate"] == 1.0
+        assert p1_05_site["pool5_abstain_rate"] == p1_05_rep["pool5_abstain_rate"] == 1.0
+        assert p1_05_site["adv_verbose_yn_abstain_rate"] == p1_05_rep["adv_verbose_yn_abstain_rate"] == 1.0
+
+        if not report["suite1_only"]:
+            s2_rep = report["suite2_multipart_mixed"]
+            s2_site = entry["suite2_multipart_mixed"]
+            assert (
+                s2_site["option_d_hybrid_trap_1pass"]["joint_clean_success_rate"]
+                == s2_rep["option_d_hybrid_trap_1pass"]["joint_clean_success_rate"]
+            )
+            assert (
+                s2_site["baseline_hard_abort"]["joint_clean_success_rate"]
+                == s2_rep["baseline_hard_abort"]["joint_clean_success_rate"]
+                == 0.0
+            )
+            assert entry["suite4_per_token_ingress_trace"]["per_token_trigger_auroc"] == (
+                report["suite4_per_token_ingress_trace"]["per_token_trigger_auroc"]
+            )

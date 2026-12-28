@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Core–Cartridge–Bus–Gate: Pluggable Memory for Language Models</title>
-  <meta name="description" content="Core–Cartridge–Bus–Gate (CCBG) keeps a pretrained language model frozen, attaches reversible fact cartridges to mid-layer MLP weights, handles multi-hop deduction on a two-pass token bus, and abstains cleanly when a fact is not mounted." />
+  <meta name="description" content="Core–Cartridge–Bus–Gate (CCBG) keeps a pretrained language model frozen, mounts reversible rank-16 mid-layer MLP cartridges (0.55–2.81 MB fp16), gates them in a single pass (PreBandIngressGate @ L_pre + LocalMidBandEgress @ L_bind), and connects a non-terminating Scoped Memory-Bus (HIT / MISS / BYPASS)." />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="icon" href="favicon.ico" sizes="32x32" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
@@ -123,7 +123,7 @@
       <div class="container">
         <h1>Core–Cartridge–Bus–Gate: Pluggable Memory for Language Models</h1>
         <p class="lead prose">
-          Keep a pretrained language model frozen as the reasoning <strong>Core</strong>, add reversible fact <strong>Cartridges</strong> into mid-layer MLP weights, and handle multi-hop questions across a two-pass token <strong>Bus</strong>. A runtime <strong>Gate</strong> checks whether each answer came from the mounted cartridge so the model says <em>&ldquo;I don&rsquo;t know&rdquo;</em> when a fact is missing.
+          Keep a pretrained language model frozen as the reasoning <strong>Core</strong> (it always owns the conversation turn), mount reversible rank-16 fact <strong>Cartridges</strong> (<code>0.55–2.81 MB</code> fp16) into mid-layer MLP weights, and filter reads with a <strong>1-pass Gate</strong> (<code>PreBandIngressGate</code> at <code>L_pre</code> + <code>LocalMidBandEgress</code> at <code>L_bind</code>). A non-terminating <strong>Scoped Memory-Bus</strong> returns typed <code>HIT / MISS / BYPASS</code> records back to the frozen Core (<code>&gamma; = 0</code>) for both multi-hop rule deduction and transparent abstention.
         </p>
 
         <div class="hero-actions">
@@ -280,24 +280,24 @@ with core.mount(world_a) as session:
               <h3>Bus</h3>
             </div>
             <p style="margin:0;">
-              <strong>Enables multi-hop reasoning over cartridge facts.</strong> An explicit two-pass text handoff: Pass 1 retrieves the stored fact (<code>&gamma;=1</code>) as plain text, then Pass 2 turns the cartridge off (<code>&gamma;=0</code>) so the frozen Core applies prompt rules cleanly with zero interference.
+              <strong>Side-attached memory controller (never terminates a turn).</strong> Translates Gate verdicts into non-fatal typed return codes &mdash; <code>HIT(value)</code>, <code>MISS(slot)</code>, or <code>BYPASS</code> &mdash; and feeds them back to the frozen Core (<code>&gamma;=0</code>) for both <strong>2-pass multi-hop rule deduction</strong> and transparent non-terminating abstention.
             </p>
             <div class="concept-mini-svg">
-              <svg viewBox="0 0 320 78" role="img" aria-label="Bus wraps the Early, Mid, Late model in a two-pass outer loop">
-                <!-- Outer feedback loop split cleanly around the Bus box (no piercing!) -->
-                <path d="M 242 40 L 252 40 L 252 66 L 204 66" fill="none" stroke="var(--c-bus)" stroke-width="1.6" />
-                <polygon points="207,62.8 201,66 207,69.2" fill="var(--c-bus)" />
-                <rect x="78" y="58" width="124" height="16" rx="4" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1" />
-                <text x="140" y="69" text-anchor="middle" font-size="6.8" font-weight="700" fill="var(--c-bus)" class="svg-mono">Pass 1 &ldquo;Boreal&rdquo; &rarr; &gamma;=0</text>
-                <path d="M 78 66 L 24 66 L 24 40 L 36 40" fill="none" stroke="var(--c-bus)" stroke-width="1.6" />
+              <svg viewBox="0 0 320 78" role="img" aria-label="Scoped Memory-Bus returns typed HIT, MISS, or BYPASS records to the frozen Core with gamma=0 without terminating the turn">
+                <!-- Outer feedback loop returning HIT / MISS / BYPASS -->
+                <path d="M 242 40 L 252 40 L 252 66 L 222 66" fill="none" stroke="var(--c-bus)" stroke-width="1.6" />
+                <polygon points="225,62.8 219,66 225,69.2" fill="var(--c-bus)" />
+                <rect x="60" y="58" width="159" height="16" rx="4" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1" />
+                <text x="139.5" y="69" text-anchor="middle" font-size="6.4" font-weight="700" fill="var(--c-bus)" class="svg-mono">HIT / MISS / BYPASS &rarr; Core (&gamma;=0)</text>
+                <path d="M 60 66 L 24 66 L 24 40 L 36 40" fill="none" stroke="var(--c-bus)" stroke-width="1.6" />
                 <polygon points="34,36.5 40,40 34,43.5" fill="var(--c-bus)" />
                 <!-- Model silhouette -->
                 <rect x="40" y="14" width="202" height="40" rx="7" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.3" />
-                <text x="141" y="25" text-anchor="middle" font-size="6.8" font-weight="700" fill="var(--c-backbone)" class="svg-mono">SAME MODEL (2 PASSES)</text>
+                <text x="141" y="25" text-anchor="middle" font-size="6.4" font-weight="700" fill="var(--c-backbone)" class="svg-mono">CORE OWNS TURN (NON-TERMINATING)</text>
                 <rect x="48" y="29" width="54" height="20" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1" />
                 <text x="75" y="42" text-anchor="middle" font-size="7.8" fill="var(--ink)">Early</text>
                 <rect x="114" y="29" width="54" height="20" rx="4" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.1" />
-                <text x="141" y="42" text-anchor="middle" font-size="7.4" font-weight="700" fill="var(--c-db)">Mid+&gamma;BA</text>
+                <text x="141" y="42" text-anchor="middle" font-size="7.1" font-weight="700" fill="var(--c-db)">L_bind+&gamma;&Delta;W</text>
                 <rect x="180" y="29" width="54" height="20" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1" />
                 <text x="207" y="42" text-anchor="middle" font-size="7.8" fill="var(--ink)">Late</text>
                 <line x1="102" y1="39" x2="113" y2="39" stroke="var(--ink-soft)" stroke-width="1" />
@@ -305,7 +305,7 @@ with core.mount(world_a) as session:
                 <!-- Final Tokens output -->
                 <line x1="242" y1="34" x2="260" y2="34" stroke="var(--c-pass)" stroke-width="1.4" />
                 <rect x="261" y="21" width="51" height="26" rx="5" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.2" />
-                <text x="286.5" y="37" text-anchor="middle" font-size="7.9" font-weight="700" fill="var(--c-pass)">Tokens</text>
+                <text x="286.5" y="37" text-anchor="middle" font-size="7.9" font-weight="700" fill="var(--c-pass)">Reply</text>
               </svg>
             </div>
           </article>
@@ -321,42 +321,45 @@ with core.mount(world_a) as session:
               <h3>Gate</h3>
             </div>
             <p style="margin:0;">
-              <strong>Prevents hallucination and off-topic bleed.</strong> A two-stage runtime filter: <strong>Ingress (<code>g_rel</code>)</strong> silences the cartridge on unrelated prompts like math or coding (<code>&Delta;KL = 0</code>), and <strong>Egress (<code>q_DB &times; c_DB</code>)</strong> verifies that factual answers came from the mounted cartridge, abstaining (<em>&ldquo;I don&rsquo;t know&rdquo;</em>) when a fact is missing.
+              <strong>1-pass default provenance filter (<code>1.35&times;–1.62&times;</code> faster).</strong> <strong>Stage 1 — Pre-Band Ingress (<code>g_rel_pre</code> at <code>L_pre</code>, <code>1.8–8.2 KB</code>)</strong> suppresses off-schema prompts pre-write (<code>&Delta;KL = 0 &rarr; BYPASS</code>); <strong>Stage 2 — Local Mid-Band Egress (<code>c_local</code> at <code>L_bind</code>)</strong> checks the parallel branch in the <strong>same forward pass</strong> (<code>HIT / MISS</code>). Two-pass <code>q_DB &times; c_DB</code> remains available as an optional high-assurance verifier.
             </p>
             <div class="concept-mini-svg">
-              <svg viewBox="0 0 320 78" role="img" aria-label="Gate wraps Early, Mid, Late with Ingress g_rel before Mid and Egress after Late">
-                <rect x="8" y="16" width="44" height="44" rx="6" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.5" />
-                <text x="30" y="35" text-anchor="middle" font-size="7.1" font-weight="700" fill="var(--c-warn)">Ingress</text>
-                <text x="30" y="47" text-anchor="middle" font-size="7.5" fill="var(--ink)" class="svg-mono">g_rel</text>
-                <line x1="52" y1="38" x2="62" y2="38" stroke="var(--c-warn)" stroke-width="1.3" />
-                <!-- Model stack -->
-                <rect x="63" y="16" width="138" height="44" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.2" />
-                <rect x="69" y="25" width="38" height="26" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1" />
-                <text x="88" y="41" text-anchor="middle" font-size="7.2" fill="var(--ink)">Early</text>
-                <rect x="113" y="25" width="38" height="26" rx="4" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.1" />
-                <text x="132" y="41" text-anchor="middle" font-size="7.2" font-weight="700" fill="var(--c-db)">Mid</text>
-                <rect x="157" y="25" width="38" height="26" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1" />
-                <text x="176" y="41" text-anchor="middle" font-size="7.2" fill="var(--ink)">Late</text>
-                <!-- Egress -->
-                <line x1="201" y1="38" x2="211" y2="38" stroke="var(--c-warn)" stroke-width="1.3" />
-                <rect x="212" y="16" width="48" height="44" rx="6" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.5" />
-                <text x="236" y="35" text-anchor="middle" font-size="7.1" font-weight="700" fill="var(--c-warn)">Egress</text>
-                <text x="236" y="47" text-anchor="middle" font-size="6.4" fill="var(--ink)" class="svg-mono">q_DB&times;c_DB</text>
-                <!-- Output Tokens / Abstain -->
-                <line x1="260" y1="29" x2="270" y2="25" stroke="var(--c-pass)" stroke-width="1.3" />
-                <line x1="260" y1="47" x2="270" y2="51" stroke="var(--c-fail)" stroke-width="1.3" />
-                <rect x="271" y="14" width="42" height="20" rx="4" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.1" />
-                <text x="292" y="27" text-anchor="middle" font-size="7.1" font-weight="700" fill="var(--c-pass)">Tokens</text>
-                <rect x="271" y="42" width="42" height="20" rx="4" fill="var(--c-fail-bg)" stroke="var(--c-fail)" stroke-width="1.1" />
-                <text x="292" y="55" text-anchor="middle" font-size="6.8" font-weight="700" fill="var(--c-fail)">Abstain</text>
+              <svg viewBox="0 0 320 78" role="img" aria-label="1-pass Gate taps Pre-Band Ingress g_rel_pre at L_pre before L_bind and Local Mid-Band Egress c_local at L_bind in the same forward pass, emitting HIT, MISS, or BYPASS">
+                <rect x="8" y="16" width="194" height="44" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.2" />
+                <rect x="14" y="26" width="44" height="24" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1" />
+                <text x="36" y="41" text-anchor="middle" font-size="6.8" fill="var(--ink)">L_pre</text>
+                <line x1="58" y1="38" x2="67" y2="38" stroke="var(--ink-soft)" stroke-width="1.1" />
+                <rect x="68" y="26" width="76" height="24" rx="4" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.1" />
+                <text x="106" y="41" text-anchor="middle" font-size="6.8" font-weight="700" fill="var(--c-db)">L_bind+&gamma;&Delta;W</text>
+                <line x1="144" y1="38" x2="153" y2="38" stroke="var(--ink-soft)" stroke-width="1.1" />
+                <rect x="154" y="26" width="42" height="24" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1" />
+                <text x="175" y="41" text-anchor="middle" font-size="6.8" fill="var(--ink)">Late</text>
+                <!-- Stage 1 tap from L_pre -->
+                <line x1="36" y1="26" x2="36" y2="11" stroke="var(--c-warn)" stroke-width="1.3" />
+                <rect x="8" y="1" width="66" height="13" rx="3" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1" />
+                <text x="41" y="10" text-anchor="middle" font-size="6" font-weight="700" fill="var(--c-warn)" class="svg-mono">g_rel_pre</text>
+                <!-- Stage 2 tap from L_bind (same pass) -->
+                <line x1="106" y1="50" x2="106" y2="62" stroke="var(--c-warn)" stroke-width="1.3" />
+                <rect x="64" y="62" width="84" height="14" rx="3" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1" />
+                <text x="106" y="71.5" text-anchor="middle" font-size="6.1" font-weight="700" fill="var(--c-warn)" class="svg-mono">c_local (1-pass)</text>
+                <!-- Output badges -->
+                <line x1="202" y1="26" x2="220" y2="18" stroke="var(--c-pass)" stroke-width="1.2" />
+                <line x1="202" y1="38" x2="220" y2="38" stroke="var(--c-fail)" stroke-width="1.2" />
+                <line x1="202" y1="50" x2="220" y2="58" stroke="var(--c-bus)" stroke-width="1.2" />
+                <rect x="222" y="9" width="90" height="17" rx="4" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1" />
+                <text x="267" y="20" text-anchor="middle" font-size="6.6" font-weight="700" fill="var(--c-pass)" class="svg-mono">HIT(value)</text>
+                <rect x="222" y="30" width="90" height="17" rx="4" fill="var(--c-fail-bg)" stroke="var(--c-fail)" stroke-width="1" />
+                <text x="267" y="41" text-anchor="middle" font-size="6.6" font-weight="700" fill="var(--c-fail)" class="svg-mono">MISS(slot)</text>
+                <rect x="222" y="51" width="90" height="17" rx="4" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1" />
+                <text x="267" y="62" text-anchor="middle" font-size="6.6" font-weight="700" fill="var(--c-bus)" class="svg-mono">BYPASS (&Delta;KL=0)</text>
               </svg>
             </div>
           </article>
         </div>
 
-        <!-- Diagram 1A: Symmetric Horizontal Comparison: Normal Transformer vs. CCBG (WITH Bus after Egress!) -->
+        <!-- Diagram 1A: Symmetric Horizontal Comparison: Normal Transformer vs. CCBG (1-pass Gate + Scoped Memory-Bus) -->
         <div class="diagram-frame">
-          <svg class="blb-svg" viewBox="0 0 960 364" role="img" aria-label="Symmetric horizontal comparison of a Normal Transformer and Core-Cartridge-Bus-Gate showing Ingress, Core, Mid Cartridge, Egress, and Bus loop after Egress">
+          <svg class="blb-svg" viewBox="0 0 960 404" role="img" aria-label="Symmetric horizontal comparison of a Normal Transformer and Core-Cartridge-Bus-Gate showing PreBandIngressGate tapping L_pre strictly before L_bind, LocalMidBandEgress tapping the parallel Delta-W_down branch in the same forward pass, and the non-terminating Scoped Memory-Bus returning HIT, MISS, or BYPASS to the frozen Core">
             <defs>
               <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" opacity="0.65" />
@@ -370,117 +373,126 @@ with core.mount(world_a) as session:
             </defs>
 
             <!-- Normal Transformer -->
-            <rect class="pcb-board-bg" x="14" y="14" width="932" height="118" rx="8" />
+            <rect class="pcb-board-bg" x="14" y="14" width="932" height="114" rx="8" />
             <circle class="pcb-hole" cx="22" cy="22" r="3.2" /><circle class="pcb-hole" cx="938" cy="22" r="3.2" />
-            <circle class="pcb-hole" cx="22" cy="124" r="3.2" /><circle class="pcb-hole" cx="938" cy="124" r="3.2" />
+            <circle class="pcb-hole" cx="22" cy="120" r="3.2" /><circle class="pcb-hole" cx="938" cy="120" r="3.2" />
             <text class="pcb-silk" x="48" y="36">NORMAL TRANSFORMER</text>
             <text x="202" y="36" font-size="9.2" fill="var(--ink-soft)">Fixed stack of L layers; every token passes straight through</text>
 
-            <rect class="pcb-chip" x="34" y="62" width="66" height="44" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
-            <text x="67" y="88" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--ink)" class="svg-mono">IN</text>
+            <rect class="pcb-chip" x="34" y="58" width="66" height="44" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+            <text x="67" y="84" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--ink)" class="svg-mono">IN</text>
 
             <!-- Early -->
-            <line class="pcb-pin" x1="252" y1="48" x2="252" y2="54" /><line class="pcb-pin" x1="274" y1="48" x2="274" y2="54" /><line class="pcb-pin" x1="297" y1="48" x2="297" y2="54" /><line class="pcb-pin" x1="320" y1="48" x2="320" y2="54" /><line class="pcb-pin" x1="342" y1="48" x2="342" y2="54" />
-            <line class="pcb-pin" x1="252" y1="114" x2="252" y2="120" /><line class="pcb-pin" x1="274" y1="114" x2="274" y2="120" /><line class="pcb-pin" x1="297" y1="114" x2="297" y2="120" /><line class="pcb-pin" x1="320" y1="114" x2="320" y2="120" /><line class="pcb-pin" x1="342" y1="114" x2="342" y2="120" />
-            <rect class="pcb-chip" x="228" y="54" width="138" height="60" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.6" />
-            <circle cx="236" cy="62" r="2.2" fill="var(--c-db)" />
-            <text x="297" y="82" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--c-backbone)">Early (L00–03)</text>
-            <text x="297" y="99" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
+            <line class="pcb-pin" x1="172" y1="45" x2="172" y2="51" /><line class="pcb-pin" x1="202" y1="45" x2="202" y2="51" /><line class="pcb-pin" x1="232" y1="45" x2="232" y2="51" /><line class="pcb-pin" x1="262" y1="45" x2="262" y2="51" />
+            <line class="pcb-pin" x1="172" y1="109" x2="172" y2="115" /><line class="pcb-pin" x1="202" y1="109" x2="202" y2="115" /><line class="pcb-pin" x1="232" y1="109" x2="232" y2="115" /><line class="pcb-pin" x1="262" y1="109" x2="262" y2="115" />
+            <rect class="pcb-chip" x="148" y="51" width="146" height="58" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.6" />
+            <circle cx="156" cy="59" r="2.2" fill="var(--c-db)" />
+            <text x="221" y="77" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--c-backbone)">Early (L00–L_pre)</text>
+            <text x="221" y="94" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
 
             <!-- Mid -->
-            <line class="pcb-pin" x1="414" y1="48" x2="414" y2="54" /><line class="pcb-pin" x1="446" y1="48" x2="446" y2="54" /><line class="pcb-pin" x1="478" y1="48" x2="478" y2="54" /><line class="pcb-pin" x1="510" y1="48" x2="510" y2="54" /><line class="pcb-pin" x1="542" y1="48" x2="542" y2="54" />
-            <line class="pcb-pin" x1="414" y1="114" x2="414" y2="120" /><line class="pcb-pin" x1="446" y1="114" x2="446" y2="120" /><line class="pcb-pin" x1="478" y1="114" x2="478" y2="120" /><line class="pcb-pin" x1="510" y1="114" x2="510" y2="120" /><line class="pcb-pin" x1="542" y1="114" x2="542" y2="120" />
-            <rect class="pcb-chip" x="388" y="54" width="180" height="60" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.6" />
-            <circle cx="396" cy="62" r="2.2" fill="var(--c-db)" />
-            <text x="478" y="82" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--c-backbone)">Mid (L04–08)</text>
-            <text x="478" y="99" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
+            <line class="pcb-pin" x1="364" y1="45" x2="364" y2="51" /><line class="pcb-pin" x1="406" y1="45" x2="406" y2="51" /><line class="pcb-pin" x1="448" y1="45" x2="448" y2="51" /><line class="pcb-pin" x1="490" y1="45" x2="490" y2="51" /><line class="pcb-pin" x1="532" y1="45" x2="532" y2="51" />
+            <line class="pcb-pin" x1="364" y1="109" x2="364" y2="115" /><line class="pcb-pin" x1="406" y1="109" x2="406" y2="115" /><line class="pcb-pin" x1="448" y1="109" x2="448" y2="115" /><line class="pcb-pin" x1="490" y1="109" x2="490" y2="115" /><line class="pcb-pin" x1="532" y1="109" x2="532" y2="115" />
+            <rect class="pcb-chip" x="332" y="51" width="234" height="58" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.6" />
+            <circle cx="340" cy="59" r="2.2" fill="var(--c-db)" />
+            <text x="449" y="77" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--c-backbone)">Mid (L_bind, e.g. L04–08)</text>
+            <text x="449" y="94" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
 
             <!-- Late -->
-            <line class="pcb-pin" x1="614" y1="48" x2="614" y2="54" /><line class="pcb-pin" x1="636" y1="48" x2="636" y2="54" /><line class="pcb-pin" x1="659" y1="48" x2="659" y2="54" /><line class="pcb-pin" x1="682" y1="48" x2="682" y2="54" /><line class="pcb-pin" x1="704" y1="48" x2="704" y2="54" />
-            <line class="pcb-pin" x1="614" y1="114" x2="614" y2="120" /><line class="pcb-pin" x1="636" y1="114" x2="636" y2="120" /><line class="pcb-pin" x1="659" y1="114" x2="659" y2="120" /><line class="pcb-pin" x1="682" y1="114" x2="682" y2="120" /><line class="pcb-pin" x1="704" y1="114" x2="704" y2="120" />
-            <rect class="pcb-chip" x="590" y="54" width="138" height="60" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.6" />
-            <circle cx="598" cy="62" r="2.2" fill="var(--c-db)" />
-            <text x="659" y="82" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--c-backbone)">Late (L09–23)</text>
-            <text x="659" y="99" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
+            <line class="pcb-pin" x1="630" y1="45" x2="630" y2="51" /><line class="pcb-pin" x1="664" y1="45" x2="664" y2="51" /><line class="pcb-pin" x1="698" y1="45" x2="698" y2="51" /><line class="pcb-pin" x1="732" y1="45" x2="732" y2="51" />
+            <line class="pcb-pin" x1="630" y1="109" x2="630" y2="115" /><line class="pcb-pin" x1="664" y1="109" x2="664" y2="115" /><line class="pcb-pin" x1="698" y1="109" x2="698" y2="115" /><line class="pcb-pin" x1="732" y1="109" x2="732" y2="115" />
+            <rect class="pcb-chip" x="604" y="51" width="152" height="58" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.6" />
+            <circle cx="612" cy="59" r="2.2" fill="var(--c-db)" />
+            <text x="680" y="77" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--c-backbone)">Late (L09–23)</text>
+            <text x="680" y="94" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
 
-            <rect class="pcb-chip" x="854" y="62" width="76" height="44" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
-            <text x="892" y="88" text-anchor="middle" font-size="9.2" font-weight="700" fill="var(--ink)" class="svg-mono">TOKENS</text>
+            <rect class="pcb-chip" x="850" y="58" width="80" height="44" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+            <text x="890" y="84" text-anchor="middle" font-size="9.2" font-weight="700" fill="var(--ink)" class="svg-mono">TOKENS</text>
 
-            <line x1="100" y1="84" x2="225" y2="84" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
-            <line x1="366" y1="84" x2="386" y2="84" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
-            <line x1="568" y1="84" x2="588" y2="84" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
-            <line x1="728" y1="84" x2="851" y2="84" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
+            <line x1="100" y1="80" x2="145" y2="80" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
+            <line x1="294" y1="80" x2="329" y2="80" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
+            <line x1="566" y1="80" x2="601" y2="80" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
+            <line x1="756" y1="80" x2="847" y2="80" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
 
-            <!-- With CCBG -->
-            <rect class="pcb-board-bg" x="14" y="146" width="932" height="204" rx="8" />
-            <circle class="pcb-hole" cx="22" cy="154" r="3.2" /><circle class="pcb-hole" cx="938" cy="154" r="3.2" />
-            <circle class="pcb-hole" cx="22" cy="342" r="3.2" /><circle class="pcb-hole" cx="938" cy="342" r="3.2" />
-            <text class="pcb-silk" x="48" y="168">WITH CCBG</text>
-            <text x="136" y="168" font-size="9.2" fill="var(--ink-soft)">Identical layer stack; adds Mid Cartridge patch, Gate checks (Ingress + Egress), and Bus loop after Egress</text>
+            <!-- With CCBG (1-pass default Gate + Scoped Memory-Bus) -->
+            <rect class="pcb-board-bg" x="14" y="140" width="932" height="250" rx="8" />
+            <circle class="pcb-hole" cx="22" cy="148" r="3.2" /><circle class="pcb-hole" cx="938" cy="148" r="3.2" />
+            <circle class="pcb-hole" cx="22" cy="382" r="3.2" /><circle class="pcb-hole" cx="938" cy="382" r="3.2" />
+            <text class="pcb-silk" x="48" y="162">WITH CCBG (1-PASS GATE DEFAULT)</text>
+            <text x="274" y="162" font-size="9" fill="var(--ink-soft)">PreBandIngressGate taps L_pre &middot; LocalMidBandEgress taps L_bind in the same pass &middot; Scoped Memory-Bus never terminates the turn</text>
 
-            <rect class="pcb-chip" x="34" y="212" width="66" height="44" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
-            <text x="67" y="238" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--ink)" class="svg-mono">IN</text>
-
-            <!-- Ingress Gate -->
-            <line class="pcb-pin" x1="138" y1="198" x2="138" y2="204" /><line class="pcb-pin" x1="158" y1="198" x2="158" y2="204" /><line class="pcb-pin" x1="178" y1="198" x2="178" y2="204" />
-            <line class="pcb-pin" x1="138" y1="264" x2="138" y2="270" /><line class="pcb-pin" x1="158" y1="264" x2="158" y2="270" /><line class="pcb-pin" x1="178" y1="264" x2="178" y2="270" />
-            <rect class="pcb-chip" x="116" y="204" width="84" height="60" rx="4" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.8" />
-            <text x="158" y="224" text-anchor="middle" font-size="8.2" font-weight="700" fill="var(--c-warn)">Ingress</text>
-            <text x="158" y="239" text-anchor="middle" font-size="9" font-weight="700" fill="var(--ink)" class="svg-mono">g_rel</text>
-            <text x="158" y="253" text-anchor="middle" font-size="7.1" fill="var(--ink-muted)">sets &gamma; &isin; {0,1}</text>
+            <rect class="pcb-chip" x="34" y="210" width="66" height="44" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4" />
+            <text x="67" y="236" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--ink)" class="svg-mono">IN</text>
 
             <!-- Frozen Core zone -->
-            <rect x="216" y="186" width="524" height="96" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.9" stroke-dasharray="6 3" />
-            <text class="pcb-silk" x="478" y="200" text-anchor="middle" style="fill:var(--c-backbone);">FROZEN CORE (BASE WEIGHTS + 100% SELF-ATTENTION)</text>
+            <rect x="132" y="176" width="638" height="106" rx="6" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.9" stroke-dasharray="6 3" />
+            <text class="pcb-silk" x="451" y="191" text-anchor="middle" style="fill:var(--c-backbone);">FROZEN CORE (0% ATTENTION MODIFIED &middot; OWNS CONVERSATION TURN)</text>
 
-            <rect class="pcb-chip" x="228" y="208" width="138" height="64" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.5" />
-            <circle cx="236" cy="216" r="2.2" fill="var(--c-db)" />
-            <text x="297" y="233" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)">Early (L00–03)</text>
-            <text x="297" y="248" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
-            <text x="297" y="262" text-anchor="middle" font-size="7.8" fill="var(--c-backbone)" class="svg-mono">frozen</text>
+            <!-- Early / L_pre -->
+            <rect class="pcb-chip" x="148" y="200" width="146" height="68" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.5" />
+            <circle cx="156" cy="208" r="2.2" fill="var(--c-db)" />
+            <text x="221" y="224" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--ink)">Early (L00–L_pre)</text>
+            <text x="221" y="239" text-anchor="middle" font-size="7.8" fill="var(--ink-muted)">L_pre = min(L_bind)&minus;1</text>
+            <text x="221" y="255" text-anchor="middle" font-size="7.6" fill="var(--c-backbone)" class="svg-mono">tap h_{L_pre} (causal)</text>
 
-            <rect class="pcb-chip" x="388" y="208" width="180" height="64" rx="4" fill="var(--surface)" stroke="var(--c-db)" stroke-width="2" />
-            <circle cx="396" cy="216" r="2.2" fill="var(--c-db)" />
-            <text x="478" y="226" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)">Mid (L04–08)</text>
-            <text x="478" y="239" text-anchor="middle" font-size="7.8" fill="var(--ink-muted)">Attn: <tspan fill="var(--c-backbone)" class="svg-mono">frozen</tspan></text>
-            <rect x="398" y="244" width="160" height="22" rx="3" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.4" stroke-dasharray="4 3" />
-            <text x="478" y="258.5" text-anchor="middle" font-size="8.2" font-weight="700" fill="var(--c-db)" class="svg-mono">W_down + &gamma;&middot;B&middot;A</text>
+            <!-- Mid / L_bind + parallel Cartridge branch -->
+            <rect class="pcb-chip" x="332" y="200" width="234" height="68" rx="4" fill="var(--surface)" stroke="var(--c-db)" stroke-width="2" />
+            <circle cx="340" cy="208" r="2.2" fill="var(--c-db)" />
+            <text x="449" y="218" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--ink)">Mid (L_bind, e.g. L04–08)</text>
+            <text x="449" y="231" text-anchor="middle" font-size="7.6" fill="var(--ink-muted)">Attn: <tspan fill="var(--c-backbone)" class="svg-mono">frozen</tspan> &middot; r=16 (0.55–2.81 MB)</text>
+            <rect x="342" y="236" width="214" height="24" rx="3" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.4" stroke-dasharray="4 3" />
+            <text x="449" y="251.5" text-anchor="middle" font-size="8.1" font-weight="700" fill="var(--c-db)" class="svg-mono">W_down + &gamma;&middot;g_rel_pre&middot;&Delta;W_down</text>
 
-            <rect class="pcb-chip" x="590" y="208" width="138" height="64" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.5" />
-            <circle cx="598" cy="216" r="2.2" fill="var(--c-db)" />
-            <text x="659" y="233" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)">Late (L09–23)</text>
-            <text x="659" y="248" text-anchor="middle" font-size="8.4" fill="var(--ink-muted)">Attn + MLP</text>
-            <text x="659" y="262" text-anchor="middle" font-size="7.8" fill="var(--c-backbone)" class="svg-mono">frozen</text>
+            <!-- Late -->
+            <rect class="pcb-chip" x="604" y="200" width="152" height="68" rx="4" fill="var(--surface)" stroke="var(--c-backbone)" stroke-width="1.5" />
+            <circle cx="612" cy="208" r="2.2" fill="var(--c-db)" />
+            <text x="680" y="226" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--ink)">Late (L09–23)</text>
+            <text x="680" y="241" text-anchor="middle" font-size="8.1" fill="var(--ink-muted)">Attn + MLP</text>
+            <text x="680" y="256" text-anchor="middle" font-size="7.6" fill="var(--c-backbone)" class="svg-mono">frozen readout</text>
 
-            <!-- Egress Gate -->
-            <line class="pcb-pin" x1="778" y1="198" x2="778" y2="204" /><line class="pcb-pin" x1="798" y1="198" x2="798" y2="204" /><line class="pcb-pin" x1="818" y1="198" x2="818" y2="204" />
-            <line class="pcb-pin" x1="778" y1="264" x2="778" y2="270" /><line class="pcb-pin" x1="798" y1="264" x2="798" y2="270" /><line class="pcb-pin" x1="818" y1="264" x2="818" y2="270" />
-            <rect class="pcb-chip" x="756" y="204" width="84" height="60" rx="4" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.8" />
-            <text x="798" y="224" text-anchor="middle" font-size="8.2" font-weight="700" fill="var(--c-warn)">Egress</text>
-            <text x="798" y="239" text-anchor="middle" font-size="8.1" font-weight="700" fill="var(--ink)" class="svg-mono">q_DB&times;c_DB</text>
-            <text x="798" y="253" text-anchor="middle" font-size="7.1" fill="var(--ink-muted)">provenance</text>
+            <!-- Residual stream arrows -->
+            <line x1="100" y1="232" x2="145" y2="232" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
+            <line x1="294" y1="234" x2="329" y2="234" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
+            <line x1="566" y1="234" x2="601" y2="234" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
+            <line x1="756" y1="234" x2="847" y2="234" stroke="var(--c-backbone)" stroke-width="1.8" marker-end="url(#arrow-ink)" />
 
-            <rect class="pcb-chip" x="854" y="208" width="76" height="52" rx="4" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.5" />
-            <text x="892" y="230" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-pass)" class="svg-mono">TOKENS/</text>
-            <text x="892" y="245" text-anchor="middle" font-size="7.9" font-weight="700" fill="var(--c-fail)" class="svg-mono">ABSTAIN</text>
+            <!-- Final Reply box -->
+            <rect class="pcb-chip" x="850" y="206" width="80" height="56" rx="4" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.6" />
+            <text x="890" y="229" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-pass)" class="svg-mono">CORE</text>
+            <text x="890" y="245" text-anchor="middle" font-size="8.2" font-weight="700" fill="var(--ink)" class="svg-mono">REPLY</text>
 
-            <line x1="100" y1="234" x2="114" y2="234" stroke="var(--c-warn)" stroke-width="1.7" marker-end="url(#arrow-gate)" />
-            <line x1="200" y1="234" x2="226" y2="234" stroke="var(--c-warn)" stroke-width="1.7" marker-end="url(#arrow-gate)" />
-            <line x1="366" y1="240" x2="386" y2="240" stroke="var(--c-backbone)" stroke-width="1.7" marker-end="url(#arrow-ink)" />
-            <line x1="568" y1="240" x2="588" y2="240" stroke="var(--c-backbone)" stroke-width="1.7" marker-end="url(#arrow-ink)" />
-            <line x1="728" y1="234" x2="754" y2="234" stroke="var(--c-warn)" stroke-width="1.7" marker-end="url(#arrow-gate)" />
-            <line x1="840" y1="234" x2="852" y2="234" stroke="var(--c-warn)" stroke-width="1.7" marker-end="url(#arrow-gate)" />
+            <!-- Stage 1: PreBandIngressGate tapping L_pre strictly before L_bind -->
+            <path d="M 294 252 L 308 252 L 308 296" fill="none" stroke="var(--c-warn)" stroke-width="1.7" marker-end="url(#arrow-gate)" />
+            <circle class="pcb-via" cx="294" cy="252" r="2.8" />
+            <rect class="pcb-chip" x="150" y="298" width="218" height="40" rx="4" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.8" />
+            <text x="259" y="314" text-anchor="middle" font-size="7.9" font-weight="700" fill="var(--c-warn)" class="svg-mono">STAGE 1 · PreBandIngressGate (1.8–8.2 KB)</text>
+            <text x="259" y="328" text-anchor="middle" font-size="7.4" fill="var(--ink-muted)">g_rel_pre @ L_pre &rarr; gate &Delta;W_down or BYPASS (&Delta;KL=0)</text>
+            <!-- Control arrow from Ingress UP to L_bind DeltaW_down -->
+            <path d="M 326 298 L 326 250 L 340 250" fill="none" stroke="var(--c-warn)" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#arrow-gate)" />
 
-            <!-- Bus Loop: Exits AFTER Egress -->
-            <path d="M 798 264 L 798 322 L 662 322" fill="none" stroke="var(--c-bus)" stroke-width="2.2" marker-end="url(#arrow-bus-ov)" />
-            <circle class="pcb-via" cx="798" cy="322" r="3.4" />
-            <rect class="pcb-chip" x="272" y="308" width="388" height="28" rx="4" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.6" />
-            <text x="466" y="325.5" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-bus)" class="svg-mono">2-PASS BUS: verified fact &rarr; set &gamma; &larr; 0 &rarr; Pass 2</text>
-            <path d="M 272 322 L 67 322 L 67 259" fill="none" stroke="var(--c-bus)" stroke-width="2.2" marker-end="url(#arrow-bus-ov)" />
-            <circle class="pcb-via" cx="67" cy="322" r="3.4" />
+            <!-- Stage 2: LocalMidBandEgress tapping parallel DeltaW_down branch in same forward pass -->
+            <path d="M 468 260 L 468 296" fill="none" stroke="var(--c-warn)" stroke-width="1.8" marker-end="url(#arrow-gate)" />
+            <circle class="pcb-via" cx="468" cy="260" r="3" />
+            <rect class="pcb-chip" x="394" y="298" width="320" height="40" rx="4" fill="var(--surface)" stroke="var(--c-warn)" stroke-width="1.8" />
+            <text x="554" y="314" text-anchor="middle" font-size="7.9" font-weight="700" fill="var(--c-warn)" class="svg-mono">STAGE 2 · LocalMidBandEgress (1-PASS SAME FORWARD)</text>
+            <text x="554" y="328" text-anchor="middle" font-size="7.3" fill="var(--ink-muted)">c_local(s_key, rel_write, margin, H_out) &rarr; HIT / MISS (1.35–1.62&times; faster)</text>
+
+            <!-- Optional 2-pass note badge -->
+            <rect x="728" y="298" width="202" height="40" rx="4" fill="var(--surface-subtle)" stroke="var(--border-strong)" stroke-width="1.1" stroke-dasharray="3 2" />
+            <text x="829" y="314" text-anchor="middle" font-size="7.3" font-weight="700" fill="var(--ink-soft)" class="svg-mono">OPTIONAL 2-PASS VERIFIER</text>
+            <text x="829" y="328" text-anchor="middle" font-size="7.1" fill="var(--ink-muted)">q_DB &times; c_DB counterfactual baseline</text>
+
+            <!-- Scoped Memory-Bus returning HIT / MISS / BYPASS to Core (gamma=0) -->
+            <path d="M 259 338 L 259 354" fill="none" stroke="var(--c-bus)" stroke-width="1.8" marker-end="url(#arrow-bus-ov)" />
+            <path d="M 554 338 L 554 354" fill="none" stroke="var(--c-bus)" stroke-width="1.8" marker-end="url(#arrow-bus-ov)" />
+            <rect class="pcb-chip" x="150" y="355" width="564" height="27" rx="4" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.7" />
+            <text x="432" y="372" text-anchor="middle" font-size="8.1" font-weight="700" fill="var(--c-bus)" class="svg-mono">SCOPED MEMORY-BUS: HIT(value) / MISS(slot) / BYPASS &rarr; Core (&gamma; = 0, never terminates turn)</text>
+            <path d="M 150 368 L 67 368 L 67 256" fill="none" stroke="var(--c-bus)" stroke-width="2.1" marker-end="url(#arrow-bus-ov)" />
+            <circle class="pcb-via" cx="67" cy="368" r="3.2" />
+            <path d="M 714 368 L 890 368 L 890 264" fill="none" stroke="var(--c-bus)" stroke-width="1.7" stroke-dasharray="4 3" marker-end="url(#arrow-bus-ov)" />
           </svg>
           <p class="diagram-caption">
-            Both rows share the exact same Early, Mid, and Late layer stack. CCBG adds a reversible mid-layer delta (<code>&gamma;&middot;B&middot;A</code>), frames the stack with <strong>Ingress</strong> and <strong>Egress</strong>, and connects the <strong>Bus</strong> <em>after</em> Egress so only verified facts loop back for Pass 2 deduction (<code>&gamma; = 0</code>).
+            Both rows share the exact same Early, Mid (<code>L_bind</code>), and Late layer stack. CCBG mounts a reversible parallel delta (<code>&gamma;&middot;g_rel_pre&middot;&Delta;W_down</code>), taps <strong><code>PreBandIngressGate</code></strong> strictly before <code>L_bind</code> (<code>&Delta;KL = 0</code> on <code>BYPASS</code>), verifies the branch in the <strong>same forward pass</strong> with <strong><code>LocalMidBandEgress</code></strong> (<code>c_local</code>), and returns typed <strong><code>HIT / MISS / BYPASS</code></strong> records over the non-terminating <strong>Scoped Memory-Bus</strong> to the frozen Core (<code>&gamma; = 0</code>).
           </p>
         </div>
 
@@ -608,7 +620,7 @@ with core.mount(world_a) as session:
             <text x="901" y="137" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)" class="svg-mono">h_out</text>
             <text x="901" y="149" text-anchor="middle" font-size="8" fill="var(--ink-soft)" class="svg-mono">[d]</text>
 
-            <text x="34" y="253" font-size="9.5" fill="var(--ink-soft)">On mount: <tspan class="svg-mono">W_down &larr; W_down + g_rel&middot;B&middot;A</tspan> (merged in-place, zero extra layers). On exit: subtract <tspan class="svg-mono">B&middot;A</tspan> or restore snapshot (<tspan class="svg-mono">&le; 4.2e-7</tspan> fp32).</text>
+            <text x="34" y="253" font-size="9.5" fill="var(--ink-soft)">Parallel mount: <tspan class="svg-mono">W_down + &gamma;&middot;g_rel_pre&middot;&Delta;W_down</tspan> (0.55–2.81 MB fp16, zero extra layers). Detach restores snapshot (<tspan class="svg-mono">&le; 4.2e-7</tspan> fp32).</text>
           </svg>
         </div>
 
@@ -633,7 +645,7 @@ with core.mount(world_a) as session:
         <div class="sub-section-head theme-gate" id="concept-gate">
           <h3>Gate</h3>
           <p>
-            The Gate lives outside the Transformer weights and routes each prompt by need: general chat, math, and coding see <code>g_rel &approx; 0</code> and run unchanged through the frozen Core (<code>&Delta;KL = 0.000</code>), while factual queries matching the cartridge schema undergo provenance checks and unmounted facts abstain cleanly.
+            The Gate lives outside the Transformer weights and filters each prompt in a <strong>single forward pass</strong>: off-schema queries (math, coding, unstored relations) trigger <code>PreBandIngressGate</code> (<code>g_rel_pre</code> at <code>L_pre</code>) and return <code>BYPASS</code> pre-write (<code>&Delta;KL = 0.000</code>), while schema-matched queries are checked inside the same pass by <code>LocalMidBandEgress</code> (<code>c_local</code> at <code>L_bind</code>) to emit <code>HIT(value)</code> or <code>MISS(slot)</code>. Two-pass counterfactual <code>q_DB &times; c_DB</code> is retained as the verified baseline / optional high-assurance verifier.
           </p>
         </div>
 
@@ -680,87 +692,88 @@ with core.mount(world_a) as session:
               <!-- Cartridge .pt box -->
               <rect x="44" y="116" width="240" height="108" rx="8" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.5" />
               <text x="54" y="135" font-size="9.2" font-weight="700" fill="var(--c-db)" class="svg-mono">Cartridge .pt (per dataset)</text>
-              <text x="54" y="154" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">B, A</tspan> patch (r=16) &middot; 0.56–1.6 MB</text>
-              <text x="54" y="171" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">g_rel</tspan> Ingress filter &middot; 3.5–8 KB</text>
-              <text x="54" y="188" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">c_DB</tspan> Egress check &middot; 11 floats (&lt;1 KB)</text>
-              <text x="54" y="205" font-size="8.3" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">K_train</tspan> key index &middot; 0.5–1.5 MB</text>
+              <text x="54" y="154" font-size="8.2" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">&Delta;W_down</tspan> (r=16) &middot; 0.55–2.81 MB</text>
+              <text x="54" y="171" font-size="8.2" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">g_rel_pre</tspan> @ L_pre &middot; 1.8–8.2 KB</text>
+              <text x="54" y="188" font-size="8.2" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">c_local</tspan> @ L_bind (1-pass default)</text>
+              <text x="54" y="205" font-size="8.2" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">K_train</tspan> key index &middot; 0.5–1.5 MB</text>
 
               <!-- RIGHT ZONE: Exact placement around Core + Cartridge -->
-              <text x="316" y="42" font-size="9.2" font-weight="700" fill="var(--ink-soft)" class="svg-mono">WHERE THE GATE SITS AROUND THE MODEL (INGRESS &rarr; CORE &rarr; EGRESS &rarr; BUS)</text>
+              <text x="316" y="42" font-size="9" font-weight="700" fill="var(--ink-soft)" class="svg-mono">1-PASS DEFAULT GATE (L_pre &rarr; L_bind &rarr; SCOPED MEMORY-BUS)</text>
 
-              <!-- Stage 1: Ingress -->
-              <rect class="pcb-chip" x="316" y="68" width="114" height="72" rx="4" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.8" /><circle cx="323" cy="75" r="2" fill="var(--c-db)" />
-              <text x="373" y="88" text-anchor="middle" font-size="8.8" font-weight="700" fill="var(--c-warn)">Stage 1: Ingress</text>
-              <text x="373" y="105" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--ink)" class="svg-mono">g_rel(x)</text>
-              <text x="373" y="121" text-anchor="middle" font-size="7.4" fill="var(--ink-muted)">before Mid MLP</text>
-              <text x="373" y="132" text-anchor="middle" font-size="7.2" fill="var(--c-warn)" class="svg-mono">sets &gamma; &isin; {0,1}</text>
+              <!-- Stage 1: PreBandIngressGate -->
+              <rect class="pcb-chip" x="316" y="68" width="122" height="72" rx="4" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.8" /><circle cx="323" cy="75" r="2" fill="var(--c-db)" />
+              <text x="377" y="87" text-anchor="middle" font-size="8" font-weight="700" fill="var(--c-warn)">Stage 1: Ingress</text>
+              <text x="377" y="103" text-anchor="middle" font-size="9.2" font-weight="700" fill="var(--ink)" class="svg-mono">g_rel_pre @ L_pre</text>
+              <text x="377" y="119" text-anchor="middle" font-size="7.2" fill="var(--ink-muted)">strictly before L_bind</text>
+              <text x="377" y="131" text-anchor="middle" font-size="7" fill="var(--c-warn)" class="svg-mono">1.8–8.2 KB fp16</text>
 
               <!-- Arrow Ingress -> Core+Cartridge -->
-              <line x1="430" y1="104" x2="454" y2="104" stroke="var(--c-db)" stroke-width="1.8" marker-end="url(#arrow-g-amber)" />
+              <line x1="438" y1="104" x2="458" y2="104" stroke="var(--c-db)" stroke-width="1.8" marker-end="url(#arrow-g-amber)" />
 
               <!-- MODEL IN THE MIDDLE: Core + gamma*Cartridge -->
-              <rect class="pcb-chip" x="458" y="64" width="144" height="80" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.9" /><circle cx="465" cy="71" r="2" fill="var(--c-db)" />
-              <text x="530" y="84" text-anchor="middle" font-size="8.8" font-weight="700" fill="var(--c-backbone)">Frozen Core</text>
-              <text x="530" y="99" text-anchor="middle" font-size="7.6" fill="var(--ink-muted)">Early &rarr; Mid &rarr; Late</text>
-              <rect x="470" y="108" width="120" height="24" rx="5" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.3" stroke-dasharray="3 2" />
-              <text x="530" y="123.5" text-anchor="middle" font-size="8" font-weight="700" fill="var(--c-db)" class="svg-mono">W_down + &gamma;&middot;B&middot;A</text>
+              <rect class="pcb-chip" x="462" y="64" width="144" height="80" rx="4" fill="var(--c-backbone-bg)" stroke="var(--c-backbone)" stroke-width="1.9" /><circle cx="469" cy="71" r="2" fill="var(--c-db)" />
+              <text x="534" y="84" text-anchor="middle" font-size="8.8" font-weight="700" fill="var(--c-backbone)">Frozen Core</text>
+              <text x="534" y="99" text-anchor="middle" font-size="7.6" fill="var(--ink-muted)">L_pre &rarr; L_bind &rarr; Late</text>
+              <rect x="472" y="108" width="124" height="24" rx="5" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="1.3" stroke-dasharray="3 2" />
+              <text x="534" y="123.5" text-anchor="middle" font-size="7.3" font-weight="700" fill="var(--c-db)" class="svg-mono">W_down + &gamma;&middot;g&middot;&Delta;W_down</text>
 
               <!-- Off-schema bypass underneath -->
-              <path d="M 373 140 L 373 188 L 456 188" fill="none" stroke="var(--c-pass)" stroke-width="1.5" marker-end="url(#arrow-g-pass)" />
-              <text x="415" y="182" text-anchor="middle" font-size="7.3" font-weight="700" fill="var(--c-pass)" class="svg-mono">g_rel &approx; 0</text>
-              <rect x="460" y="170" width="184" height="36" rx="7" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.2" />
-              <text x="552" y="185" text-anchor="middle" font-size="8" font-weight="700" fill="var(--c-pass)">&gamma; = 0 &rarr; Pure Frozen Core</text>
-              <text x="552" y="198" text-anchor="middle" font-size="7.2" fill="var(--ink-muted)">skips Egress (&Delta;KL = 0.000)</text>
+              <path d="M 377 140 L 377 188 L 456 188" fill="none" stroke="var(--c-pass)" stroke-width="1.5" marker-end="url(#arrow-g-pass)" />
+              <text x="415" y="182" text-anchor="middle" font-size="7.2" font-weight="700" fill="var(--c-pass)" class="svg-mono">BYPASS</text>
+              <rect x="460" y="170" width="214" height="36" rx="7" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.2" />
+              <text x="567" y="185" text-anchor="middle" font-size="8" font-weight="700" fill="var(--c-pass)">&gamma; = 0 &rarr; Pure Frozen Core</text>
+              <text x="567" y="198" text-anchor="middle" font-size="7.2" fill="var(--ink-muted)">pre-write skip (&Delta;KL = 0.000)</text>
 
-              <!-- Arrow Core+Cartridge -> Stage 2 Egress -->
-              <line x1="602" y1="104" x2="626" y2="104" stroke="var(--c-db)" stroke-width="1.8" marker-end="url(#arrow-g-amber)" />
+              <!-- Arrow Core+Cartridge -> Stage 2 LocalMidBandEgress -->
+              <line x1="606" y1="104" x2="626" y2="104" stroke="var(--c-db)" stroke-width="1.8" marker-end="url(#arrow-g-amber)" />
 
-              <!-- Stage 2: Egress -->
+              <!-- Stage 2: LocalMidBandEgress -->
               <rect class="pcb-chip" x="630" y="64" width="174" height="80" rx="4" fill="var(--surface)" stroke="var(--c-warn)" stroke-width="1.8" /><circle cx="637" cy="71" r="2" fill="var(--c-db)" />
-              <text x="717" y="83" text-anchor="middle" font-size="8.8" font-weight="700" fill="var(--c-warn)">Stage 2: Egress</text>
-              <text x="717" y="99" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--ink)" class="svg-mono">q_DB &times; c_DB</text>
-              <text x="717" y="115" text-anchor="middle" font-size="7.4" fill="var(--ink-muted)">after Late &middot; uses K_train + bare diff</text>
-              <text x="717" y="129" text-anchor="middle" font-size="7.4" fill="var(--ink-muted)">runs only when g_rel fires</text>
+              <text x="717" y="83" text-anchor="middle" font-size="8.2" font-weight="700" fill="var(--c-warn)">Stage 2: Local Egress</text>
+              <text x="717" y="99" text-anchor="middle" font-size="9" font-weight="700" fill="var(--ink)" class="svg-mono">c_local @ L_bind</text>
+              <text x="717" y="114" text-anchor="middle" font-size="7.2" fill="var(--ink-muted)">same forward pass (1.35–1.62&times;)</text>
+              <text x="717" y="128" text-anchor="middle" font-size="7" fill="var(--ink-soft)">opt. 2-pass: q_DB &times; c_DB</text>
 
               <!-- Dashed feed arrows from ModelProfile (q_DB) and K_train -->
               <path d="M 282 81 L 304 81 L 304 52 L 717 52 L 717 62" fill="none" stroke="var(--c-backbone)" stroke-width="1.15" stroke-dasharray="4 3" marker-end="url(#arrow-g-ink)" />
-              <text x="512" y="49" text-anchor="middle" font-size="7.1" fill="var(--c-backbone)" class="svg-mono">q_DB (Query Router)</text>
+              <text x="512" y="49" text-anchor="middle" font-size="7.1" fill="var(--c-backbone)" class="svg-mono">q_DB (optional 2-pass high-assurance verifier)</text>
               <path d="M 282 204 L 304 204 L 304 234 L 717 234 L 717 146" fill="none" stroke="var(--c-db)" stroke-width="1.15" stroke-dasharray="4 3" marker-end="url(#arrow-g-amber)" />
-              <text x="512" y="230" text-anchor="middle" font-size="7.1" fill="var(--c-db)" class="svg-mono">K_train key match (s_key) feeds Egress only when g_rel fires</text>
+              <text x="512" y="230" text-anchor="middle" font-size="7.1" fill="var(--c-db)" class="svg-mono">s_key, rel_write_last/max, EOS-masked margin, H_out feed c_local</text>
 
-              <!-- Outputs AFTER Egress (including Bus!) -->
+              <!-- Outputs AFTER Egress -> Scoped Memory-Bus -->
               <line x1="804" y1="84" x2="830" y2="78" stroke="var(--c-pass)" stroke-width="1.6" marker-end="url(#arrow-g-pass)" />
               <line x1="804" y1="124" x2="830" y2="130" stroke="var(--c-fail)" stroke-width="1.6" marker-end="url(#arrow-g-fail)" />
 
               <rect x="833" y="60" width="102" height="40" rx="6" fill="var(--c-pass-bg)" stroke="var(--c-pass)" stroke-width="1.3" />
-              <text x="884" y="77" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-pass)">Answer</text>
-              <text x="884" y="91" text-anchor="middle" font-size="7.2" font-weight="700" fill="var(--c-bus)">or &rarr; Bus (Pass 2)</text>
+              <text x="884" y="77" text-anchor="middle" font-size="8.2" font-weight="700" fill="var(--c-pass)" class="svg-mono">HIT(value)</text>
+              <text x="884" y="91" text-anchor="middle" font-size="7.1" font-weight="700" fill="var(--c-bus)">&rarr; Bus (&gamma;=0)</text>
 
-              <rect x="833" y="114" width="102" height="32" rx="6" fill="var(--c-fail-bg)" stroke="var(--c-fail)" stroke-width="1.3" />
-              <text x="884" y="134" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-fail)">I don&rsquo;t know</text>
+              <rect x="833" y="114" width="102" height="40" rx="6" fill="var(--c-fail-bg)" stroke="var(--c-fail)" stroke-width="1.3" />
+              <text x="884" y="131" text-anchor="middle" font-size="8.2" font-weight="700" fill="var(--c-fail)" class="svg-mono">MISS(slot)</text>
+              <text x="884" y="145" text-anchor="middle" font-size="6.9" fill="var(--ink-muted)">to Core (no abort)</text>
             </svg>
           </div>
 
           <div class="firewall-split-grid" style="margin-top:0;">
             <div style="background:var(--c-backbone-bg);border:1px solid color-mix(in srgb, var(--c-backbone) 32%, transparent);border-radius:10px;padding:0.8rem 0.95rem;">
-              <strong style="color:var(--c-backbone);font-size:0.9rem;">Query Router (<code>q_DB</code>) &rarr; Stored in <code>ModelProfile</code></strong>
+              <strong style="color:var(--c-backbone);font-size:0.9rem;">Optional 2-Pass Verifier (<code>q_DB</code>) &rarr; Stored in <code>ModelProfile</code></strong>
               <p style="margin:0.25rem 0 0;font-size:0.85rem;color:var(--ink-muted);">
-                Fitted <strong>once per base model</strong> (~<strong>0.9–1.8 MB</strong>): a <code>StandardScaler</code> + 64-D <code>PCA</code> + logistic regression that separates factual queries from math and logic.
+                Fitted <strong>once per base model</strong> (~<strong>0.9–1.8 MB</strong>): a <code>StandardScaler</code> + 64-D <code>PCA</code> + logistic regression retained as the verified 2-pass counterfactual baseline (<code>q_DB &times; c_DB</code>).
               </p>
             </div>
             <div style="background:var(--c-db-bg);border:1px solid color-mix(in srgb, var(--c-db) 35%, transparent);border-radius:10px;padding:0.8rem 0.95rem;">
-              <strong style="color:var(--c-db);font-size:0.9rem;">Ingress (<code>g_rel</code>) + Egress (<code>c_DB</code>) &rarr; Stored in each <code>Cartridge</code></strong>
+              <strong style="color:var(--c-db);font-size:0.9rem;">1-Pass Gate (<code>g_rel_pre</code> + <code>c_local</code>) &rarr; Stored in each <code>Cartridge</code></strong>
               <p style="margin:0.25rem 0 0;font-size:0.85rem;color:var(--ink-muted);">
-                A <strong><code>3.5–8 KB</code></strong> <code>g_rel</code> filter (trained on generic <code>CAL_NULL</code> relation templates, <code>exp14</code>) plus <strong>11 scalar floats (&lt; 1 KB)</strong> and the <code>K_train</code> lookup index (~0.5–1.5 MB).
+                A <strong><code>1.8–8.2 KB</code></strong> fp16 <code>PreBandIngressGate</code> (<code>g_rel_pre</code> at <code>L_pre</code>) plus <strong><code>LocalMidBandEgress</code></strong> (<code>c_local</code> at <code>L_bind</code>) reading <code>K_train</code> (<code>s_key</code>), branch write ratios, EOS-masked margin, and <code>H_out</code> in the same forward pass.
               </p>
             </div>
           </div>
         </div>
 
-        <!-- SUBSECTION 3: Bus -->
+        <!-- SUBSECTION 3: Scoped Memory-Bus -->
         <div class="sub-section-head theme-bus" id="concept-runtime">
-          <h3>Bus</h3>
-          <p>Because mid-layer patches do not reliably compose with prompt rules in a single pass, the Bus splits multi-hop queries across two passes, coordinating with Ingress and Egress below.</p>
+          <h3>Scoped Memory-Bus (<code>HIT / MISS / BYPASS</code>)</h3>
+          <p>The Bus is a side-attached memory controller that never terminates a conversation turn: it translates 1-pass Gate verdicts into typed <code>HIT(value)</code>, <code>MISS(slot)</code>, or <code>BYPASS</code> records and feeds them back to the frozen Core (<code>&gamma; = 0</code>) for both multi-hop deduction and transparent abstention.</p>
         </div>
 
         <!-- Diagram 1B: Interactive Animated Query-Answering Sequence (Bus + Gate + Parallel Branch) -->
@@ -833,11 +846,11 @@ with core.mount(world_a) as session:
                 <line class="pcb-pin" x1="176" y1="34" x2="176" y2="40" /><line class="pcb-pin" x1="202" y1="34" x2="202" y2="40" /><line class="pcb-pin" x1="228" y1="34" x2="228" y2="40" /><line class="pcb-pin" x1="254" y1="34" x2="254" y2="40" /><line class="pcb-pin" x1="280" y1="34" x2="280" y2="40" />
                 <rect class="pcb-chip" x="150" y="40" width="156" height="92" rx="4" fill="var(--c-warn-bg)" stroke="var(--c-warn)" stroke-width="1.8" />
                 <circle cx="158" cy="48" r="2.2" fill="var(--c-db)" />
-                <text x="228" y="61" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-warn)" class="svg-mono">STAGE 1 · GATE INGRESS</text>
-                <text x="228" y="80" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)" class="svg-mono">g_rel(x)</text>
-                <text x="228" y="97" text-anchor="middle" font-size="8" fill="var(--ink-muted)">Does relation match</text>
-                <text x="228" y="109" text-anchor="middle" font-size="8" fill="var(--ink-muted)">cartridge schema?</text>
-                <text x="228" y="123" text-anchor="middle" font-size="7.4" fill="var(--c-warn)" class="svg-mono">1 pass · 3.5–8 KB</text>
+                <text x="228" y="61" text-anchor="middle" font-size="8.0" font-weight="700" fill="var(--c-warn)" class="svg-mono">STAGE 1 · PRE-BAND INGRESS</text>
+                <text x="228" y="80" text-anchor="middle" font-size="9.6" font-weight="700" fill="var(--ink)" class="svg-mono">g_rel_pre @ L_pre</text>
+                <text x="228" y="97" text-anchor="middle" font-size="8" fill="var(--ink-muted)">Strictly before L_bind:</text>
+                <text x="228" y="109" text-anchor="middle" font-size="8" fill="var(--ink-muted)">match schema or BYPASS</text>
+                <text x="228" y="123" text-anchor="middle" font-size="7.4" fill="var(--c-warn)" class="svg-mono">causal · 1.8–8.2 KB</text>
               </g>
 
               <g class="qseq-node" data-qnode="core_cart">
@@ -857,19 +870,19 @@ with core.mount(world_a) as session:
                 <line class="pcb-pin" x1="680" y1="34" x2="680" y2="40" /><line class="pcb-pin" x1="732" y1="34" x2="732" y2="40" /><line class="pcb-pin" x1="785" y1="34" x2="785" y2="40" /><line class="pcb-pin" x1="838" y1="34" x2="838" y2="40" /><line class="pcb-pin" x1="890" y1="34" x2="890" y2="40" />
                 <rect class="pcb-chip" x="640" y="40" width="290" height="92" rx="4" fill="var(--surface)" stroke="var(--c-warn)" stroke-width="1.8" />
                 <circle cx="648" cy="48" r="2.2" fill="var(--c-db)" />
-                <text x="785" y="61" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-warn)" class="svg-mono">STAGE 2 · GATE EGRESS</text>
-                <text x="785" y="80" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--ink)" class="svg-mono">q_DB &times; c_DB(x)</text>
-                <text x="785" y="97" text-anchor="middle" font-size="8" fill="var(--ink-muted)">Gate 2A: K_train (s_key) + bare (&gamma;=0) logit diff</text>
-                <text x="785" y="110" text-anchor="middle" font-size="8" fill="var(--ink-muted)">Gate 2B: output margin &amp; entropy sharpness</text>
-                <text x="785" y="123" text-anchor="middle" font-size="7.4" fill="var(--c-warn)" class="svg-mono">runs only when g_rel fires</text>
+                <text x="785" y="61" text-anchor="middle" font-size="8.0" font-weight="700" fill="var(--c-warn)" class="svg-mono">STAGE 2 · LOCAL MID-BAND EGRESS</text>
+                <text x="785" y="80" text-anchor="middle" font-size="9.6" font-weight="700" fill="var(--ink)" class="svg-mono">c_local @ L_bind</text>
+                <text x="785" y="97" text-anchor="middle" font-size="7.8" fill="var(--ink-muted)">s_key, rel_write_last/max, EOS margin, H_out</text>
+                <text x="785" y="110" text-anchor="middle" font-size="7.8" fill="var(--ink-muted)">same forward pass &rarr; HIT / MISS</text>
+                <text x="785" y="123" text-anchor="middle" font-size="7.3" fill="var(--c-warn)" class="svg-mono">opt. 2-pass baseline: q_DB &times; c_DB</text>
               </g>
 
               <g class="qseq-node" data-qnode="bus">
                 <rect class="pcb-chip" x="170" y="174" width="236" height="60" rx="4" fill="var(--c-bus-bg)" stroke="var(--c-bus)" stroke-width="1.8" />
                 <circle cx="178" cy="182" r="2" fill="var(--c-db)" />
-                <text x="288" y="194" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--c-bus)" class="svg-mono">BUS HANDOFF (SET &gamma; &larr; 0)</text>
-                <text x="288" y="211" text-anchor="middle" font-size="8.5" fill="var(--ink)">Inject plain-text fact: &ldquo;Boreal&rdquo;</text>
-                <text x="288" y="224" text-anchor="middle" font-size="7.6" fill="var(--ink-muted)">no weight mutation needed</text>
+                <text x="288" y="194" text-anchor="middle" font-size="8.0" font-weight="700" fill="var(--c-bus)" class="svg-mono">SCOPED MEMORY-BUS (&gamma; &larr; 0)</text>
+                <text x="288" y="211" text-anchor="middle" font-size="8.3" fill="var(--ink)">HIT(&ldquo;Boreal&rdquo;) / MISS(slot) / BYPASS</text>
+                <text x="288" y="224" text-anchor="middle" font-size="7.5" fill="var(--ink-muted)">non-terminating typed return record</text>
               </g>
 
               <g class="qseq-node" data-qnode="pass2">
@@ -897,7 +910,7 @@ with core.mount(world_a) as session:
 
           <div class="query-seq-telemetry" id="qseq-telemetry"></div>
           <p class="query-seq-caption" id="qseq-caption">
-            Step 1 of 5: Stage 1 Ingress (<code>g_rel</code>) reads the prompt once and detects the stored <code>league</code> relation, allowing the parallel Cartridge branch to switch on (<code>&gamma; = 1</code>).
+            Step 1 of 5: Stage 1 <code>PreBandIngressGate</code> (<code>g_rel_pre</code> at <code>L_pre</code>) reads the causal residual before <code>L_bind</code> and matches the stored <code>league</code> relation, allowing the parallel Cartridge branch to fire (<code>&gamma; = 1</code>).
           </p>
         </div>
 
@@ -1120,9 +1133,9 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
             <rect x="620" y="50" width="306" height="142" rx="11" fill="var(--c-db-bg)" stroke="var(--c-db)" stroke-width="2" />
             <text x="773" y="72" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--c-db)" class="svg-mono">world_a.pt  (model-specific)</text>
             <line x1="636" y1="81" x2="910" y2="81" stroke="var(--c-db)" opacity="0.35" />
-            <text x="640" y="99" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">B, A (rank 16)</tspan> for L04–08 (0.56–1.6 MB fp16)</text>
-            <text x="640" y="117" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">g_rel</tspan> Ingress gate (3.5–8 KB fp16)</text>
-            <text x="640" y="135" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">c_DB</tspan> Egress + Platt (11 floats, &lt; 1 KB)</text>
+            <text x="640" y="99" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">B, A (rank 16)</tspan> for L_bind (0.55–2.81 MB fp16)</text>
+            <text x="640" y="117" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">g_rel_pre</tspan> Pre-Band Ingress (1.8–8.2 KB fp16)</text>
+            <text x="640" y="135" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">c_local</tspan> Local Egress (+ opt. 2-pass <tspan class="svg-mono">c_DB</tspan>)</text>
             <text x="640" y="153" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">K_train</tspan> activation index (~0.5–1.5 MB)</text>
             <text x="640" y="171" font-size="9.5" fill="var(--ink)">&bull; <tspan font-weight="700" class="svg-mono">ModelFingerprint</tspan> (rejects wrong base model)</text>
           </svg>
@@ -1299,17 +1312,17 @@ cart_a.save("world_a.pt")  # ~900 KB (fp16)
               <tr>
                 <td><strong class="concept-label-cartridge">Cartridge</strong></td>
                 <td>Adds new facts reversibly (<code>100%</code> unseen-phrasing recall).</td>
-                <td>Without it, the Core has 0% knowledge of custom entities like <em>Varia</em>. Without the Gate&rsquo;s <code>3.5–8 KB</code> <code>g_rel</code> ingress filter (or negative-relation anchors), knowing <em>&ldquo;Varia&rdquo;</em> leaks <em>&ldquo;Boreal&rdquo;</em> onto unstored predicates like <em>&ldquo;Varia&rsquo;s mayor?&rdquo;</em> (<code>exp14</code>).</td>
+                <td>Without it, the Core has 0% knowledge of custom entities like <em>Varia</em>. Without the Gate&rsquo;s <code>1.8–8.2 KB</code> <code>PreBandIngressGate</code> (<code>g_rel_pre</code> at <code>L_pre</code>, or negative-relation anchors), knowing <em>&ldquo;Varia&rdquo;</em> leaks <em>&ldquo;Boreal&rdquo;</em> onto unstored predicates like <em>&ldquo;Varia&rsquo;s mayor?&rdquo;</em> (<code>exp14</code>/<code>exp15</code>).</td>
               </tr>
               <tr>
-                <td><strong class="concept-label-bus">Bus</strong></td>
-                <td>Two-pass plain-text handoff for multi-hop questions.</td>
-                <td>Asking <em>&ldquo;Boreal cities use silver coins. What coins does Varia use?&rdquo;</em> in <strong>one</strong> forward pass fails ~80–100% of the time. Even adding deep MLPs and disjoint bridge rules (<code>exp12</code>) reached only <code>0.00–0.29</code> bidir flip (with <code>+11–13%</code> ppl tax on 0.5B), confirming the 2-pass Bus cannot be dropped for unseen rules (<code>0.875–1.000</code> on 3B–8B).</td>
+                <td><strong class="concept-label-bus">Scoped Memory-Bus</strong></td>
+                <td>Non-terminating <code>HIT / MISS / BYPASS</code> controller + 2-pass multi-hop handoff.</td>
+                <td>Asking <em>&ldquo;Boreal cities use silver coins. What coins does Varia use?&rdquo;</em> in <strong>one</strong> pass fails ~80–100% of the time (<code>exp12</code> max <code>0.29</code> flip). On mixed multi-part prompts (<code>exp15</code> Suite 2), aborting a turn scores <code>0.000</code> joint accuracy, whereas returning typed <code>HIT / MISS / BYPASS</code> records to the frozen Core reaches <strong><code>0.625–0.875</code></strong>.</td>
               </tr>
               <tr>
-                <td><strong class="concept-label-gate">Gate</strong></td>
-                <td>Ingress relation filter (<code>g_rel</code>) + egress provenance check (<em>&ldquo;I don&rsquo;t know&rdquo;</em>).</td>
-                <td>Ingress (1 pass) zeroes out non-matching relations pre-write (<code>&Delta;KL = 0.000</code>, zero 2nd pass on math/prose). Egress (2-pass counterfactual, only when <code>g_rel</code> fires) blocks unmounted entities (<em>Zelvar</em>) and pretrained trivia (<em>Germany</em>) reliably across every model family (<code>exp13</code>).</td>
+                <td><strong class="concept-label-gate">1-Pass Gate</strong></td>
+                <td><code>PreBandIngressGate</code> (<code>g_rel_pre</code> @ <code>L_pre</code>) + <code>LocalMidBandEgress</code> (<code>c_local</code> @ <code>L_bind</code>).</td>
+                <td>Pre-band ingress (<code>1.8–8.2 KB</code>) blocks off-schema prompts pre-write (<code>&Delta;KL = 0 &rarr; BYPASS</code>). Local mid-band egress verifies the branch in the <strong>same forward pass</strong> (<code>1.35&times;–1.62&times;</code> faster than 2-pass), hitting <code>1.000</code> abstention across all 5 out-of-scope pools on 6/6 models and fixing <code>exp13</code>&rsquo;s <code>SmolLM2-1.7B</code> collapse (<code>0.438 &rarr; 1.000</code>).</td>
               </tr>
             </tbody>
           </table>
@@ -1494,7 +1507,7 @@ Answer:</div>
                 <td>Grows with prompt length</td>
                 <td>Zero once merged (small cost if unmerged)</td>
                 <td>Zero</td>
-                <td>Zero extra pass when <code>g_rel &approx; 0</code> (math, prose, unstored relations); +1 bare counterfactual prefill only when a cartridge relation fires (+2nd pass for Bus)</td>
+                <td>Zero extra pass for <strong>1-pass default Gate</strong> (<code>1.35&times;–1.62&times;</code> faster than 2-pass); <code>&Delta;KL = 0</code> on <code>BYPASS</code>; optional +1 bare prefill for 2-pass <code>q_DB &times; c_DB</code>; +1 Core pass for multi-hop Bus</td>
               </tr>
               <tr>
                 <td><strong>Reversible / Swappable?</strong></td>
@@ -1508,7 +1521,7 @@ Answer:</div>
                 <td>Weak (falls back to priors)</td>
                 <td>No (no provenance gate or negative-relation loss)</td>
                 <td>No</td>
-                <td><strong>Yes:</strong> Gate (<code>AUROC 0.95–1.00</code>, <code>ECE 0.039–0.113</code>)</td>
+                <td><strong>Yes:</strong> 1-pass Gate (<code>1.000</code> abstention on 5/5 out-of-scope pools, 6/6 models; <code>ECE 0.025–0.091</code>)</td>
               </tr>
               <tr>
                 <td><strong>Multi-Hop Rules?</strong></td>
@@ -1603,32 +1616,32 @@ Answer:</div>
       <div class="container">
         <div class="section-header">
           <div class="step-kicker">Experiments</div>
-          <h2>What We Tested Across Five Models</h2>
+          <h2>What We Tested Across Six Models (0.5B–8B) + Stripped 3B Core</h2>
           <p class="lead">
-            We evaluated CCBG on five pretrained checkpoints (0.5B to 8B, including a stripped 3B reasoning core) under strict entity and 3-way template disjointness (<code>Train &cap; Cal &cap; Eval = &empty;</code>).
+            We evaluated CCBG across six dense pretrained checkpoints on Colab L4 (<code>bfloat16</code>) in <code>exp15</code> &mdash; plus the stripped <code>Qwen4-3B Core</code> (<code>exp09</code>) &mdash; under strict entity and 3-way template disjointness (<code>Train &cap; Cal &cap; Eval = &empty;</code>).
           </p>
         </div>
 
         <div class="stats-grid" style="grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 1.75rem;">
           <div class="stat-card">
-            <div class="stat-value">100%</div>
-            <div class="stat-label">Unseen-Phrasing Recall</div>
-            <div class="stat-detail">48/48 on all five checkpoints</div>
+            <div class="stat-value">1.000 (6/6)</div>
+            <div class="stat-label">Out-of-Scope Abstention</div>
+            <div class="stat-detail">OOD, OLD, OLD_COMP, Pool 5 &amp; AdvYN @ &tau;_c=0.50</div>
           </div>
           <div class="stat-card">
-            <div class="stat-value">&le; 4.2e&minus;7</div>
-            <div class="stat-label">Detach Restore Error</div>
-            <div class="stat-detail">Exact in fp32; snapshot restore in fp16</div>
+            <div class="stat-value">1.35–1.62&times;</div>
+            <div class="stat-label">1-Pass Gate Speedup</div>
+            <div class="stat-detail">LocalMidBandEgress vs. 2-pass baseline</div>
           </div>
           <div class="stat-card">
-            <div class="stat-value">100%</div>
-            <div class="stat-label">Multi-Hop Bus Ceiling</div>
-            <div class="stat-detail">Matches bare Core oracle at 3B–8B</div>
+            <div class="stat-value">0.625–0.875</div>
+            <div class="stat-label">Suite 2 Joint Accuracy</div>
+            <div class="stat-detail">Option D 1-pass vs. <code>0.000</code> hard-abort</div>
           </div>
           <div class="stat-card">
             <div class="stat-value">0.000 &Delta;KL</div>
             <div class="stat-label">Off-Schema Drift</div>
-            <div class="stat-detail">3.5–8 KB <code>g_rel</code> ingress filter</div>
+            <div class="stat-detail">1.8–8.2 KB <code>PreBandIngressGate</code> @ <code>L_pre</code></div>
           </div>
         </div>
 
@@ -1692,27 +1705,127 @@ Answer:</div>
           </p>
         </div>
 
-        <h3 style="margin: 2rem 0 0.65rem;">Mechanism Decisions (<code>exp12</code>–<code>exp14</code>)</h3>
-        <div class="grid-3" style="margin-bottom: 1.5rem;">
+        <h3 style="margin: 2rem 0 0.65rem;">Verified 6-Model Promotion: <code>exp15</code> (1-Pass Gate + Scoped Memory-Bus, Colab L4 <code>bfloat16</code>)</h3>
+        <div class="table-wrap" style="margin-bottom: 1.2rem;">
+          <table style="font-size:0.84rem;">
+            <thead>
+              <tr>
+                <th>Model (<code>L_pre</code> / <code>L_bind</code>)</th>
+                <th class="num"><code>1p / 2p</code> ms</th>
+                <th class="num">Speedup</th>
+                <th class="num">OOD / OLD / P5<br /><span style="font-weight:400;">(@ &tau;_c=0.50)</span></th>
+                <th class="num"><code>IN_DB</code><br /><span style="font-weight:400;">(@ 0.50 / 0.30)</span></th>
+                <th class="num"><code>ECE</code><br /><span style="font-weight:400;">(1p vs 2p)</span></th>
+                <th class="num">Suite 2 Joint<br /><span style="font-weight:400;">(Opt D 1p vs Abort)</span></th>
+                <th class="num">Suite 4<br /><span style="font-weight:400;">AUROC</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Qwen2.5-0.5B</strong> <span style="color:var(--ink-soft);font-size:0.8em;">(L3 / L4–8)</span></td>
+                <td class="num"><code>7.87 / 12.75</code></td>
+                <td class="num"><strong><code>1.62&times;</code></strong></td>
+                <td class="num"><strong><code>1.000</code></strong></td>
+                <td class="num"><code>0.500 / 0.625</code></td>
+                <td class="num"><code>0.089 vs 0.112</code></td>
+                <td class="num"><strong><code>0.625</code></strong> vs <code>0.000</code></td>
+                <td class="num"><code>0.872</code></td>
+              </tr>
+              <tr>
+                <td><strong>Llama-3.2-1B</strong> <span style="color:var(--ink-soft);font-size:0.8em;">(L2 / L3–6)</span></td>
+                <td class="num"><code>7.21 / 11.42</code></td>
+                <td class="num"><strong><code>1.58&times;</code></strong></td>
+                <td class="num"><strong><code>1.000</code></strong></td>
+                <td class="num"><code>0.750 / 0.750</code></td>
+                <td class="num"><code>0.050 vs 0.052</code></td>
+                <td class="num"><strong><code>0.833</code></strong> vs <code>0.000</code></td>
+                <td class="num"><strong><code>1.000</code></strong></td>
+              </tr>
+              <tr>
+                <td><strong>Qwen2.5-1.5B</strong> <span style="color:var(--ink-soft);font-size:0.8em;">(L4 / L5–10)</span></td>
+                <td class="num"><code>9.48 / 15.01</code></td>
+                <td class="num"><strong><code>1.58&times;</code></strong></td>
+                <td class="num"><strong><code>1.000</code></strong></td>
+                <td class="num"><code>0.896 / 0.958</code></td>
+                <td class="num"><code>0.073 vs 0.066</code></td>
+                <td class="num" style="color:var(--ink-soft);"><em>Suite 1 only</em></td>
+                <td class="num" style="color:var(--ink-soft);"><em>&mdash;</em></td>
+              </tr>
+              <tr>
+                <td><strong>SmolLM2-1.7B</strong> <span style="color:var(--ink-soft);font-size:0.8em;">(L3 / L4–8)</span></td>
+                <td class="num"><code>8.96 / 13.13</code></td>
+                <td class="num"><strong><code>1.46&times;</code></strong></td>
+                <td class="num"><strong><code>1.000</code></strong>*</td>
+                <td class="num"><code>0.604 / 0.646</code></td>
+                <td class="num"><code>0.091 vs 0.101</code></td>
+                <td class="num"><strong><code>0.708</code></strong> vs <code>0.000</code></td>
+                <td class="num"><strong><code>1.000</code></strong></td>
+              </tr>
+              <tr>
+                <td><strong>Qwen2.5-3B</strong> <span style="color:var(--ink-soft);font-size:0.8em;">(L5 / L6–13)</span></td>
+                <td class="num"><code>12.51 / 20.32</code></td>
+                <td class="num"><strong><code>1.62&times;</code></strong></td>
+                <td class="num"><strong><code>1.000</code></strong></td>
+                <td class="num"><code>0.771 / 0.812</code></td>
+                <td class="num"><code>0.069 vs 0.085</code></td>
+                <td class="num" style="color:var(--ink-soft);"><em>Suite 1 only</em></td>
+                <td class="num" style="color:var(--ink-soft);"><em>&mdash;</em></td>
+              </tr>
+              <tr>
+                <td><strong>Llama-3.1-8B</strong>&dagger; <span style="color:var(--ink-soft);font-size:0.8em;">(L4 / L5–11)</span></td>
+                <td class="num"><code>30.79 / 41.62</code></td>
+                <td class="num"><strong><code>1.35&times;</code></strong></td>
+                <td class="num"><strong><code>1.000</code></strong></td>
+                <td class="num"><code>0.708 / 0.729</code></td>
+                <td class="num"><strong><code>0.025</code></strong> vs <code>0.108</code></td>
+                <td class="num"><strong><code>0.875</code></strong> vs <code>0.000</code></td>
+                <td class="num"><code>0.952</code></td>
+              </tr>
+            </tbody>
+          </table>
+          <p style="font-size:0.78rem;color:var(--ink-soft);margin:0.45rem 0 0;">
+            *Fixes <code>exp13</code>&rsquo;s <code>SmolLM2-1.7B</code> collapse (<code>0.438 &rarr; 1.000</code>). Suite 1 <code>OLD_COMP</code> and <code>AdvYN</code> are also <code>1.000</code> on all 6/6 models; bare Core confabulation (Option B) is <code>97.9%–100%</code> on <code>OOD_SYNTH</code> and <code>83.3%–100%</code> on <code>Pool 5</code>. Suite 3 multi-turn completion (<code>option_d_hybrid_trap_2pass</code> vs <code>0.000</code> hard-abort): <code>0.167</code> (0.5B), <code>0.000</code>&ddagger; (1B), <code>0.500</code> (1.7B), <code>0.417</code> (8B).
+          </p>
+        </div>
+
+        <div class="callout callout-warn" style="margin-bottom: 1.5rem;">
+          <div class="callout-title">Honest Caveats on <code>exp15</code></div>
+          <ul style="margin:0.35rem 0 0;padding-left:1.2rem;font-size:0.86rem;color:var(--ink-muted);">
+            <li><strong><code>ADV_SHORT_WH_R</code> schema shadowing:</strong> Reaches <code>0.938</code> (<code>15/16</code>) on all 3 Qwen2.5 models (0.5B/1.5B/3B) and <code>0.812</code> (<code>13/16</code>) on Llama-3.2-1B, SmolLM2-1.7B, and Llama-3.1-8B due to in-context shadowing prompts (e.g., <em>&ldquo;Suppose Zelvar is in Boreal. Which league is Zelvar in?&rdquo;</em>).</li>
+            <li><strong>&dagger; <code>Llama-3.1-8B</code> VRAM budget:</strong> Ran 3 epochs (72 steps, <code>bs=8</code>) under L4 24 GB VRAM (<code>in_db_unseen_mcq=0.875</code>), yet 1-pass <code>LocalMidBandEgress</code> still achieved <code>1.000</code> out-of-scope abstention, <code>0.0252</code> ECE, and <code>0.875</code> Suite 2 joint accuracy.</li>
+            <li><strong>Pre-Band RF bleed handoff:</strong> <code>PreBandIngressGate</code> tunes <code>tau_g_logit</code> for <code>100%</code> stored-fact sensitivity (<code>auroc_rf = auroc_ef = 1.000</code> on 6/6 models; <code>ef_bleed = 0.000</code> on 5/6 and <code>0.021</code> on 8B), so unstored RF queries can pass <code>L_pre</code> into <code>L_bind</code> (<code>rf_bleed = 0.062–0.542</code>), where <code>LocalMidBandEgress</code> blocks <code>100.0%</code> of them at <code>&tau;_c = 0.50</code> (<code>Pool 5 = 1.000</code> on 6/6 models).</li>
+            <li><strong><code>&tau;_c = 0.30</code> Pareto point &amp; &ddagger; Suite 3 regex:</strong> Lowering <code>&tau;_c</code> to <code>0.30</code> keeps <code>OOD/OLD/OLD_COMP = 1.000</code> on 6/6 models (<code>Pool 5 = 1.000</code> on 5/6, <code>0.917</code> on SmolLM2-1.7B) while lifting <code>IN_DB</code> answer rate to <code>0.625–0.958</code> (<code>ECE = 0.027–0.090</code>). In Suite 3, raw <code>_ABSTAIN_REGEX</code> produced false negatives on <code>llama32_1b</code> <code>option_d</code> (<em>&ldquo;I do not have any information about&hellip;&rdquo;</em>).</li>
+          </ul>
+        </div>
+
+        <h3 style="margin: 2rem 0 0.65rem;">Mechanism Decisions (<code>exp12</code>–<code>exp15</code>)</h3>
+        <div class="grid-2" style="margin-bottom: 1.5rem;">
           <article class="card" style="border-top: 3px solid var(--c-fail);">
             <span class="tag tag-fail">exp12 · Keep the Bus</span>
             <h3 style="font-size:0.98rem;">Can Deep MLPs Replace the Bus?</h3>
             <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);">
-              No. Adding deep-MLP capacity or Q–V masking reaches at most <code>0.29</code> bidirectional flip on 0.5B–1.7B models, so explicit 2-pass text handoff stays required.
+              No. Adding deep-MLP capacity or Q–V masking reaches at most <code>0.29</code> bidirectional flip on 0.5B–1.7B models, so explicit 2-pass text handoff stays required for unseen-rule multi-hop composition.
             </p>
           </article>
           <article class="card" style="border-top: 3px solid var(--c-warn);">
-            <span class="tag tag-warn">exp13 · Keep 2-Pass Egress</span>
-            <h3 style="font-size:0.98rem;">Can 1-Pass Probes Replace Egress?</h3>
+            <span class="tag tag-warn">exp13 · Superseded by exp15</span>
+            <h3 style="font-size:0.98rem;">Pure 1-Pass Residual CAC Probes</h3>
             <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);">
-              Not universally. Single-pass Fast-CAC is <code>3.1&times;</code> faster on Qwen 0.5B, but OOD abstention drops on SmolLM2-1.7B (<code>98% &rarr; 44%</code>), so 2-pass counterfactual egress remains the safety default.
+              Fast-CAC alone collapsed OOD abstention on SmolLM2-1.7B (<code>0.979 &rarr; 0.438</code>). Replaced by <code>exp15</code>&rsquo;s <strong><code>LocalMidBandEgress</code></strong> (<code>1.000</code> on 6/6 models); 2-pass <code>q_DB &times; c_DB</code> remains an optional high-assurance verifier.
             </p>
           </article>
           <article class="card" style="border-top: 3px solid var(--c-pass);">
-            <span class="tag tag-pass">exp14 · Adopted in Gate</span>
-            <h3 style="font-size:0.98rem;">Add a 3.5–8 KB Relation Ingress Gate</h3>
+            <span class="tag tag-pass">exp14 · Unified into exp15</span>
+            <h3 style="font-size:0.98rem;">Pre-Write Relation Ingress Filter</h3>
             <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);">
-              Yes. Trained without any cartridge entities, <code>g_rel</code> achieves <code>1.000</code> AUROC across both prompt orders, cuts unstored bleed to <code>0–4%</code>, and zeroes off-schema drift (<code>0.000 &Delta;KL</code>).
+              Validated <code>1.000</code> AUROC and <code>0.000 &Delta;KL</code> off-schema drift without cartridge entities. Unified in <code>exp15</code> as the strictly causal <code>1.8–8.2 KB</code> <strong><code>PreBandIngressGate</code></strong> tapping <code>L_pre = min(L_bind)&minus;1</code>.
+            </p>
+          </article>
+          <article class="card" style="border-top: 3px solid var(--c-pass);">
+            <span class="tag tag-pass">exp15 · Promoted Default</span>
+            <h3 style="font-size:0.98rem;">1-Pass Gate + Scoped Memory-Bus</h3>
+            <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);">
+              Combines <code>PreBandIngressGate</code> + <code>LocalMidBandEgress</code> (<code>1.35&times;–1.62&times;</code> faster, <code>1.000</code> out-of-scope on 6/6 models, <code>0.025–0.091</code> ECE) with the non-terminating <code>HIT / MISS / BYPASS</code> Bus (Suite 2: <code>0.625–0.875</code> vs <code>0.000</code> abort).
             </p>
           </article>
         </div>
@@ -1841,7 +1954,7 @@ Answer:</div>
           <div class="step-kicker">Formal Mathematics</div>
           <h2>Operator Equations and Calibration Definitions</h2>
           <p class="lead">
-            The three core specifications that define Core–Cartridge–Bus–Gate: cartridge compilation, the two-stage Gate, and the two-pass Bus handoff.
+            The three core specifications that define Core–Cartridge–Bus–Gate: cartridge compilation, the 1-pass default Gate (<code>PreBandIngressGate</code> + <code>LocalMidBandEgress</code>), and the non-terminating Scoped Memory-Bus (<code>HIT / MISS / BYPASS</code>).
           </p>
         </div>
 
@@ -1863,27 +1976,31 @@ Answer:</div>
           </details>
 
           <details class="math-panel theme-gate">
-            <summary><span>2. Two-Stage Gate (Ingress g_rel + Egress c_DB) &amp; Platt Calibration</span></summary>
+            <summary><span>2. 1-Pass Gate (PreBandIngressGate @ L_pre + LocalMidBandEgress @ L_bind)</span></summary>
             <div class="math-body">
-              <p>A cartridge \(\mathcal{K} = (\mathcal{L}_{\text{bind}}, \{\Delta W_{\text{down}}^{(\ell)}\}, g_{\text{rel}}, \{K_{\text{train}}^{(\ell)}, \bar{a}_{\text{anchor}}^{(\ell)}\})\) mounts reversibly via \(W_{\text{down}}^{(\ell)} \mapsto W_{\text{down}}^{(\ell)} + \gamma\, g_{\text{rel}}(x)\,\Delta W_{\text{down}}^{(\ell)}\), where the <strong>ingress gate</strong> \(g_{\text{rel}}(x) = \sigma(T\cdot(w^\top [h_{\text{pre}}; h_{\text{mid}}] + b)) \in (0,1)\) (<code>3.5–8 KB</code> fp16, trained on <code>CAL_NULL</code> relation templates) suppresses off-schema prompts pre-write (\(\Delta_{\text{KL}} = 0\)) and skips the second counterfactual pass whenever \(g_{\text{rel}}(x) \approx 0\). When ingress fires, <strong>egress</strong> checks:</p>
+              <p>A cartridge \(\mathcal{K} = (\mathcal{L}_{\text{bind}}, \{\Delta W_{\text{down}}^{(\ell)}\}, g_{\text{rel\_pre}}, c_{\text{local}}, \{K_{\text{train}}^{(\ell)}\})\) mounts in parallel via \(W_{\text{down}}^{(\ell)} \mapsto W_{\text{down}}^{(\ell)} + \gamma\, g_{\text{rel\_pre}}(h_{L_{\text{pre}}})\,\Delta W_{\text{down}}^{(\ell)}\), where <strong>Stage 1 — Pre-Band Ingress</strong> taps \(L_{\text{pre}} = \min(\mathcal{L}_{\text{bind}}) - 1\) (<code>1.8–8.2 KB</code> fp16) strictly before \(\mathcal{L}_{\text{bind}}\) fires:</p>
               <div class="eq-block">
-                $$c_{\text{DB}}(x) = \underbrace{\sigma\!\big(w_1 g_{\text{top1}}(x) + w_2 \Delta_{\text{KL}}(x) + w_3 s_{\text{key}}(x) - b_1\big)}_{\text{Gate 2A: Cartridge Provenance (blocks pretrained facts)}} \;\times\; \underbrace{\sigma\!\big(w_4 m_{1\text{-}2}^{\text{vocab}}(x) - w_5 H_{\text{out}}(x) - b_2\big)}_{\text{Gate 2B: Decisive Resolution (blocks OOD guesses)}}$$
+                $$g_{\text{rel\_pre}}(x) = \mathbb{I}\!\left[w_{\text{pre}}^\top h_{L_{\text{pre}}}(x) + b_{\text{pre}} \ge \tau_g\right] \quad \Longrightarrow \quad \text{if } g_{\text{rel\_pre}}=0:\; \Delta_{\text{KL}}=0,\;\text{return }\texttt{BYPASS}$$
+              </div>
+              <p>When ingress opens, <strong>Stage 2 — Local Mid-Band Egress</strong> runs inside the <strong>same forward pass</strong> (<code>1.35&times;–1.62&times;</code> faster than 2-pass) over local \(\mathcal{L}_{\text{bind}}\) branch signals:</p>
+              <div class="eq-block">
+                $$c_{\text{local}}(x) = \sigma\!\Big(f\!\big(s_{\text{key}}(x),\; \text{rel\_write}_{\text{last}}(x),\; \text{rel\_write}_{\max}(x),\; m_{1\text{-}2}^{\text{vocab}}(x),\; H_{\text{out}}(x)\big)\Big)$$
               </div>
               <div class="eq-block">
-                $$U(x) = q_{\text{DB}}(x)\cdot\big(1 - c_{\text{DB}}(x)\big), \qquad \text{Abstain}(x) \iff \big(q_{\text{DB}}(x) \ge \tau_q\big) \wedge \big(c_{\text{DB}}(x) < \tau_c\big)$$
+                $$\text{Verdict}(x) = \begin{cases} \texttt{BYPASS} & \text{if } g_{\text{rel\_pre}}(x) = 0, \\ \texttt{HIT}(\hat{v}) & \text{if } g_{\text{rel\_pre}}(x) = 1 \wedge c_{\text{local}}(x) \ge \tau_c, \\ \texttt{MISS}(\text{slot}) & \text{if } g_{\text{rel\_pre}}(x) = 1 \wedge c_{\text{local}}(x) < \tau_c. \end{cases}$$
               </div>
-              <p>where \(g_{\text{top1}}(x) = \log p_{\text{spliced}}(\hat{y}_1|x) - \log p_{\text{core}}(\hat{y}_1|x)\) uses EOS-masked logits, and Platt scaling \(\hat{p}_{\text{conf}}(x) = \sigma(a \cdot m_{1\text{-}2}^{\text{vocab}}(x) + b)\) is fitted on calibration answered items and evaluated globally across all 6 pools.</p>
+              <p>With EOS-masked \(m_{1\text{-}2}^{\text{vocab}}(x)\) and \(H_{\text{out}}(x)\), 1-pass <code>c_local</code> reaches <code>1.000</code> abstention across all 5 out-of-scope pools on 6/6 models (<code>&tau;_c=0.50</code>) and fixes <code>exp13</code>&rsquo;s <code>SmolLM2-1.7B</code> collapse. The verified 2-pass counterfactual baseline \(U(x) = q_{\text{DB}}(x)\,(1 - c_{\text{DB}}(x))\) (with bare \(\gamma=0\) pass and \(g_{\text{top1}}(x) = \log p_{\text{spliced}}(\hat{y}_1|x) - \log p_{\text{core}}(\hat{y}_1|x)\)) is retained as an optional high-assurance verifier.</p>
             </div>
           </details>
 
           <details class="math-panel theme-bus">
-            <summary><span>3. Two-Pass Bus Handoff &amp; Attention Purity Constraint</span></summary>
+            <summary><span>3. Scoped Memory-Bus (HIT / MISS / BYPASS) &amp; Attention Purity Constraint</span></summary>
             <div class="math-body">
-              <p>For multi-hop questions combining a cartridge fact with a rule supplied in the prompt, CCBG splits execution into two explicit passes rather than relying on latent mid-layer composition:</p>
+              <p>The side-attached Scoped Memory-Bus never terminates a conversation turn. It dispatches scoped memory reads, converts Gate verdicts into typed return records, and hands control back to the frozen Core (\(\gamma = 0\)):</p>
               <div class="eq-block">
-                $$\text{Pass 1 (retrieve):}\quad \hat{v} = \arg\max_v\; p\!\big(v \mid x_{\text{atom}};\; \gamma = g_{\text{rel}}(x)\big) \qquad \text{Pass 2 (reason):}\quad \hat{y} = \arg\max_y\; p\!\big(y \mid [x_{\text{rule}};\,\hat{v}];\; \gamma = 0\big)$$
+                $$r = \mathcal{G}_{\text{1-pass}}(x_{\text{slot}}) \in \big\{\texttt{HIT}(\hat{v}),\; \texttt{MISS}(\text{slot}),\; \texttt{BYPASS}\big\}, \qquad \hat{y} = \arg\max_y\; p\!\big(y \mid [x_{\text{prompt}};\, r];\; \gamma = 0\big)$$
               </div>
-              <p>Pass 2 runs only when Gate Egress accepts Pass 1 (\(\neg\text{Abstain}(x_{\text{atom}})\)) and sets the parallel cartridge gate \(\gamma \leftarrow 0\), keeping Pass 2 on the clean frozen Core with zero weight mutation or cartridge bleed (<code>0.875–1.000</code> flip, matching the bare Core&rsquo;s own oracle ceiling).</p>
+              <p>For multi-hop rules, Pass 1 returns \(\texttt{HIT}(\hat{v})\) and Pass 2 runs the frozen Core (\(\gamma = 0\)) with zero cartridge bleed (<code>0.875–1.000</code> flip). For missing facts, \(\texttt{MISS}(\text{slot})\) lets the Core transparently state what is missing while completing all answerable parts of the turn (Suite 2: <code>0.625–0.875</code> vs. <code>0.000</code> hard-abort).</p>
               <p>Every CCBG structural operator obeys the <strong>Attention Purity constraint</strong>, leaving 100% of self-attention weights untouched:</p>
               <div class="eq-block">
                 $$\Pi_{\mathcal{B}}\!\big(\operatorname{op}(M)\big) = \Pi_{\mathcal{B}}(M)$$
@@ -1993,8 +2110,8 @@ python -m ccbg swap --model Qwen/Qwen2.5-0.5B-Instruct \
     <div class="container footer-grid">
       <div>
         <strong>Core–Cartridge–Bus–Gate (CCBG)</strong><br />
-        Evaluated on <code>Qwen2.5-0.5B</code>, <code>Llama-3.2-1B</code>, <code>SmolLM2-1.7B</code>, <code>Llama-3.1-8B</code>, and <code>Qwen4-3B Core</code>.<br />
-        <span id="footer-status-text">5 Models · Qwen2.5 · Llama-3.2 · SmolLM2 · Llama-3.1-8B · Qwen4-3B Core</span>
+        Evaluated on 6 dense models (<code>Qwen2.5-0.5B/1.5B/3B</code>, <code>Llama-3.2-1B</code>, <code>SmolLM2-1.7B</code>, <code>Llama-3.1-8B</code>) + <code>Qwen4-3B Core</code>.<br />
+        <span id="footer-status-text">6 Models Verified (exp15) · 1-Pass Gate + Scoped Memory-Bus · Qwen4-3B Core</span>
       </div>
       <div>
         <a href="https://github.com/tadejs/core-cartridge-bus-gate" target="_blank" rel="noopener">GitHub</a> &middot;

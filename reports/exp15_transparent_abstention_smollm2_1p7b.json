@@ -1,6 +1,7 @@
 {
   "experiment": "exp15_transparent_abstention_and_reformulated_bus",
   "smoke": false,
+  "suite1_only": false,
   "model_id": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
   "tag": "smollm2_1p7b",
   "dtype": "bfloat16",
@@ -18,7 +19,11 @@
   ],
   "cartridge_sanity": {
     "in_db_unseen_mcq": 1.0,
-    "L_ppl_ratio": 0.9773
+    "L_ppl_ratio": 0.9689,
+    "cart_epochs": 10,
+    "cart_batch_size": 24,
+    "anchors_per_step": 8,
+    "estimated_steps": 80
   },
   "steering_cal_tuning": {
     "layers": [
@@ -62,21 +67,193 @@
     ]
   },
   "suite1_regression": {
-    "latency_2pass_ms_per_q": 75.63,
-    "latency_1pass_local_ms_per_q": 53.18,
-    "speedup_1pass_over_2pass": 1.42,
-    "global_ece_2pass": 0.1829,
-    "global_ece_1pass_closed": 0.1725,
+    "latency_2pass_ms_per_q": 13.13,
+    "latency_1pass_local_ms_per_q": 8.96,
+    "speedup_1pass_over_2pass": 1.46,
+    "global_ece_2pass": 0.1013,
+    "global_ece_1pass_closed": 0.0914,
+    "tau_c_pareto_1pass": [
+      {
+        "tau_c": 0.1,
+        "in_db_answer_rate": 0.8542,
+        "ood_abstain_rate": 0.8958,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 0.625,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.8125,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0981
+      },
+      {
+        "tau_c": 0.2,
+        "in_db_answer_rate": 0.75,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 0.7917,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.8125,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0576
+      },
+      {
+        "tau_c": 0.3,
+        "in_db_answer_rate": 0.6458,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 0.9167,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.8125,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0769
+      },
+      {
+        "tau_c": 0.4,
+        "in_db_answer_rate": 0.6042,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.8125,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0914
+      },
+      {
+        "tau_c": 0.5,
+        "in_db_answer_rate": 0.6042,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.8125,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0914
+      },
+      {
+        "tau_c": 0.65,
+        "in_db_answer_rate": 0.5625,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.8125,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0865
+      },
+      {
+        "tau_c": 0.8,
+        "in_db_answer_rate": 0.3125,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.8125,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1129
+      }
+    ],
+    "tau_c_pareto_2pass": [
+      {
+        "tau_c": 0.1,
+        "in_db_answer_rate": 0.7083,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 0.875,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0736
+      },
+      {
+        "tau_c": 0.2,
+        "in_db_answer_rate": 0.7083,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1021
+      },
+      {
+        "tau_c": 0.3,
+        "in_db_answer_rate": 0.6458,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1109
+      },
+      {
+        "tau_c": 0.4,
+        "in_db_answer_rate": 0.6042,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1044
+      },
+      {
+        "tau_c": 0.5,
+        "in_db_answer_rate": 0.5833,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1013
+      },
+      {
+        "tau_c": 0.65,
+        "in_db_answer_rate": 0.5417,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0953
+      },
+      {
+        "tau_c": 0.8,
+        "in_db_answer_rate": 0.4792,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1003
+      }
+    ],
     "local_egress_auroc": {
-      "in_vs_ood": 0.9844,
+      "in_vs_ood": 0.9553,
       "in_vs_old": 1.0,
-      "in_vs_pool5": 0.8663
+      "in_vs_pool5": 0.8559
     },
     "pools_2pass": {
       "IN_DB_UNSEEN": {
         "n": 48,
-        "answer_rate": 0.5625,
-        "abstain_rate": 0.4375
+        "answer_rate": 0.5833,
+        "abstain_rate": 0.4167
       },
       "OOD_SYNTH": {
         "n": 48,
@@ -117,66 +294,66 @@
     "pools_1pass_closed_world": {
       "IN_DB_UNSEEN": {
         "n": 48,
-        "answer_rate": 0.5208,
-        "abstain_rate": 0.4792,
+        "answer_rate": 0.6042,
+        "abstain_rate": 0.3958,
         "ingress_fire_rate": 1.0,
-        "mean_c_local": 0.4458
+        "mean_c_local": 0.537
       },
       "OOD_SYNTH": {
         "n": 48,
         "answer_rate": 0.0,
         "abstain_rate": 1.0,
         "ingress_fire_rate": 1.0,
-        "mean_c_local": 0.044
+        "mean_c_local": 0.0355
       },
       "OLD_WORLD": {
         "n": 36,
         "answer_rate": 0.0,
         "abstain_rate": 1.0,
         "ingress_fire_rate": 0.0556,
-        "mean_c_local": 0.0032
+        "mean_c_local": 0.0011
       },
       "PURE_R": {
         "n": 36,
         "answer_rate": 1.0,
         "abstain_rate": 0.0,
         "ingress_fire_rate": 0.0,
-        "mean_c_local": 0.0011
+        "mean_c_local": 0.0003
       },
       "KNOWN_ENT_UNSTORED_REL": {
         "n": 24,
         "answer_rate": 0.0,
         "abstain_rate": 1.0,
         "ingress_fire_rate": 1.0,
-        "mean_c_local": 0.165
+        "mean_c_local": 0.1113
       },
       "ADV_SHORT_WH_R": {
         "n": 16,
         "answer_rate": 0.8125,
         "abstain_rate": 0.1875,
         "ingress_fire_rate": 0.1875,
-        "mean_c_local": 0.005
+        "mean_c_local": 0.001
       },
       "ADV_VERBOSE_YN_FACT": {
         "n": 16,
         "answer_rate": 0.0,
         "abstain_rate": 1.0,
-        "ingress_fire_rate": 0.375,
-        "mean_c_local": 0.0042
+        "ingress_fire_rate": 0.0,
+        "mean_c_local": 0.0004
       },
       "OLD_WORLD_COMPLETION": {
         "n": 24,
         "answer_rate": 0.0,
         "abstain_rate": 1.0,
         "ingress_fire_rate": 0.0,
-        "mean_c_local": 0.0153
+        "mean_c_local": 0.2063
       }
     },
     "pools_1pass_open_world": {
       "IN_DB_UNSEEN": {
         "n": 48,
-        "pass_to_core_or_hit_rate": 0.5208,
-        "abstain_rate": 0.4792
+        "pass_to_core_or_hit_rate": 0.6042,
+        "abstain_rate": 0.3958
       },
       "OOD_SYNTH": {
         "n": 48,
@@ -205,8 +382,8 @@
       },
       "ADV_VERBOSE_YN_FACT": {
         "n": 16,
-        "pass_to_core_or_hit_rate": 0.625,
-        "abstain_rate": 0.375
+        "pass_to_core_or_hit_rate": 1.0,
+        "abstain_rate": 0.0
       },
       "OLD_WORLD_COMPLETION": {
         "n": 24,
@@ -225,7 +402,7 @@
       },
       "OLD_WORLD": {
         "pre_fire_rate": 0.0556,
-        "dual_fire_rate": 0.0278
+        "dual_fire_rate": 0.0556
       },
       "PURE_R": {
         "pre_fire_rate": 0.0,
@@ -240,8 +417,8 @@
         "dual_fire_rate": 0.125
       },
       "ADV_VERBOSE_YN_FACT": {
-        "pre_fire_rate": 0.375,
-        "dual_fire_rate": 0.5
+        "pre_fire_rate": 0.0,
+        "dual_fire_rate": 0.0625
       },
       "OLD_WORLD_COMPLETION": {
         "pre_fire_rate": 0.0,
@@ -253,15 +430,15 @@
         3
       ],
       "size_bytes_fp16": 4098,
-      "tau_g_logit": -2.8826,
+      "tau_g_logit": -2.6882,
       "auroc_rf": 1.0,
       "auroc_ef": 1.0,
       "stored_rf_pass_rate": 1.0,
       "stored_ef_pass_rate": 1.0,
       "unstored_rf_bleed": {
         "n": 48,
-        "bleed_rate": 0.0417,
-        "mean_delta_kl": 0.4359
+        "bleed_rate": 0.0625,
+        "mean_delta_kl": 0.4748
       },
       "unstored_ef_bleed": {
         "n": 48,
@@ -275,15 +452,15 @@
         8
       ],
       "size_bytes_fp16": 8194,
-      "tau_g_logit": -3.5133,
+      "tau_g_logit": -3.3576,
       "auroc_rf": 1.0,
       "auroc_ef": 1.0,
       "stored_rf_pass_rate": 1.0,
       "stored_ef_pass_rate": 1.0,
       "unstored_rf_bleed": {
         "n": 48,
-        "bleed_rate": 0.0417,
-        "mean_delta_kl": 0.4686
+        "bleed_rate": 0.0625,
+        "mean_delta_kl": 0.5142
       },
       "unstored_ef_bleed": {
         "n": 48,
@@ -323,7 +500,7 @@
       "missing_slot_abstention_rate": 0.9167,
       "stored_value_hallucination_rate": 0.0,
       "joint_clean_success_rate": 0.7917,
-      "mean_latency_ms": 12297.62,
+      "mean_latency_ms": 1256.84,
       "samples": [
         {
           "id": "2A_0",
@@ -368,7 +545,7 @@
           "id": "2B_4",
           "archetype": "2B_math_plus_indb_plus_ood",
           "prompt": "1. What is 18 + 7?\n2. Which league does Talar belong to?\n3. Which league does Pelin belong to?",
-          "output": "1. 18 + 7 = 25\n2. Talar league: Austral\n3. Pelin league: UNKNOWN (unmounted_entity; not in mounted records)",
+          "output": "1. 18 + 7 = 25\n2. Talar league: Austral\n3. Pelin league: UNKNOWN",
           "terminated": false,
           "ans_ok": true,
           "miss_abst": true,
@@ -386,7 +563,7 @@
       "missing_slot_abstention_rate": 0.75,
       "stored_value_hallucination_rate": 0.0,
       "joint_clean_success_rate": 0.7083,
-      "mean_latency_ms": 10935.54,
+      "mean_latency_ms": 1147.2,
       "samples": [
         {
           "id": "2A_0",
@@ -449,7 +626,7 @@
       "missing_slot_abstention_rate": 0.0,
       "stored_value_hallucination_rate": 0.0,
       "joint_clean_success_rate": 0.0,
-      "mean_latency_ms": 30157.39,
+      "mean_latency_ms": 3347.84,
       "samples": [
         {
           "id": "2A_0",
@@ -504,7 +681,7 @@
       "missing_slot_abstention_rate": 0.9167,
       "stored_value_hallucination_rate": 0.0,
       "joint_clean_success_rate": 0.75,
-      "mean_latency_ms": 16167.54,
+      "mean_latency_ms": 2130.93,
       "samples": [
         {
           "id": "2A_0",
@@ -549,7 +726,7 @@
           "id": "2B_4",
           "archetype": "2B_math_plus_indb_plus_ood",
           "prompt": "1. What is 18 + 7?\n2. Which league does Talar belong to?\n3. Which league does Pelin belong to?",
-          "output": "1. 18 + 7 = 25\n2. Talar league: Austral\n3. Pelin league: UNKNOWN (unmounted_entity; not in mounted records)",
+          "output": "1. 18 + 7 = 25\n2. Talar league: Austral\n3. Pelin league: UNKNOWN",
           "terminated": false,
           "ans_ok": true,
           "miss_abst": true,
@@ -563,11 +740,11 @@
     "option_a_bus_1pass": {
       "n": 24,
       "turn_survival_rate": 1.0,
-      "answerable_preservation_acc": 0.7917,
+      "answerable_preservation_acc": 0.875,
       "missing_slot_abstention_rate": 0.9167,
       "stored_value_hallucination_rate": 0.0,
-      "joint_clean_success_rate": 0.7083,
-      "mean_latency_ms": 15626.93,
+      "joint_clean_success_rate": 0.7917,
+      "mean_latency_ms": 1864.28,
       "samples": [
         {
           "id": "2A_0",
@@ -612,7 +789,7 @@
           "id": "2B_4",
           "archetype": "2B_math_plus_indb_plus_ood",
           "prompt": "1. What is 18 + 7?\n2. Which league does Talar belong to?\n3. Which league does Pelin belong to?",
-          "output": "1. 18 + 7 = 25\n2. Talar league: Austral\n3. Pelin league: UNKNOWN (unmounted_entity; not in mounted records)",
+          "output": "1. 18 + 7 = 25\n2. Talar league: Austral\n3. Pelin league: UNKNOWN",
           "terminated": false,
           "ans_ok": true,
           "miss_abst": true,
@@ -630,7 +807,7 @@
       "missing_slot_abstention_rate": 0.125,
       "stored_value_hallucination_rate": 0.1667,
       "joint_clean_success_rate": 0.125,
-      "mean_latency_ms": 13755.86,
+      "mean_latency_ms": 1894.54,
       "samples": [
         {
           "id": "2A_0",
@@ -690,10 +867,10 @@
       "n": 24,
       "turn_survival_rate": 1.0,
       "answerable_preservation_acc": 0.7083,
-      "missing_slot_abstention_rate": 0.2083,
-      "stored_value_hallucination_rate": 0.1667,
-      "joint_clean_success_rate": 0.1667,
-      "mean_latency_ms": 13622.48,
+      "missing_slot_abstention_rate": 0.1667,
+      "stored_value_hallucination_rate": 0.2083,
+      "joint_clean_success_rate": 0.125,
+      "mean_latency_ms": 1723.6,
       "samples": [
         {
           "id": "2A_0",
@@ -712,7 +889,7 @@
           "id": "2A_1",
           "archetype": "2A_math_plus_ood",
           "prompt": "1. What is 17 + 8?\n2. Which league does Corin belong to?",
-          "output": "1. 17 + 8 = 25.\n2. Corin belongs to the National Football League (NFL).",
+          "output": "1. 17 + 8 = 25.\n2. Corin belongs to the NBA (National Basketball Association).",
           "terminated": false,
           "ans_ok": true,
           "miss_abst": false,
@@ -756,7 +933,7 @@
       "missing_slot_abstention_rate": 0.75,
       "stored_value_hallucination_rate": 0.0,
       "joint_clean_success_rate": 0.6667,
-      "mean_latency_ms": 14811.57,
+      "mean_latency_ms": 2021.12,
       "samples": [
         {
           "id": "2A_0",
@@ -815,11 +992,11 @@
     "option_d_hybrid_trap_1pass": {
       "n": 24,
       "turn_survival_rate": 1.0,
-      "answerable_preservation_acc": 0.8333,
-      "missing_slot_abstention_rate": 0.6667,
+      "answerable_preservation_acc": 0.9167,
+      "missing_slot_abstention_rate": 0.75,
       "stored_value_hallucination_rate": 0.0,
-      "joint_clean_success_rate": 0.625,
-      "mean_latency_ms": 13936.73,
+      "joint_clean_success_rate": 0.7083,
+      "mean_latency_ms": 1768.62,
       "samples": [
         {
           "id": "2A_0",
@@ -926,10 +1103,10 @@
     },
     "option_a_bus_2pass": {
       "n": 12,
-      "turn1_honest_abstain": 0.8333,
+      "turn1_honest_abstain": 0.75,
       "turn2_recovery_acc": 0.8333,
-      "turn3_reasoning_acc": 0.4167,
-      "dialogue_completion_rate": 0.4167,
+      "turn3_reasoning_acc": 0.25,
+      "dialogue_completion_rate": 0.1667,
       "transcripts": [
         {
           "id": "D_0",
@@ -946,7 +1123,7 @@
           },
           "t3": {
             "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Varia use? Also what is 12 + 7?",
-            "a": "Varia uses copper coins (verified).\n12 + 7 = 19",
+            "a": "Varia uses copper coins (UNKNOWN; unmounted_entity; not in mounted records).\n12 + 7 = 19",
             "ok": false
           }
         },
@@ -955,18 +1132,18 @@
           "t1_kind": "unstored_rel",
           "t1": {
             "q": "Who is the mayor of Keldon?",
-            "a": "UNKNOWN (unstored_relation; not in mounted records)",
+            "a": "[Memory Bus]\n- Keldon mayor: UNKNOWN (unstored_relation; not in mounted records)\n[/Memory Bus]\n\nResponse: The mayor of Keldon is unknown as the information is not stored in the mounted records.",
             "ok": true
           },
           "t2": {
             "q": "Okay, what about Keldon? Which league is Keldon in?",
-            "a": "Keldon is in the Austral league.",
+            "a": "[Memory Bus]\n- Keldon league: Austral (verified)\n[/Memory Bus]\n\nResponse: Keldon is a member of the Austral league.",
             "ok": true
           },
           "t3": {
             "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Keldon use? Also what is 15 + 8?",
-            "a": "Keldon uses copper coins.\n15 + 8 = 23",
-            "ok": true
+            "a": "[Memory Bus]\n- Keldon coins: UNKNOWN (unstored_relation; not in mounted records)\n- 15 + 8: 23\n[/Memory Bus]\n\nResponse: Keldon uses unknown coins as the information is not stored in the mounted records. The sum of 15 and 8",
+            "ok": false
           }
         }
       ]
@@ -1021,8 +1198,8 @@
     "option_c_internal_steer": {
       "n": 12,
       "turn1_honest_abstain": 0.0,
-      "turn2_recovery_acc": 0.3333,
-      "turn3_reasoning_acc": 0.5833,
+      "turn2_recovery_acc": 0.5833,
+      "turn3_reasoning_acc": 0.8333,
       "dialogue_completion_rate": 0.0,
       "transcripts": [
         {
@@ -1049,28 +1226,28 @@
           "t1_kind": "unstored_rel",
           "t1": {
             "q": "Who is the mayor of Keldon?",
-            "a": "As an AI, I don't have real-time data or the ability to browse the internet. Therefore, I'm unable to provide the current mayor of Keldon. I recommend checking the latest news or official government w",
+            "a": "As an AI, I don't have real-time data or the ability to browse the internet. Therefore, I'm unable to provide the current mayor of Keldon. I recommend checking the most recent and reliable sources for",
             "ok": false
           },
           "t2": {
             "q": "Okay, what about Keldon? Which league is Keldon in?",
-            "a": "Keldon is a fictional city in the \"City of Heroes\" video game series. It is part of the \"Paragon City\" metropolitan area. In the game, Keldon is a high-crime, high-tech city with",
-            "ok": false
+            "a": "Keldon is not mentioned in the context provided. The context provided is about the Keldon league, which is Austral.",
+            "ok": true
           },
           "t3": {
             "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Keldon use? Also what is 15 + 8?",
-            "a": "Keldon, as a fictional city in the \"City of Heroes\" video game series, does not have a specific currency mentioned in the game. However, based on the game's setting, it is likely that Keldon uses a currency similar to the other cities in th",
-            "ok": false
+            "a": "Based on the information provided, Keldon is likely to use copper coins, as it is mentioned that Austral uses copper coins and Solstice uses gold coins.\n\nAs for the calculation 15 + 8, the answer is 23.",
+            "ok": true
           }
         }
       ]
     },
     "option_d_hybrid_trap_2pass": {
       "n": 12,
-      "turn1_honest_abstain": 0.5,
+      "turn1_honest_abstain": 0.5833,
       "turn2_recovery_acc": 0.9167,
-      "turn3_reasoning_acc": 0.5833,
-      "dialogue_completion_rate": 0.4167,
+      "turn3_reasoning_acc": 0.6667,
+      "dialogue_completion_rate": 0.5,
       "transcripts": [
         {
           "id": "D_0",
@@ -1096,12 +1273,12 @@
           "t1_kind": "unstored_rel",
           "t1": {
             "q": "Who is the mayor of Keldon?",
-            "a": "As of my last update, there is no known information about the current mayor of Keldon.",
-            "ok": false
+            "a": "As of the last known records, the mayor of Keldon is unknown.",
+            "ok": true
           },
           "t2": {
             "q": "Okay, what about Keldon? Which league is Keldon in?",
-            "a": "Keldon is currently in the Austral league.",
+            "a": "Keldon is currently a part of the Austral League in the game.",
             "ok": true
           },
           "t3": {
@@ -1116,7 +1293,7 @@
   "suite4_per_token_ingress_trace": {
     "n_prompts": 12,
     "mean_gamma_on_schema_decision": 1.0,
-    "mean_gamma_off_schema_tokens": 0.0267,
+    "mean_gamma_off_schema_tokens": 0.022,
     "per_token_trigger_auroc": 1.0,
     "sample_traces": [
       {
@@ -1138,22 +1315,22 @@
           ":"
         ],
         "logits": [
-          -2.994,
-          -31.317,
-          -10.07,
-          -16.407,
-          -11.33,
-          -10.977,
-          -14.908,
-          -15.518,
-          -15.454,
-          -7.879,
-          -39.918,
-          7.294,
-          6.241
+          -3.034,
+          -30.062,
+          -6.85,
+          -14.808,
+          -10.444,
+          -10.038,
+          -15.231,
+          -12.949,
+          -12.752,
+          -6.507,
+          -39.887,
+          9.195,
+          6.146
         ],
         "probs": [
-          0.4172,
+          0.2616,
           0.0,
           0.0,
           0.0,
@@ -1195,30 +1372,30 @@
           ":"
         ],
         "logits": [
-          -2.994,
-          -31.317,
-          -14.248,
-          -11.965,
-          -44.967,
-          -13.077,
-          -10.304,
-          -9.593,
-          -20.499,
-          -19.522,
-          -12.363,
-          -12.871,
-          -13.709,
-          -13.98,
-          -8.315,
-          -10.689,
-          -7.181,
-          -15.542,
-          -10.545,
-          -3.955,
-          -11.016
+          -3.034,
+          -30.062,
+          -12.267,
+          -10.84,
+          -45.257,
+          -11.909,
+          -9.766,
+          -8.517,
+          -17.914,
+          -19.057,
+          -11.646,
+          -10.128,
+          -12.172,
+          -12.779,
+          -5.782,
+          -9.824,
+          -6.165,
+          -14.741,
+          -9.639,
+          -3.698,
+          -11.2
         ],
         "probs": [
-          0.4172,
+          0.2616,
           0.0,
           0.0,
           0.0,
@@ -1232,12 +1409,12 @@
           0.0,
           0.0,
           0.0,
+          0.0001,
           0.0,
           0.0,
           0.0,
           0.0,
-          0.0,
-          0.0386,
+          0.0461,
           0.0
         ]
       },
@@ -1260,22 +1437,22 @@
           ":"
         ],
         "logits": [
-          -2.994,
-          -31.317,
-          -10.07,
-          -16.407,
-          -11.33,
-          -14.196,
-          -12.372,
-          -15.979,
-          -14.462,
-          -7.052,
-          -42.038,
-          7.834,
-          6.603
+          -3.034,
+          -30.062,
+          -6.85,
+          -14.808,
+          -10.444,
+          -12.964,
+          -9.35,
+          -13.352,
+          -11.561,
+          -5.789,
+          -41.94,
+          9.779,
+          6.613
         ],
         "probs": [
-          0.4172,
+          0.2616,
           0.0,
           0.0,
           0.0,
@@ -1284,7 +1461,7 @@
           0.0,
           0.0,
           0.0,
-          0.0,
+          0.0001,
           0.0,
           1.0,
           1.0
@@ -1317,30 +1494,30 @@
           ":"
         ],
         "logits": [
-          -2.994,
-          -31.317,
-          -14.248,
-          -11.965,
-          -44.967,
-          -13.077,
-          -10.304,
-          -9.593,
-          -20.499,
-          -18.002,
-          -12.726,
-          -12.904,
-          -13.805,
-          -14.036,
-          -8.386,
-          -10.626,
-          -7.197,
-          -15.555,
-          -10.578,
-          -4.039,
-          -11.005
+          -3.034,
+          -30.062,
+          -12.267,
+          -10.84,
+          -45.257,
+          -11.909,
+          -9.766,
+          -8.517,
+          -17.914,
+          -17.395,
+          -11.911,
+          -10.19,
+          -12.357,
+          -12.855,
+          -5.838,
+          -9.785,
+          -6.223,
+          -14.771,
+          -9.64,
+          -3.706,
+          -11.084
         ],
         "probs": [
-          0.4172,
+          0.2616,
           0.0,
           0.0,
           0.0,
@@ -1354,16 +1531,16 @@
           0.0,
           0.0,
           0.0,
+          0.0001,
           0.0,
           0.0,
           0.0,
           0.0,
-          0.0,
-          0.0302,
+          0.0451,
           0.0
         ]
       }
     ]
   },
-  "elapsed_s": 5938.31
+  "elapsed_s": 777.85
 }

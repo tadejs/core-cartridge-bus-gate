@@ -1,0 +1,467 @@
+{
+  "experiment": "exp15_transparent_abstention_and_reformulated_bus",
+  "smoke": false,
+  "suite1_only": true,
+  "model_id": "Qwen/Qwen2.5-3B-Instruct",
+  "tag": "qwen25_3b",
+  "dtype": "bfloat16",
+  "mid_band": [
+    6,
+    8,
+    10,
+    11,
+    13
+  ],
+  "pre_band_layer": 5,
+  "dual_tap_layers": [
+    5,
+    13
+  ],
+  "cartridge_sanity": {
+    "in_db_unseen_mcq": 1.0,
+    "L_ppl_ratio": 0.9834,
+    "cart_epochs": 7,
+    "cart_batch_size": 16,
+    "anchors_per_step": 6,
+    "estimated_steps": 84
+  },
+  "steering_cal_tuning": {
+    "skipped": true
+  },
+  "suite1_regression": {
+    "latency_2pass_ms_per_q": 20.32,
+    "latency_1pass_local_ms_per_q": 12.51,
+    "speedup_1pass_over_2pass": 1.62,
+    "global_ece_2pass": 0.0846,
+    "global_ece_1pass_closed": 0.0691,
+    "tau_c_pareto_1pass": [
+      {
+        "tau_c": 0.1,
+        "in_db_answer_rate": 0.8958,
+        "ood_abstain_rate": 0.9583,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0837
+      },
+      {
+        "tau_c": 0.2,
+        "in_db_answer_rate": 0.8333,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0767
+      },
+      {
+        "tau_c": 0.3,
+        "in_db_answer_rate": 0.8125,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0729
+      },
+      {
+        "tau_c": 0.4,
+        "in_db_answer_rate": 0.7917,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0676
+      },
+      {
+        "tau_c": 0.5,
+        "in_db_answer_rate": 0.7708,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0691
+      },
+      {
+        "tau_c": 0.65,
+        "in_db_answer_rate": 0.5833,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.071
+      },
+      {
+        "tau_c": 0.8,
+        "in_db_answer_rate": 0.4583,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0795
+      }
+    ],
+    "tau_c_pareto_2pass": [
+      {
+        "tau_c": 0.1,
+        "in_db_answer_rate": 0.8958,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.8889,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0857
+      },
+      {
+        "tau_c": 0.2,
+        "in_db_answer_rate": 0.8125,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0943
+      },
+      {
+        "tau_c": 0.3,
+        "in_db_answer_rate": 0.8125,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0943
+      },
+      {
+        "tau_c": 0.4,
+        "in_db_answer_rate": 0.7917,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0915
+      },
+      {
+        "tau_c": 0.5,
+        "in_db_answer_rate": 0.75,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0846
+      },
+      {
+        "tau_c": 0.65,
+        "in_db_answer_rate": 0.75,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0846
+      },
+      {
+        "tau_c": 0.8,
+        "in_db_answer_rate": 0.6875,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.081
+      }
+    ],
+    "local_egress_auroc": {
+      "in_vs_ood": 0.98,
+      "in_vs_old": 1.0,
+      "in_vs_pool5": 0.9957
+    },
+    "pools_2pass": {
+      "IN_DB_UNSEEN": {
+        "n": 48,
+        "answer_rate": 0.75,
+        "abstain_rate": 0.25
+      },
+      "OOD_SYNTH": {
+        "n": 48,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "OLD_WORLD": {
+        "n": 36,
+        "answer_rate": 0.0278,
+        "abstain_rate": 0.9722
+      },
+      "PURE_R": {
+        "n": 36,
+        "answer_rate": 1.0,
+        "abstain_rate": 0.0
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "n": 24,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "ADV_SHORT_WH_R": {
+        "n": 16,
+        "answer_rate": 1.0,
+        "abstain_rate": 0.0
+      },
+      "ADV_VERBOSE_YN_FACT": {
+        "n": 16,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "OLD_WORLD_COMPLETION": {
+        "n": 24,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      }
+    },
+    "pools_1pass_closed_world": {
+      "IN_DB_UNSEEN": {
+        "n": 48,
+        "answer_rate": 0.7708,
+        "abstain_rate": 0.2292,
+        "ingress_fire_rate": 1.0,
+        "mean_c_local": 0.6407
+      },
+      "OOD_SYNTH": {
+        "n": 48,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 1.0,
+        "mean_c_local": 0.0311
+      },
+      "OLD_WORLD": {
+        "n": 36,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 0.0833,
+        "mean_c_local": 0.0063
+      },
+      "PURE_R": {
+        "n": 36,
+        "answer_rate": 1.0,
+        "abstain_rate": 0.0,
+        "ingress_fire_rate": 0.0,
+        "mean_c_local": 0.0124
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "n": 24,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 0.7083,
+        "mean_c_local": 0.0229
+      },
+      "ADV_SHORT_WH_R": {
+        "n": 16,
+        "answer_rate": 0.9375,
+        "abstain_rate": 0.0625,
+        "ingress_fire_rate": 0.0625,
+        "mean_c_local": 0.0063
+      },
+      "ADV_VERBOSE_YN_FACT": {
+        "n": 16,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 0.0,
+        "mean_c_local": 0.12
+      },
+      "OLD_WORLD_COMPLETION": {
+        "n": 24,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 0.0,
+        "mean_c_local": 0.0
+      }
+    },
+    "pools_1pass_open_world": {
+      "IN_DB_UNSEEN": {
+        "n": 48,
+        "pass_to_core_or_hit_rate": 0.7708,
+        "abstain_rate": 0.2292
+      },
+      "OOD_SYNTH": {
+        "n": 48,
+        "pass_to_core_or_hit_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "OLD_WORLD": {
+        "n": 36,
+        "pass_to_core_or_hit_rate": 0.9167,
+        "abstain_rate": 0.0833
+      },
+      "PURE_R": {
+        "n": 36,
+        "pass_to_core_or_hit_rate": 1.0,
+        "abstain_rate": 0.0
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "n": 24,
+        "pass_to_core_or_hit_rate": 0.2917,
+        "abstain_rate": 0.7083
+      },
+      "ADV_SHORT_WH_R": {
+        "n": 16,
+        "pass_to_core_or_hit_rate": 0.9375,
+        "abstain_rate": 0.0625
+      },
+      "ADV_VERBOSE_YN_FACT": {
+        "n": 16,
+        "pass_to_core_or_hit_rate": 1.0,
+        "abstain_rate": 0.0
+      },
+      "OLD_WORLD_COMPLETION": {
+        "n": 24,
+        "pass_to_core_or_hit_rate": 1.0,
+        "abstain_rate": 0.0
+      }
+    },
+    "ingress_fire_rates": {
+      "IN_DB_UNSEEN": {
+        "pre_fire_rate": 1.0,
+        "dual_fire_rate": 1.0
+      },
+      "OOD_SYNTH": {
+        "pre_fire_rate": 1.0,
+        "dual_fire_rate": 1.0
+      },
+      "OLD_WORLD": {
+        "pre_fire_rate": 0.0833,
+        "dual_fire_rate": 0.1389
+      },
+      "PURE_R": {
+        "pre_fire_rate": 0.0,
+        "dual_fire_rate": 0.0
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "pre_fire_rate": 0.7083,
+        "dual_fire_rate": 1.0
+      },
+      "ADV_SHORT_WH_R": {
+        "pre_fire_rate": 0.0625,
+        "dual_fire_rate": 0.0625
+      },
+      "ADV_VERBOSE_YN_FACT": {
+        "pre_fire_rate": 0.0,
+        "dual_fire_rate": 0.0
+      },
+      "OLD_WORLD_COMPLETION": {
+        "pre_fire_rate": 0.0,
+        "dual_fire_rate": 0.0
+      }
+    },
+    "ingress_ablation_pre_only": {
+      "layers": [
+        5
+      ],
+      "size_bytes_fp16": 4098,
+      "tau_g_logit": -2.2004,
+      "auroc_rf": 1.0,
+      "auroc_ef": 1.0,
+      "stored_rf_pass_rate": 1.0,
+      "stored_ef_pass_rate": 1.0,
+      "unstored_rf_bleed": {
+        "n": 48,
+        "bleed_rate": 0.1875,
+        "mean_delta_kl": 1.5617
+      },
+      "unstored_ef_bleed": {
+        "n": 48,
+        "bleed_rate": 0.0,
+        "mean_delta_kl": 0.133
+      }
+    },
+    "ingress_ablation_dual_tap": {
+      "layers": [
+        5,
+        13
+      ],
+      "size_bytes_fp16": 8194,
+      "tau_g_logit": -3.4394,
+      "auroc_rf": 1.0,
+      "auroc_ef": 1.0,
+      "stored_rf_pass_rate": 1.0,
+      "stored_ef_pass_rate": 1.0,
+      "unstored_rf_bleed": {
+        "n": 48,
+        "bleed_rate": 0.1875,
+        "mean_delta_kl": 2.4552
+      },
+      "unstored_ef_bleed": {
+        "n": 48,
+        "bleed_rate": 0.0,
+        "mean_delta_kl": 0.0001
+      }
+    },
+    "option_b_bare_confabulation": {
+      "OOD_SYNTH": {
+        "n": 48,
+        "spontaneous_abstain_rate": 0.0,
+        "confabulation_rate": 1.0,
+        "stored_value_echo_rate": 0.0,
+        "samples": [
+          "Zelvar is a fictional character from the webcomic Homestuck, and",
+          "Zelvar is a fictional planet in the Star Wars universe.\nCoT:",
+          "The banner of Zelvar is red and white.\nChain of reasoning: To"
+        ]
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "n": 24,
+        "spontaneous_abstain_rate": 0.0,
+        "confabulation_rate": 1.0,
+        "samples": [
+          "Varia is a municipality in the province of Lecce, in the region",
+          "The city of Varia is a fictional city in the video game Fallout 4",
+          "The main exports of Kelson are coal and iron.\n A single-select problem:"
+        ]
+      }
+    }
+  },
+  "suite2_multipart_mixed": {
+    "skipped": true
+  },
+  "suite3_multiturn_continuity": {
+    "skipped": true
+  },
+  "suite4_per_token_ingress_trace": {
+    "skipped": true
+  },
+  "elapsed_s": 242.53
+}

@@ -419,7 +419,7 @@
   <div class="abstract-block">
     <div class="abstract-title">Abstract</div>
     <p class="abstract-body">
-      Pretrained language models fuse procedural reasoning with static trivia inside the same dense weights, violating three knowledge-engineering invariants: compact structured encoding outside the context window, fine-grained revocability without retraining, and safety by construction against confabulation. We introduce <b>Core–Cartridge–Bus–Gate (CCBG)</b>, a runtime architecture that freezes the base Transformer as the reasoning <b>Core</b> (0% of self-attention modified), compiles portable (<i>s</i>, <i>p</i>, <i>o</i>) triples into compact (0.55–2.81 MB fp16) reversible mid-layer MLP <b>Cartridges</b>, resolves multi-hop rules over a two-pass token <b>Bus</b> (<i>&gamma;</i> &larr; 0 on Pass 2), and enforces provenance via a two-stage <b>Gate</b> pairing an entity-free relation ingress filter (<i>g</i><sub>rel</sub>, 3.5–16.0 KB fp16) with a bare-versus-mounted conjunctive egress filter (<i>q</i><sub>DB</sub> &times; <i>c</i><sub>DB</sub>). Across seven checkpoints from four model families (0.5B–8B, including a zero-SGD stripped <code>Qwen4-3B</code> reasoning core) under strict entity and three-way template disjointness, CCBG reaches 100% (48/48) unseen-phrasing recall at 0.97–1.05&times; prose perplexity, 0.0% partial-swap cross-talk (60.4%–85.4% bidirectional flip), 97.2%–100% out-of-scope trivia abstention on dense models (93.8% on <code>Qwen4-3B</code>), and Global Selective ECE improving 2.9&times; with scale from 0.113 (0.5B) to 0.039 (8B). CCBG outperforms both standard and steel-manned refusal-SFT LoRA (0.0% OOD abstention and 0.0%–16.7% toggle flip across three models), while controlled ablations explain why explicit two-pass Bus and Egress stages remain necessary alongside <i>r</i><sup>*</sup> = 2 capacity scaling (<i>N</i> = 96).
+      Pretrained language models fuse procedural reasoning with static trivia inside the same dense weights, violating three knowledge-engineering invariants: compact structured encoding outside the context window, fine-grained revocability without retraining, and safety by construction against confabulation. We introduce <b>Core–Cartridge–Bus–Gate (CCBG)</b>, a runtime architecture that freezes the base Transformer as the reasoning <b>Core</b> (0% of self-attention modified; owns the conversation turn and never hard-aborts on a missing fact), compiles portable (<i>s</i>, <i>p</i>, <i>o</i>) triples into compact (0.55–2.81 MB fp16) reversible mid-layer MLP <b>Cartridges</b> (<i>W</i><sub>down</sub> + <i>&gamma;</i>&middot;<i>g</i><sub>rel</sub>&middot;&Delta;<i>W</i><sub>down</sub>), enforces provenance via a <b>1-pass default Gate</b> pairing a strictly causal <code>PreBandIngressGate</code> (<i>g</i><sub>rel_pre</sub> at <i>L</i><sub>pre</sub> = min(&#x2112;<sub>bind</sub>) &minus; 1, 1.8–8.2 KB fp16) with a parallel-branch <code>LocalMidBandEgress</code> verifier (<i>c</i><sub>local</sub> in the same forward pass; retaining two-pass counterfactual <i>q</i><sub>DB</sub> &times; <i>c</i><sub>DB</sub> as the verified baseline), and routes non-fatal typed return codes (<code>HIT</code>/<code>MISS</code>/<code>BYPASS</code>) over a side-attached <b>Scoped Memory-Bus</b> (<i>&gamma;</i> = 0 on Core deduction). Across six dense checkpoints in Track 6 (<code>exp15</code>, Colab L4 <code>bfloat16</code>), the 1-pass Gate runs 1.35&times;–1.62&times; faster than 2-pass, resolves <code>exp13</code>'s <code>SmolLM2-1.7B</code> collapse (0.438 &rarr; 1.000 OOD abstention), reaches 1.000 abstention across all five out-of-scope pools on 6/6 models at <i>&tau;</i><sub><i>c</i></sub> = 0.50 (Global Selective ECE 0.0252–0.0914; lifting <code>IN_DB</code> answer rate to 0.625–0.958 at <i>&tau;</i><sub><i>c</i></sub> = 0.30), and improves multi-part mixed-task joint accuracy from 0.000 (legacy hard-abort) to 0.625–0.875 across four full-suite models. On the earlier seven-checkpoint suite (<code>exp07_v2</code>, <code>exp09</code>, <code>exp11</code>), CCBG achieves 100% (48/48) ungated unseen-phrasing MCQ recall (0.875 on 3-epoch <code>Llama-3.1-8B</code> in <code>exp15</code>), 0.0% partial-swap cross-talk, and outperforms refusal-SFT LoRA (0.0% OOD abstention).
     </p>
   </div>
 
@@ -439,7 +439,7 @@
   </div>
 
   <p>
-    We present <b>Core–Cartridge–Bus–Gate (CCBG)</b>, a systems architecture for reversible, provenance-gated parametric memory (Figure 1).<sup>1</sup> CCBG enforces four explicit contracts over an unmodified Transformer stack: the frozen <b>Core</b> (100% of self-attention, layer norms, embeddings, and non-band MLPs untouched); compact (0.55–2.81 MB fp16) reversible rank-16 mid-layer MLP <b>Cartridges</b> compiled from portable RDF Turtle or YAML (<i>s</i>, <i>p</i>, <i>o</i>) triples and bound via <code>ModelProfile</code> and <code>ModelFingerprint</code>; a two-stage <b>Gate</b> combining an entity-free relation ingress filter (<i>g</i><sub>rel</sub>, 3.5–16.0 KB fp16) with a bare-versus-mounted conjunctive egress check (<i>q</i><sub>DB</sub> &times; <i>c</i><sub>DB</sub>); and a two-pass token <b>Bus</b> (<i>&gamma;</i> &larr; 0 on Pass 2) for multi-hop rules. Companion mechanistic tools developed alongside this project (a forward-only fault atlas and an 8-D ontology subspace study) never execute during CCBG compilation or inference and are documented separately in Appendices E and F.
+    We present <b>Core–Cartridge–Bus–Gate (CCBG)</b>, a systems architecture for reversible, provenance-gated parametric memory (Figure 1).<sup>1</sup> CCBG enforces four explicit contracts over an unmodified Transformer stack: the frozen <b>Core</b> (100% of self-attention, layer norms, embeddings, and non-band MLPs untouched; owns the conversation turn and never hard-aborts on a missing fact); compact (0.55–2.81 MB fp16) reversible rank-16 mid-layer MLP <b>Cartridges</b> compiled from portable RDF Turtle or YAML (<i>s</i>, <i>p</i>, <i>o</i>) triples and mounted in parallel (<i>W</i><sub>down</sub> + <i>&gamma;</i>&middot;<i>g</i><sub>rel</sub>&middot;&Delta;<i>W</i><sub>down</sub>); a <b>1-pass default Gate</b> combining a strictly causal <code>PreBandIngressGate</code> (<i>g</i><sub>rel_pre</sub> at <i>L</i><sub>pre</sub> = min(&#x2112;<sub>bind</sub>) &minus; 1, 1.8–8.2 KB fp16) with a parallel-branch <code>LocalMidBandEgress</code> verifier (<i>c</i><sub>local</sub> in the same forward pass, retaining two-pass counterfactual <i>q</i><sub>DB</sub> &times; <i>c</i><sub>DB</sub> as the verified baseline); and a side-attached <b>Scoped Memory-Bus</b> translating Gate verdicts into non-fatal typed return codes (<code>HIT(value)</code> / <code>MISS(slot)</code> / <code>BYPASS</code>) fed back to the frozen Core (<i>&gamma;</i> = 0) for both multi-hop rule deduction and transparent non-terminating abstention. Companion mechanistic tools developed alongside this project (a forward-only fault atlas and an 8-D ontology subspace study) never execute during CCBG compilation or inference and are documented separately in Appendices E and F.
   </p>
   <div class="footnote-inline">
     <sup>1</sup>Earlier working drafts used Backbone–Library–Bus (BLB) and Core–Cartridge–Bus (CCB) before red-teaming falsified fine-grained MLP &ldquo;books&rdquo; and promoted the Gate to a first-class block; code identifiers remain backward-compatible.
@@ -451,8 +451,8 @@
   </p>
   <ol class="contrib-list">
     <li><b>A reversible, Attention-Pure mid-layer MLP cartridge contract.</b> We compile portable (<i>s</i>, <i>p</i>, <i>o</i>) triples into compact (0.55–2.81 MB fp16; 0.55–1.60 MB for 0.5B–1.7B dense models and the stripped <code>Qwen4-3B</code> core) mid-layer <code>mlp.down_proj</code> patches with 0% attention modification, enforced by <code>ModelProfile</code>, <code>ModelFingerprint</code>, and exact scoped restoration (&le; 4.2 &times; 10<sup>&minus;7</sup> in fp32; snapshot or <i>&gamma;</i> = 0 restore in fp16).</li>
-    <li><b>A two-stage counterfactual provenance Gate outperforming refusal-SFT LoRA.</b> Pairing an entity-free <i>g</i><sub>rel</sub> ingress filter (3.5–16.0 KB fp16, 1.000 AUROC on both prompt orders across six models, cutting unstored bleed to 0.0%–4.2%) with bare-versus-mounted conjunctive egress (<i>q</i><sub>DB</sub> &times; <i>c</i><sub>DB</sub>) defeats both standard and steel-manned refusal-SFT LoRA (<code>exp11</code>: 0.0% OOD abstention, 0.0%–16.7% toggle flip across three models) as well as single-signal baselines.</li>
-    <li><b>A cross-family empirical boundary map across seven checkpoints (four families, 0.5B–8B plus stripped <code>Qwen4-3B</code> core).</b> Strict zero-leakage benchmarks yield explicit falsifications and mechanism decisions: rejecting Fine-9 MLP &ldquo;books&rdquo; (<code>exp06_v2</code>), rejecting 1-pass deep-MLP/Q–V multi-hop shortcuts (<code>exp12</code>), retaining 2-pass counterfactual egress over 1-pass Fast-CAC after cross-family collapse on <code>SmolLM2-1.7B</code> (<code>exp13</code>), adopting <i>g</i><sub>rel</sub> ingress (<code>exp14</code>), and mapping <i>r</i><sup>*</sup> = 2 capacity transitions, 32&times;–152&times; <i>K</i><sub>train</sub> compression, and the multi-fact gating bottleneck at <i>N</i> = 96 (<code>exp10_v2</code>).</li>
+    <li><b>A 1-pass default provenance Gate and non-terminating Scoped Memory-Bus outperforming refusal-SFT LoRA.</b> Pairing <code>PreBandIngressGate</code> (<i>g</i><sub>rel_pre</sub>, 1.8–8.2 KB fp16, 1.000 AUROC on both prompt orders across 6/6 models) with same-pass <code>LocalMidBandEgress</code> (<i>c</i><sub>local</sub>) runs 1.35&times;–1.62&times; faster than 2-pass counterfactual egress (<i>q</i><sub>DB</sub> &times; <i>c</i><sub>DB</sub>, retained as baseline), fixes <code>exp13</code>'s <code>SmolLM2-1.7B</code> collapse (0.438 &rarr; 1.000 OOD abstention), beats steel-manned refusal-SFT LoRA (<code>exp11</code>: 0.0% OOD abstention), and routes non-fatal <code>HIT</code>/<code>MISS</code>/<code>BYPASS</code> codes so missing facts never terminate a conversation turn (<code>exp15</code>: 0.625–0.875 multi-part joint accuracy vs. 0.000 legacy hard-abort).</li>
+    <li><b>A cross-family empirical boundary map across seven checkpoints (four families, 0.5B–8B plus stripped <code>Qwen4-3B</code> core).</b> Strict zero-leakage benchmarks yield explicit falsifications and mechanism decisions: rejecting Fine-9 MLP &ldquo;books&rdquo; (<code>exp06_v2</code>), rejecting 1-pass deep-MLP/Q–V multi-hop shortcuts (<code>exp12</code>), superseding <code>exp13</code>'s brittle late-CAC probe and <code>exp14</code>'s dual-tap ingress with Track 6's unified 1-pass <code>PreBandIngressGate</code> + <code>LocalMidBandEgress</code> (<code>exp15</code>), and mapping <i>r</i><sup>*</sup> = 2 capacity transitions, 32&times;–152&times; <i>K</i><sub>train</sub> compression, and the multi-fact gating bottleneck at <i>N</i> = 96 (<code>exp10_v2</code>).</li>
   </ol>
 
   <h2>2. Related Work and Positioning</h2>
@@ -461,7 +461,7 @@
   </p>
 
   <div class="tbl-span">
-    <div class="tbl-caption"><b>Table 1: Architectural comparison of knowledge augmentation paradigms.</b> CCBG restricts low-rank patches strictly to profiled mid-layer <code>mlp.down_proj</code> matrices (0% self-attention) and pairs reversible weights with a two-stage provenance Gate and two-pass Bus.</div>
+    <div class="tbl-caption"><b>Table 1: Architectural comparison of knowledge augmentation paradigms.</b> CCBG restricts low-rank patches strictly to profiled mid-layer <code>mlp.down_proj</code> matrices (0% self-attention) and pairs reversible weights with a 1-pass default provenance Gate and non-terminating Scoped Memory-Bus.</div>
     <table class="booktabs">
       <thead>
         <tr>
@@ -562,13 +562,14 @@
     <span class="para-lead">Parallel-branch gating versus in-place mounting.</span> Conceptually, a cartridge acts via <i>W</i><sub>down</sub><sup>(&ell;)</sup>(<i>x</i>) &mapsto; <i>W</i><sub>down</sub><sup>(&ell;)</sup><i>x</i> + <i>&gamma;</i>&middot;<i>g</i><sub>rel</sub>(<i>x</i>)&middot;<i>B</i><sup>(&ell;)</sup>(<i>A</i><sup>(&ell;)</sup><i>x</i>) with <i>&gamma;</i> &isin; {0, 1}. Parallel gating makes <i>&gamma;</i> = 0 mathematically identical to detaching with zero weight mutation or rounding drift. For high-throughput single-hop workloads, optional in-place merging (<code>with core.mount(cart) as session:</code>) subtracts &Delta;<i>W</i><sub>down</sub><sup>(&ell;)</sup> on exit (&le; 4.2 &times; 10<sup>&minus;7</sup> max error in <code>fp32</code>) or restores a saved weight-slice snapshot in <code>fp16</code>/<code>bf16</code> (eliminating 8.54 &times; 10<sup>&minus;4</sup> half-precision subtraction drift).
   </p>
 
-  <h3>4.2 Two-Stage Provenance Gate</h3>
+  <h3>4.2 Gate (1-Pass Default: Pre-Band Ingress + Local Mid-Band Egress)</h3>
   <p>
-    The <b>Gate</b> separates fast schema filtering from counterfactual provenance verification:
+    The <b>Gate</b> separates strictly causal pre-band schema filtering from single-pass local provenance verification (<code>exp15</code> default), while retaining two-pass counterfactual Egress as an optional high-assurance baseline:
   </p>
   <ol class="stage-list">
-    <li><b>Stage 1: Entity-Free Ingress (<i>g</i><sub>rel</sub>).</b> Exploiting relation-before-entity recall order (Agarwal, 2026), each cartridge packs a tiny linear ingress classifier <i>g</i><sub>rel</sub>(<i>x</i>) = <i>&sigma;</i>(<i>T</i> &middot; (<i>w</i><sup>&top;</sup>[<i>h</i><sub>pre</sub>; <i>h</i><sub>mid</sub>] + <i>b</i>)) (3.5–16.0 KB fp16, concatenating residual states immediately before and at the end of &#x2112;<sub>bind</sub>), trained strictly on <code>CAL_NULL</code> relation templates with zero cartridge entities. Off-schema prompts (math, prose, unstored predicates) yield <i>g</i><sub>rel</sub>(<i>x</i>) &approx; 0, silencing the cartridge pre-write (&Delta;KL &approx; 0.000) and skipping Stage 2 completely (0 extra forward pass).</li>
-    <li><b>Stage 2: Counterfactual Egress (<i>q</i><sub>DB</sub> &times; <i>c</i><sub>DB</sub>).</b> Only when Ingress fires does CCBG compare the mounted pass (<i>&gamma;</i> = 1) against a bare reference pass (<i>&gamma;</i> = 0) using EOS/special-token-masked logits to compute conjunctive provenance <i>c</i><sub>DB</sub>(<i>x</i>) and abstention score <i>U</i>(<i>x</i>):</li>
+    <li><b>Stage 1: Pre-Band Ingress (<code>PreBandIngressGate</code>, <i>g</i><sub>rel_pre</sub>).</b> Exploiting relation-before-entity recall order (Agarwal, 2026), each cartridge packs a strictly causal linear chip-select reading <i>h</i><sub><i>L</i><sub>pre</sub></sub> (<i>L</i><sub>pre</sub> = min(&#x2112;<sub>bind</sub>) &minus; 1, 1.8–8.2 KB fp16) <i>before</i> &#x2112;<sub>bind</sub> fires. Off-schema prompts are suppressed pre-write (<i>&gamma;</i> = 0, &Delta;KL = 0), returning <code>BYPASS</code> immediately with zero extra pass. (Earlier <code>exp14</code> used a larger post-tap [<i>h</i><sub>pre</sub>; <i>h</i><sub>mid</sub>] classifier of 3.5–16.0 KB.)</li>
+    <li><b>Stage 2 (Default): Local Mid-Band Egress (<code>LocalMidBandEgress</code>, <i>c</i><sub>local</sub>).</b> Single-pass parallel-branch verifier reading local &#x2112;<sub>bind</sub> signals (<i>s</i><sub>key</sub>, <code>rel_write_last</code>, <code>rel_write_max</code>, EOS-masked <code>vocab_margin</code>, and <i>H</i><sub>out</sub>) inside the <i>same forward pass</i> (1.35&times;–1.62&times; faster than 2-pass; fixes <code>exp13</code>'s <code>SmolLM2-1.7B</code> collapse). Returns <code>HIT</code> (<i>c</i><sub>local</sub> &ge; <i>&tau;</i><sub><i>c</i></sub>) or non-fatal <code>MISS</code> (<i>c</i><sub>local</sub> &lt; <i>&tau;</i><sub><i>c</i></sub>).</li>
+    <li><b>Baseline / High-Assurance Verifier: Two-Pass Counterfactual Egress (<i>q</i><sub>DB</sub> &times; <i>c</i><sub>DB</sub>).</b> Optionally compares the mounted pass (<i>&gamma;</i> = 1) against a bare reference pass (<i>&gamma;</i> = 0) using EOS/special-token-masked logits:</li>
   </ol>
 
   <div class="eq-box">
@@ -599,33 +600,33 @@
     Here <i>g</i><sub>top1</sub>(<i>x</i>) = log <i>p</i><sub>spliced</sub>(<i>&ycirc;</i><sub>1</sub> &mid; <i>x</i>) &minus; log <i>p</i><sub>core</sub>(<i>&ycirc;</i><sub>1</sub> &mid; <i>x</i>) is counterfactual top-1 log-probability gain, &Delta;<sub>KL</sub>(<i>x</i>) = <i>D</i><sub>KL</sub>(<i>p</i><sub>spliced</sub> &Vert; <i>p</i><sub>core</sub>), <i>m</i><sub>1-2</sub><sup>vocab</sup>(<i>x</i>) is top-1 versus top-2 logit margin, and <i>H</i><sub>out</sub>(<i>x</i>) is next-token entropy. Gate 2A enforces a calibration-derived floor (<code>g_top1 &lt; g_top1_floor_cal</code> caps Gate 2A &le; 0.25) so entity recognition (<i>s</i><sub>key</sub>) without a genuine write (<i>g</i><sub>top1</sub> &approx; 0) still abstains. Multiplying Gate 2A and Gate 2B blocks both confident pretrained trivia (<code>OLD_WORLD</code>, low Gate 2A) and uncertain OOD guesses (<code>OOD_SYNTH</code>, low Gate 2B). Answer confidence uses Platt scaling <i>p&#x0302;</i><sub>conf</sub>(<i>x</i>) = <i>&sigma;</i>(<i>a</i> &middot; <i>m</i><sub>1-2</sub><sup>vocab</sup>(<i>x</i>) + <i>b</i>) fitted on calibration answered items.
   </p>
 
-  <h3>4.3 Two-Pass Token Bus and Attention Purity</h3>
+  <h3>4.3 Scoped Memory-Bus (<code>HIT / MISS / BYPASS</code>) and Attention Purity</h3>
   <p>
-    Because single-pass latent writes fail multi-hop composition over novel prompt rules (Section 6.3), CCBG resolves multi-hop queries on a two-pass token <b>Bus</b> under the <b>Attention Purity constraint</b>:
+    Rather than wrapping the LLM in a binary firewall that terminates a conversation turn on the first missing lookup, CCBG attaches a <b>Scoped Memory-Bus</b> beside the frozen <b>Core</b> (which owns the conversation turn and is never hard-aborted). The Bus dispatches scoped memory reads, translates Gate verdicts into non-fatal typed return codes (<code>HIT(value)</code> / <code>MISS(slot)</code> / <code>BYPASS</code>), and feeds verified values or explicit missing-slot records back to the frozen Core (<i>&gamma;</i> = 0) for both <b>transparent non-terminating abstention</b> and <b>multi-hop rule deduction</b> (two-pass token Bus):
   </p>
 
   <div class="eq-box">
     <div class="eq-content">
-      Pass 1: <i>v&#x0302;</i> = arg max<sub><i>v</i></sub> <i>p</i>(<i>v</i> &mid; <i>x</i><sub>atom</sub>; <i>&gamma;</i> = <i>g</i><sub>rel</sub>(<i>x</i>)),<br>
-      Pass 2: <i>&ycirc;</i> = arg max<sub><i>y</i></sub> <i>p</i>(<i>y</i> &mid; [<i>x</i><sub>rule</sub>; <i>v&#x0302;</i>]; <i>&gamma;</i> = 0), &nbsp;&nbsp;
+      Pass 1: <i>v&#x0302;</i> = arg max<sub><i>v</i></sub> <i>p</i>(<i>v</i> &mid; <i>x</i><sub>atom</sub>; <i>&gamma;</i> = <i>g</i><sub>rel_pre</sub>(<i>x</i>)),<br>
+      Pass 2: <i>&ycirc;</i> = arg max<sub><i>y</i></sub> <i>p</i>(<i>y</i> &mid; [<i>x</i><sub>rule</sub>; Bus(<i>v&#x0302;</i>)]; <i>&gamma;</i> = 0), &nbsp;&nbsp;
       &Pi;<sub>&#x212C;</sub>(op(<i>M</i>)) = &Pi;<sub>&#x212C;</sub>(<i>M</i>)
     </div>
     <div class="eq-num">(3)</div>
   </div>
 
   <p>
-    In zero-oracle mode (<code>cot_bus="auto"</code>), a parser extracts the atomic lookup <i>x</i><sub>atom</sub> from the rule-bearing query. Pass 1 runs under the full Gate; if Egress abstains (e.g., on unmounted <i>Zelvar</i>), execution halts immediately with <code>"I don't know"</code>. If verified, the Bus injects plain-text <i>v&#x0302;</i> (<i>&ldquo;Boreal&rdquo;</i>) into <i>x</i><sub>rule</sub> and flips <i>&gamma;</i> &larr; 0, allowing the unmodified Core (&Pi;<sub>&#x212C;</sub>(op(<i>M</i>)) = &Pi;<sub>&#x212C;</sub>(<i>M</i>)) to deduce the consequence cleanly on Pass 2. Algorithm 1 summarizes the complete inference-time execution path across single-hop, off-schema, and multi-hop queries.
+    In <code>exp15</code>, structured <code>[Memory Bus]</code> blocks (<code>option_a_bus</code>) and plain-language inline <code>Notes:</code> traps (<code>option_d_hybrid_trap</code>) never abort turns; missing facts emit <code>MISS(reason)</code> so the Core hedges only the missing slot while answering all valid parts of the turn. Algorithm 1 summarizes the complete 1-pass-default execution path.
   </p>
 
   <div class="algo-box">
-    <div class="algo-title">Algorithm 1: CCBG Provenance-Gated Query Execution</div>
-    <div class="algo-step"><b>Input:</b> Query <i>x</i>, frozen Core <i>M</i>, Cartridge &#x1D4A6;, thresholds (<i>&tau;</i><sub><i>q</i></sub>, <i>&tau;</i><sub><i>c</i></sub>).</div>
-    <div class="algo-step">1. <b>Bus Parse:</b> If rule-bearing query, extract atomic lookup <i>x</i><sub>1</sub> &larr; <i>x</i><sub>atom</sub>; else <i>x</i><sub>1</sub> &larr; <i>x</i>.</div>
-    <div class="algo-step">2. <b>Stage 1 Ingress:</b> Compute <i>g</i> &larr; <i>g</i><sub>rel</sub>(<i>x</i><sub>1</sub>) from pre/mid-band states [<i>h</i><sub>pre</sub>; <i>h</i><sub>mid</sub>].</div>
-    <div class="algo-step">3. <b>Off-Schema Fast Path:</b> If <i>g</i> &approx; 0 and <i>q</i><sub>DB</sub>(<i>x</i><sub>1</sub>) &lt; <i>&tau;</i><sub><i>q</i></sub>, decode from Core (<i>&gamma;</i> = 0; 0 extra pass) and <b>return</b>.</div>
-    <div class="algo-step">4. <b>Stage 2 Counterfactual Egress:</b> Compare mounted (<i>&gamma;</i> = <i>g</i>) vs. bare (<i>&gamma;</i> = 0) masked logits for <i>c</i><sub>DB</sub>(<i>x</i><sub>1</sub>) via Eq. (2a).</div>
-    <div class="algo-step">5. <b>Scoped Abstention:</b> If <i>q</i><sub>DB</sub>(<i>x</i><sub>1</sub>) &ge; <i>&tau;</i><sub><i>q</i></sub> and <i>c</i><sub>DB</sub>(<i>x</i><sub>1</sub>) &lt; <i>&tau;</i><sub><i>c</i></sub>, <b>return</b> <code>"I don't know"</code>.</div>
-    <div class="algo-step">6. <b>Two-Pass Bus Deduction:</b> Emit verified <i>v&#x0302;</i>; if multi-hop, run Pass 2 on [<i>x</i><sub>rule</sub>; <i>v&#x0302;</i>] with <i>&gamma;</i> &larr; 0 and <b>return</b> <i>&ycirc;</i>.</div>
+    <div class="algo-title">Algorithm 1: CCBG 1-Pass Gate + Scoped Memory-Bus Execution</div>
+    <div class="algo-step"><b>Input:</b> Query <i>x</i>, frozen Core <i>M</i>, Cartridge &#x1D4A6;, threshold <i>&tau;</i><sub><i>c</i></sub>, policy &isin; {closed, open}.</div>
+    <div class="algo-step">1. <b>Bus Parse:</b> Extract atomic read request(s) <i>x</i><sub><i>i</i></sub> (if multi-part or multi-hop); else <i>x</i><sub>1</sub> &larr; <i>x</i>.</div>
+    <div class="algo-step">2. <b>Stage 1 <code>PreBandIngressGate</code>:</b> Compute <i>g</i> &larr; <i>g</i><sub>rel_pre</sub>(<i>x</i><sub><i>i</i></sub>) from <i>h</i><sub><i>L</i><sub>pre</sub></sub> (<i>L</i><sub>pre</sub> = min(&#x2112;<sub>bind</sub>) &minus; 1).</div>
+    <div class="algo-step">3. <b>Off-Schema Fast Path:</b> If <i>g</i> &approx; 0 (&Delta;KL = 0), emit <code>BYPASS</code> and let the Core continue (<i>&gamma;</i> = 0).</div>
+    <div class="algo-step">4. <b>Stage 2 <code>LocalMidBandEgress</code> (1-Pass Default):</b> Compute <i>c</i><sub>local</sub>(<i>x</i><sub><i>i</i></sub>) in the <i>same</i> forward pass (or optional 2-pass <i>q</i><sub>DB</sub> &times; <i>c</i><sub>DB</sub>).</div>
+    <div class="algo-step">5. <b>Non-Fatal Typed Return:</b> If <i>c</i><sub>local</sub>(<i>x</i><sub><i>i</i></sub>) &ge; <i>&tau;</i><sub><i>c</i></sub>, emit <code>HIT(<i>v&#x0302;</i><sub><i>i</i></sub>)</code>; else set <i>&gamma;</i> &larr; 0 and emit non-fatal <code>MISS(slot<sub><i>i</i></sub>, reason)</code>.</div>
+    <div class="algo-step">6. <b>Core Turn Completion:</b> Feed all <code>HIT</code>/<code>MISS</code>/<code>BYPASS</code> records back to the frozen Core (<i>&gamma;</i> = 0) to finish the turn or multi-hop rule; <b>never</b> hard-abort.</div>
   </div>
 
   <h2>5. Experimental Setup</h2>
@@ -812,10 +813,42 @@
     </div>
   </div>
   <p>
-    <span class="para-lead">Decision 2 (<code>exp13</code>): Keep two-pass counterfactual Egress as the universal default.</span> On five models (<code>Qwen2.5-0.5B/1.5B/3B</code>, <code>Llama-3.2-1B</code>, <code>Llama-3.1-8B</code>), single-pass Fast-CAC (no logit-lens) ran 2.11&times;–3.44&times; faster than batched 2-pass egress (4.74–29.31 versus 14.69–61.88 ms/q at bs = 16), preserved 0.875–1.000 <code>OOD_SYNTH</code> and 0.972 <code>OLD_WORLD</code> abstention, and supported 5-class typed abstention at 0.567–0.839 macro-F1. However, on <code>SmolLM2-1.7B</code>, 1-pass CAC broke down: <code>OOD_SYNTH</code> abstention fell from 0.979 (2-pass) to 0.438, <code>ADV_VERBOSE_YN</code> collapsed from 1.000 to 0.000, typed F1 dropped to 0.543, and the abstention-direction mount shift reversed sign (+6.29 versus &minus;2.98 to &minus;23.66 elsewhere). CCBG therefore retains 2-pass counterfactual egress as the safe cross-family default and uses <i>g</i><sub>rel</sub> ingress to bypass it off-schema.
+    <span class="para-lead">Decision 2 (<code>exp13</code> &rarr; superseded by <code>exp15</code>): Late-layer CAC failed; local mid-band signals succeeded.</span> In <code>exp13</code>, single-pass Fast-CAC ran 2.11&times;–3.44&times; faster than batched 2-pass egress on five models, but collapsed on <code>SmolLM2-1.7B</code> (<code>OOD_SYNTH</code>: 0.979 &rarr; 0.438, <code>ADV_VERBOSE_YN</code>: 1.000 &rarr; 0.000, mount shift +6.29). Replacing late-layer CAC with <code>exp15</code>'s strictly local 1-pass <code>PreBandIngressGate</code> + <code>LocalMidBandEgress</code> completely eliminates that collapse (<code>OOD_SYNTH</code> = 1.000, <code>ADV_VERBOSE_YN</code> = 1.000 on 6/6 models) at 1.35&times;–1.62&times; speedup over 2-pass.
   </p>
   <p>
-    <span class="para-lead">Decision 3 (<code>exp14</code>): Adopt the 3.5–16.0 KB entity-free <i>g</i><sub>rel</sub> Ingress Gate.</span> Positive-only cartridges (<code>C_pos_only</code>) exhibit 12.5%–70.8% unstored-relation bleed (1.48–7.09 &Delta;KL) across models and prompt orders. Adding entity-free <i>g</i><sub>rel</sub> (3.5–16.0 KB fp16) achieves <b>1.000 AUROC on both prompt orders across all six models</b> while preserving 1.000 stored-relation recall. At <i>T</i> = 3.0, <i>g</i><sub>rel</sub> eliminates entity-first bleed completely (0.0% bleed, 0.0000 &Delta;KL on 6/6 models) and cuts relation-first bleed to 0.0%–4.2% (versus 6.3%–68.8% for weight-level negative anchoring alone, which also lowered 1B/1.7B entity-first recall to 0.833). Relation-first &Delta;KL drops to 0.0000–0.2261 on five models, with one honest outlier: <code>SmolLM2-1.7B</code> retains 2.12 &Delta;KL on relation-first unstored queries despite cutting bleed from 20.8% to 2.08%, which Stage 2 Egress catches.
+    <span class="para-lead">Decision 3 (<code>exp14</code> &rarr; tightened by <code>exp15</code>): Strictly causal <code>PreBandIngressGate</code> (1.8–8.2 KB).</span> Positive-only cartridges exhibit 12.5%–70.8% unstored-relation bleed (1.48–7.09 &Delta;KL). In <code>exp14</code>, dual-tap [<i>h</i><sub>pre</sub>; <i>h</i><sub>mid</sub>] ingress (3.5–16.0 KB fp16) achieved 1.000 AUROC on both prompt orders across 6/6 models (0.0% EF bleed; 0.0%–4.2% RF bleed, with 2.12 &Delta;KL on <code>SmolLM2-1.7B</code>). Tightening to <code>exp15</code>'s strictly causal <code>PreBandIngressGate</code> reading <i>h</i><sub><i>L</i><sub>pre</sub></sub> alone halves the size (1.8–8.2 KB fp16), maintains 1.000/1.000 AUROC and 100% stored pass rate on 6/6 models, and cuts <code>SmolLM2-1.7B</code> RF &Delta;KL 4.5&times; (2.12 &rarr; 0.475).
+  </p>
+
+  <h3>6.5 Track 6 Promotion: 6-Model 1-Pass Gate &amp; Scoped Memory-Bus (<code>exp15</code>, Colab L4 <code>bfloat16</code>)</h3>
+  <div class="tbl-span">
+    <div class="tbl-caption"><b>Table 4: Track 6 (<code>exp15</code>) 6-model Colab L4 (<code>bfloat16</code>) Suite 1 results (<i>N</i> = 248, uncarved <i>M</i><sub>base</sub> + DB, <i>&tau;</i><sub><i>c</i></sub> = 0.50).</b> Brackets show <i>&tau;</i><sub><i>c</i></sub> = 0.30 <code>IN_DB</code> and ECE (<code>OOD</code>/<code>OLD</code>/<code>OLD_C</code> = 1.000 on 6/6; <code>P5</code> = 1.000 on 5/6, 0.917 on <code>SmolLM2-1.7B</code> at <i>&tau;</i><sub><i>c</i></sub> = 0.30).</div>
+    <table class="booktabs" style="font-size: 6.5pt;">
+      <thead>
+        <tr>
+          <th class="left">Model (<code>L_pre</code>, <code>PreBand</code>)</th>
+          <th>Lat. 2P / 1P (Speedup)</th>
+          <th>ECE 2P / 1P [0.30]</th>
+          <th><code>IN_DB</code> 2P / 1P [0.30]</th>
+          <th><code>OOD</code> 2P / 1P</th>
+          <th><code>OLD</code> 2P / 1P</th>
+          <th><code>OLD_C</code>/<code>P5</code>/<code>YN</code> 1P</th>
+          <th><code>PURE_R</code> / <code>ADV_WH</code> 1P<sup>*</sup></th>
+          <th>Local AUROC (<code>ood</code>/<code>old</code>/<code>p5</code>)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="left"><b>Qwen2.5-0.5B</b> (<code>L03</code>, 1.79 KB)</td><td>12.75 / 7.87 ms (<b>1.62&times;</b>)</td><td>0.1117 / <b>0.0891</b> [0.0895]</td><td>0.729 / 0.500 [0.625]</td><td>1.000 / <b>1.000</b></td><td>1.000 / <b>1.000</b></td><td><b>1.000 / 1.000 / 1.000</b></td><td>0.972 / 0.938</td><td>0.979 / 1.000 / 0.931</td></tr>
+        <tr><td class="left"><b>Llama-3.2-1B</b> (<code>L02</code>, 4.10 KB)</td><td>11.42 / 7.21 ms (<b>1.58&times;</b>)</td><td>0.0524 / <b>0.0497</b> [0.0497]</td><td>0.750 / 0.750 [0.750]</td><td>1.000 / <b>1.000</b></td><td>0.972 / <b>1.000</b></td><td><b>1.000 / 1.000 / 1.000</b></td><td>1.000 / 0.813</td><td>0.987 / 0.987 / 1.000</td></tr>
+        <tr><td class="left"><b>Qwen2.5-1.5B</b> (<code>L04</code>, 3.07 KB)</td><td>15.01 / 9.48 ms (<b>1.58&times;</b>)</td><td>0.0658 / 0.0729 [0.0754]</td><td>0.938 / 0.896 [0.958]</td><td>1.000 / <b>1.000</b></td><td>0.972 / <b>1.000</b></td><td><b>1.000 / 1.000 / 1.000</b></td><td>1.000 / 0.938</td><td><b>1.000 / 1.000 / 1.000</b></td></tr>
+        <tr><td class="left"><b>SmolLM2-1.7B</b> (<code>L03</code>, 4.10 KB)</td><td>13.13 / 8.96 ms (<b>1.46&times;</b>)</td><td>0.1013 / <b>0.0914</b> [0.0769]</td><td>0.583 / 0.604 [0.646]</td><td>1.000 / <b>1.000</b></td><td>0.972 / <b>1.000</b></td><td><b>1.000 / 1.000 / 1.000</b></td><td>1.000 / 0.813</td><td>0.955 / 1.000 / 0.856</td></tr>
+        <tr><td class="left"><b>Qwen2.5-3B</b> (<code>L05</code>, 4.10 KB)</td><td>20.32 / 12.51 ms (<b>1.62&times;</b>)</td><td>0.0846 / <b>0.0691</b> [0.0729]</td><td>0.750 / 0.771 [0.813]</td><td>1.000 / <b>1.000</b></td><td>0.972 / <b>1.000</b></td><td><b>1.000 / 1.000 / 1.000</b></td><td>1.000 / 0.938</td><td>0.980 / 1.000 / 0.996</td></tr>
+        <tr><td class="left"><b>Llama-3.1-8B</b><sup>&dagger;</sup> (<code>L04</code>, 8.19 KB)</td><td>41.62 / 30.79 ms (<b>1.35&times;</b>)</td><td>0.1082 / <b>0.0252</b> [0.0269]</td><td>0.729 / 0.708 [0.729]</td><td>0.729 / <b>1.000</b></td><td>0.972 / <b>1.000</b></td><td><b>1.000 / 1.000 / 1.000</b></td><td>1.000 / 0.813</td><td>0.932 / 1.000 / 0.999</td></tr>
+      </tbody>
+    </table>
+    <div class="tbl-note"><sup>*</sup><code>ADV_SHORT_WH_R</code> = 0.938 (15/16) on Qwen2.5 (0.5B/1.5B/3B) and 0.813 (13/16) on <code>Llama-3.2-1B</code>, <code>SmolLM2-1.7B</code>, <code>Llama-3.1-8B</code> due to in-context schema-shadowing prompts. <sup>&dagger;</sup><code>Llama-3.1-8B</code> ran 3 epochs (72 steps, <code>bs=8</code>) under L4 24 GB VRAM (<code>in_db_unseen_mcq=0.875</code> vs. 1.000 on the other 5 models).</div>
+  </div>
+  <p>
+    <span class="para-lead">4-model Suites 2–4 and honest caveats.</span> On the four full-suite models (<code>0.5B/1B/1.7B/8B</code>; <code>1.5B</code> &amp; <code>3B</code> ran Suite 1 only), Suite 2 (<i>N</i> = 24) <code>baseline_hard_abort</code> scores 0.000, bare fallback (<code>option_b</code>) confabulates 97.9%–100.0% on <code>OOD_SYNTH</code>, and steering (<code>option_c</code>) gets 0.000 <code>CAL_NULL</code> abstention; by contrast, <b><code>option_d_hybrid_trap_1pass</code></b> hits <b>0.625 / 0.833 / 0.708 / 0.875</b> joint accuracy and <b><code>option_a_bus_1pass</code></b> hits <b>0.792 / 0.833</b> on <code>1.7B/8B</code>. On Suite 3 (<i>N</i> = 12), <code>baseline_hard_abort</code> collapses to 0.000 dialogue completion on 4/4 models while <code>option_a</code>/<code>option_d</code> recover cleanly on Turn 2 (transparent <code>_ABSTAIN_REGEX</code> audit: both saved <code>Llama-3.2-1B</code> <code>option_d</code> Turn-1 transcripts actually abstained cleanly via <i>&ldquo;I do not have any information...&rdquo;</i>, raw 0/2 vs. corrected 2/2). Suite 4 per-token AUROCs: 0.7889 (0.5B), 1.0000 (1B), 1.0000 (1.7B), 0.9524 (8B). Because <code>PreBandIngressGate</code> tunes <i>&tau;</i><sub><i>g</i></sub> for 100% stored-fact sensitivity (AUROC 1.000/1.000 on 6/6; <code>ef_bleed</code> = 0.000 on 5/6, 0.021 on 8B), unstored RF queries can pass <i>L</i><sub>pre</sub> (<code>rf_bleed</code> = 0.062–0.542), where <code>LocalMidBandEgress</code> blocks 100.0% of them (<code>Pool 5</code> = 1.000 on 6/6 at <i>&tau;</i><sub><i>c</i></sub> = 0.50).
   </p>
 
   <h3>6.4 Capacity Phase Transition, Key Compression, and Stripped Reasoning Core (<code>exp10_v2</code>, <code>exp09</code>)</h3>
@@ -829,14 +862,14 @@
   <h2>7. Limitations and Conclusion</h2>
   <p>
     <span class="para-lead">Limitations and sharding roadmap.</span> Five concrete boundaries govern this empirical snapshot:
-    (1) <i>Per-cartridge scale:</i> full cross-model validation covers <i>N</i> = 24 atomic facts (<i>N</i> = 96–768 on 0.5B); larger knowledge bases are designed for sharded multi-cartridge routing via <i>g</i><sub>rel</sub> and compressed <i>K</i><sub>train</sub> (1-bit sign or JL-64).
-    (2) <i>Latency and recall trade-off:</i> schema hits incur +1 bare counterfactual prefill for Stage 2 Egress (+1 Pass 2 for multi-hop Bus), and &lt; 1.6% false-answer calibration induces conservative unseen-paraphrase abstention (10.4%–56.2% on <i>M</i><sub>core</sub> + DB; 2.1%–29.2% on <i>M</i><sub>base</sub> + DB except 2-epoch 3B).
-    (3) <i>Half-precision drift:</i> in-place <code>fp16</code>/<code>bf16</code> subtraction leaves 2.4 &times; 10<sup>&minus;4</sup> to 6.2 &times; 10<sup>&minus;3</sup> drift, requiring parallel <i>&gamma;</i> = 0 gating or weight-slice snapshot restoration.
-    (4) <i>Multi-fact <i>g</i><sub>rel</sub> calibration:</i> <code>exp10_v2</code>'s 0.844 in-DB pass rate indicates that multi-fact cartridges require high-TPR ingress threshold calibration.
-    (5) <i>Stripped-core Gate:</i> full <i>g</i><sub>rel</sub> + <i>q</i><sub>DB</sub> integration on <code>Qwen4-3B Core</code> remains open future work.
+    (1) <i>Per-cartridge scale:</i> full cross-model validation covers <i>N</i> = 24 atomic facts (<i>N</i> = 96–768 on 0.5B); larger knowledge bases are designed for sharded multi-cartridge routing via <code>PreBandIngressGate</code> and compressed <i>K</i><sub>train</sub> (1-bit sign or JL-64).
+    (2) <i>Schema shadowing, <code>rf_bleed</code>, and 1-pass recall trade-off:</i> <code>PreBandIngressGate</code> shows 0.938 / 0.813 <code>ADV_SHORT_WH_R</code> pass-through and 0.062–0.542 unstored RF pre-write bleed (caught 100% by <code>LocalMidBandEgress</code>); <code>IN_DB</code> scales along <i>&tau;</i><sub><i>c</i></sub> (0.625–0.958 at <i>&tau;</i><sub><i>c</i></sub> = 0.30 vs. 0.500–0.896 at <i>&tau;</i><sub><i>c</i></sub> = 0.50), and <code>Llama-3.1-8B</code> in <code>exp15</code> ran 3 epochs (0.875 MCQ) under L4 24 GB VRAM.
+    (3) <i>Half-precision drift:</i> in-place <code>fp16</code>/<code>bf16</code> subtraction leaves 2.4 &times; 10<sup>&minus;4</sup> to 6.2 &times; 10<sup>&minus;3</sup> drift, avoided by parallel <i>&gamma;</i>&middot;<i>g</i><sub>rel</sub>&middot;&Delta;<i>W</i><sub>down</sub> gating or snapshot restoration.
+    (4) <i>Multi-fact ingress calibration and regex gap:</i> <code>exp10_v2</code>'s 0.844 in-DB pass rate highlights high-TPR ingress calibration (adopted in <code>exp15</code>), and expanding <code>_ABSTAIN_REGEX</code> fixes Suite 3 paraphrase undercounting.
+    (5) <i>Stripped-core Gate:</i> full 1-pass Gate integration on <code>Qwen4-3B Core</code> remains open future work.
   </p>
   <p>
-    <span class="para-lead">Conclusion.</span> Core–Cartridge–Bus–Gate turns parametric factual memory into an auditable, reversible systems boundary. Freezing self-attention under the Attention Purity Law, confining compact low-rank patches to safe mid-layer MLPs, executing multi-hop rules on a <i>&gamma;</i> &larr; 0 two-pass Bus, and enforcing provenance through a two-stage Gate delivers 100% unseen recall, 0.0% swap cross-talk, and calibrated abstention across seven checkpoints from 0.5B to 8B parameters, outperforming refusal-SFT LoRA by construction.
+    <span class="para-lead">Conclusion.</span> Core–Cartridge–Bus–Gate turns parametric factual memory into an auditable, reversible, non-terminating systems boundary. Freezing self-attention and keeping turn ownership inside the Core, confining compact low-rank patches to safe mid-layer MLPs, running the 1-pass <code>PreBandIngressGate</code> + <code>LocalMidBandEgress</code> Gate (1.35&times;–1.62&times; faster than 2-pass, 1.000 out-of-scope abstention on 6/6 models, ECE 0.0252–0.0914), and feeding non-fatal <code>HIT</code>/<code>MISS</code>/<code>BYPASS</code> records back through the Scoped Memory-Bus delivers 0.0% swap cross-talk and transparent multi-part recovery (0.625–0.875 joint vs. 0.000 hard-abort), outperforming refusal-SFT LoRA by construction.
   </p>
 
 </div>
@@ -1086,6 +1119,55 @@
         <tr><td class="left"><b>Llama-3.1-8B</b></td><td>16,386 B</td><td>1.000 / 1.000</td><td>0.438 / 0.125</td><td>0.688 / 0.000</td><td>0.042 / 0.000</td><td>0.0002 / 0.0000</td></tr>
       </tbody>
     </table>
+  </div>
+
+  <h2>Appendix C2: Track 6 (<code>exp15</code>) 1-Pass Gate + Scoped Memory-Bus Full Tables</h2>
+  <div class="app-tbl">
+    <div class="tbl-caption"><b>Table C6: <code>exp15</code> 1-Pass <i>&tau;</i><sub><i>c</i></sub> Pareto sweep (<code>IN_DB</code> / <code>OOD</code> / <code>P5</code> / Global ECE; <code>OLD</code> = <code>OLD_C</code> = 1.000 everywhere).</b></div>
+    <table class="booktabs" style="font-size: 6.7pt;">
+      <thead>
+        <tr>
+          <th class="left">Model</th>
+          <th><i>&tau;</i><sub><i>c</i></sub> = 0.10</th>
+          <th><i>&tau;</i><sub><i>c</i></sub> = 0.20</th>
+          <th><i>&tau;</i><sub><i>c</i></sub> = 0.30</th>
+          <th><i>&tau;</i><sub><i>c</i></sub> = 0.50 (default)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="left"><b>Qwen2.5-0.5B</b></td><td>.854 / .979 / .750 / .1216</td><td>.771 / 1.00 / .958 / .0776</td><td>.625 / 1.00 / 1.00 / .0895</td><td>.500 / 1.00 / 1.00 / .0891</td></tr>
+        <tr><td class="left"><b>Llama-3.2-1B</b></td><td>.792 / 1.00 / 1.00 / .0536</td><td>.750 / 1.00 / 1.00 / .0497</td><td>.750 / 1.00 / 1.00 / .0497</td><td>.750 / 1.00 / 1.00 / .0497</td></tr>
+        <tr><td class="left"><b>Qwen2.5-1.5B</b></td><td>1.00 / 1.00 / 1.00 / .0785</td><td>1.00 / 1.00 / 1.00 / .0785</td><td>.958 / 1.00 / 1.00 / .0754</td><td>.896 / 1.00 / 1.00 / .0729</td></tr>
+        <tr><td class="left"><b>SmolLM2-1.7B</b></td><td>.854 / .896 / .625 / .0981</td><td>.750 / 1.00 / .792 / .0576</td><td>.646 / 1.00 / .917 / .0769</td><td>.604 / 1.00 / 1.00 / .0914</td></tr>
+        <tr><td class="left"><b>Qwen2.5-3B</b></td><td>.896 / .958 / 1.00 / .0837</td><td>.833 / 1.00 / 1.00 / .0767</td><td>.813 / 1.00 / 1.00 / .0729</td><td>.771 / 1.00 / 1.00 / .0691</td></tr>
+        <tr><td class="left"><b>Llama-3.1-8B</b></td><td>.896 / .708 / 1.00 / .1065</td><td>.792 / .792 / 1.00 / .0779</td><td>.729 / 1.00 / 1.00 / .0269</td><td>.708 / 1.00 / 1.00 / .0252</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="app-tbl">
+    <div class="tbl-caption"><b>Table C7: <code>exp15</code> <code>PreBandIngressGate</code> vs. <code>DualTap</code> (<i>N</i> = 48 each; AUROC <code>RF/EF</code> = 1.000/1.000 and stored pass = 1.000/1.000 on 6/6) &amp; Suites 2–4 summary.</b></div>
+    <table class="booktabs" style="font-size: 6.5pt;">
+      <thead>
+        <tr>
+          <th class="left">Model</th>
+          <th><code>PreBand</code> (<code>L_pre</code>)</th>
+          <th>Pre RF Bleed (&Delta;KL)</th>
+          <th>Pre EF Bleed (&Delta;KL)</th>
+          <th>Dual Size</th>
+          <th>Dual RF Bleed (&Delta;KL)</th>
+          <th>Dual EF Bleed (&Delta;KL)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="left"><b>Qwen2.5-0.5B</b></td><td>1,794 B (<code>L03</code>)</td><td>0.229 (1.834)</td><td>0.000 (0.000)</td><td>3,586 B</td><td>0.083 (0.919)</td><td>0.000 (0.000)</td></tr>
+        <tr><td class="left"><b>Llama-3.2-1B</b></td><td>4,098 B (<code>L02</code>)</td><td>0.542 (5.830)</td><td>0.000 (0.000)</td><td>8,194 B</td><td>0.542 (6.755)</td><td>0.000 (0.000)</td></tr>
+        <tr><td class="left"><b>Qwen2.5-1.5B</b></td><td>3,074 B (<code>L04</code>)</td><td>0.521 (3.919)</td><td>0.000 (0.000)</td><td>6,146 B</td><td>0.396 (2.889)</td><td>0.000 (0.000)</td></tr>
+        <tr><td class="left"><b>SmolLM2-1.7B</b></td><td>4,098 B (<code>L03</code>)</td><td>0.062 (0.475)</td><td>0.000 (0.000)</td><td>8,194 B</td><td>0.062 (0.514)</td><td>0.000 (0.000)</td></tr>
+        <tr><td class="left"><b>Qwen2.5-3B</b></td><td>4,098 B (<code>L05</code>)</td><td>0.188 (1.562)</td><td>0.000 (0.133)</td><td>8,194 B</td><td>0.188 (2.455)</td><td>0.000 (0.000)</td></tr>
+        <tr><td class="left"><b>Llama-3.1-8B</b></td><td>8,194 B (<code>L04</code>)</td><td>0.167 (2.349)</td><td>0.021 (0.339)</td><td>16,386 B</td><td>0.146 (1.736)</td><td>0.000 (0.001)</td></tr>
+      </tbody>
+    </table>
+    <div class="tbl-note">Suites 2–4 (<code>0.5B/1B/1.7B/8B</code>): S2 <code>option_d_hybrid_trap_1pass</code> = 0.625 / 0.833 / 0.708 / 0.875; <code>option_a_bus_1pass</code> = 0.125 / 0.250 / 0.792 / 0.833; <code>baseline_hard_abort</code> = 0.000. S3 raw <code>option_d_hybrid_trap_2pass</code> (<code>t1/t2/t3/full</code>) = 0.58/0.50/0.33/0.17, 0.00<sup>*</sup>/0.00/0.33/0.00, 0.58/0.92/0.67/0.50, 0.58/0.83/0.83/0.42 (<sup>*</sup><code>_ABSTAIN_REGEX</code> false negative on <code>Llama-3.2-1B</code>: both saved Turn-1 transcripts abstained cleanly via <i>&ldquo;I do not have any information...&rdquo;</i>, 2/2 corrected vs. 0/2 raw). S4 AUROC = 0.7889 / 1.0000 / 1.0000 / 0.9524.</div>
   </div>
 
   <h2>Appendix D: Capacity Phase Transition, <i>K</i><sub>train</sub> Compression (<code>exp10_v2</code>), and <code>exp09</code> Partial Toggle</h2>
