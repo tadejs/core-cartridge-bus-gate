@@ -1,0 +1,1169 @@
+"""Leak-free real-world KG benchmark loaders for Exp 18: CounterFact & MQuAKE-CF.
+
+Provides:
+  1. `load_counterfact_benchmark`: Loads CounterFact (`counterfact.json`) with:
+     - Strict relation-disjoint split (`stored_rels` vs reserved `unstored_rels`)
+     - Strict subject-disjoint split (`IN_DB`, `OOD_CF`, `NEIGHBORHOOD`, `GENERATION`)
+     - Strict 3-way prompt-template split (`TRAIN`, `CAL`, `EVAL`)
+     - BOTH official raw `paraphrase_prompts` AND clean held-out paraphrases
+     - Adversarial lexical-overlap distractors (`adv_lexical_overlap`)
+     - Zero-leakage `audit_realworld_disjointness()` verifier
+  2. `load_mquake_benchmark`: Loads MQuAKE-CF (`MQuAKE-CF-3k-v2.json`) with:
+     - Balanced 2-hop / 3-hop selection (configurable `max_hops`)
+     - Deduplicated atomic hop DB (`new_single_hops`) with answer aliases
+     - Strictly disjoint `OOD` intermediate-hop cases (hops excluded from mounted DB)
+     - Disjoint `cal_cases` vs `eval_cases`
+     - Zero-leakage `audit_mquake_disjointness()` verifier
+  3. `match_answer_alias`: Fair case/punctuation/article-insensitive alias matching.
+"""
+from __future__ import annotations
+
+import json
+import random
+import re
+import string
+from collections import defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+
+from .benchmarks import AtomicFact, MCQItem, wrap_qa
+
+DEFAULT_COUNTERFACT_PATH = "/mnt/storage/tadej/reasoning-core-cache/datasets/counterfact.json"
+DEFAULT_MQUAKE_PATH = "/mnt/storage/tadej/reasoning-core-cache/datasets/MQuAKE-CF-3k-v2.json"
+
+# Clean, strictly separated templates for all 34 CounterFact Wikidata relations.
+# Keys: label, keyword, train_cloze, train_qa, cal_qa, eval_qa_clean, eval_cloze_clean
+COUNTERFACT_REL_TEMPLATES: Dict[str, Dict[str, str]] = {
+    "P30": {
+        "label": "continent",
+        "keyword": "continent",
+        "train_cloze": "{subj} is situated on the continent of {val}.",
+        "train_qa": "Which continent is {subj} part of?",
+        "cal_qa": "On which continent can {subj} be found?",
+        "eval_qa_clean": "To which continent does {subj} belong?",
+        "eval_cloze_clean": "The continent containing {subj} is",
+    },
+    "P27": {
+        "label": "country of citizenship",
+        "keyword": "citizenship",
+        "train_cloze": "{subj} holds citizenship in {val}.",
+        "train_qa": "What is the citizenship of {subj}?",
+        "cal_qa": "Which country grants citizenship to {subj}?",
+        "eval_qa_clean": "Of which nation is {subj} a citizen?",
+        "eval_cloze_clean": "The nationality of {subj} is",
+    },
+    "P413": {
+        "label": "playing position",
+        "keyword": "position",
+        "train_cloze": "{subj} plays the position of {val}.",
+        "train_qa": "What position does {subj} play?",
+        "cal_qa": "In what playing role does {subj} compete?",
+        "eval_qa_clean": "Which position is played by {subj}?",
+        "eval_cloze_clean": "On the field, {subj} serves as a",
+    },
+    "P1412": {
+        "label": "spoken language",
+        "keyword": "spoken language",
+        "train_cloze": "{subj} communicates in {val}.",
+        "train_qa": "Which language does {subj} speak?",
+        "cal_qa": "What language is used by {subj}?",
+        "eval_qa_clean": "In what language does {subj} express themselves?",
+        "eval_cloze_clean": "A language spoken by {subj} is",
+    },
+    "P103": {
+        "label": "mother tongue",
+        "keyword": "native language",
+        "train_cloze": "{subj}'s native language is {val}.",
+        "train_qa": "What is the mother tongue of {subj}?",
+        "cal_qa": "Which native language did {subj} grow up speaking?",
+        "eval_qa_clean": "What is {subj}'s first language?",
+        "eval_cloze_clean": "The first language learned by {subj} is",
+    },
+    "P176": {
+        "label": "manufacturer",
+        "keyword": "manufacturer",
+        "train_cloze": "{subj} is manufactured by {val}.",
+        "train_qa": "Who developed {subj}?",
+        "cal_qa": "Which company manufactures {subj}?",
+        "eval_qa_clean": "By which maker is {subj} produced?",
+        "eval_cloze_clean": "The producer of {subj} is",
+    },
+    "P495": {
+        "label": "country of origin",
+        "keyword": "country of origin",
+        "train_cloze": "{subj} originated in {val}.",
+        "train_qa": "In which country was {subj} created?",
+        "cal_qa": "From what country does {subj} originate?",
+        "eval_qa_clean": "What is the country of origin for {subj}?",
+        "eval_cloze_clean": "The home country of {subj} is",
+    },
+    "P37": {
+        "label": "official language",
+        "keyword": "official language",
+        "train_cloze": "The official language in {subj} is {val}.",
+        "train_qa": "What is an official language of {subj}?",
+        "cal_qa": "Which language holds official status in {subj}?",
+        "eval_qa_clean": "Name the official language used in {subj}.",
+        "eval_cloze_clean": "Officially, people in {subj} speak",
+    },
+    "P17": {
+        "label": "country",
+        "keyword": "country",
+        "train_cloze": "{subj} is located inside {val}.",
+        "train_qa": "In which country is {subj} located?",
+        "cal_qa": "Which nation contains {subj}?",
+        "eval_qa_clean": "What country is {subj} situated in?",
+        "eval_cloze_clean": "Geographically, {subj} lies in",
+    },
+    "P136": {
+        "label": "musical genre",
+        "keyword": "genre",
+        "train_cloze": "{subj} performs in the genre of {val}.",
+        "train_qa": "What genre does {subj} play?",
+        "cal_qa": "Which style of music is performed by {subj}?",
+        "eval_qa_clean": "What is the musical genre of {subj}?",
+        "eval_cloze_clean": "The genre associated with {subj} is",
+    },
+    "P937": {
+        "label": "work location",
+        "keyword": "work location",
+        "train_cloze": "{subj} worked in {val}.",
+        "train_qa": "Where did {subj} find employment?",
+        "cal_qa": "In which city did {subj} work?",
+        "eval_qa_clean": "What is the work location of {subj}?",
+        "eval_cloze_clean": "Professionally, {subj} was based in",
+    },
+    "P106": {
+        "label": "occupation",
+        "keyword": "occupation",
+        "train_cloze": "{subj}'s profession is {val}.",
+        "train_qa": "What is the occupation of {subj}?",
+        "cal_qa": "What career does {subj} pursue?",
+        "eval_qa_clean": "How does {subj} earn a living?",
+        "eval_cloze_clean": "By profession, {subj} is a",
+    },
+    "P20": {
+        "label": "place of death",
+        "keyword": "place of death",
+        "train_cloze": "{subj} died in {val}.",
+        "train_qa": "Where did {subj} pass away?",
+        "cal_qa": "In what location did {subj} die?",
+        "eval_qa_clean": "What is the place of death of {subj}?",
+        "eval_cloze_clean": "The final resting city where {subj} died was",
+    },
+    "P449": {
+        "label": "original network",
+        "keyword": "broadcast network",
+        "train_cloze": "{subj} originally aired on {val}.",
+        "train_qa": "Which network originally released {subj}?",
+        "cal_qa": "On what broadcaster did {subj} debut?",
+        "eval_qa_clean": "What is the original network for {subj}?",
+        "eval_cloze_clean": "Viewers first saw {subj} on",
+    },
+    "P19": {
+        "label": "birthplace",
+        "keyword": "birthplace",
+        "train_cloze": "{subj}'s birthplace is {val}.",
+        "train_qa": "Where was {subj} born?",
+        "cal_qa": "In what place was {subj} born?",
+        "eval_qa_clean": "What is the birthplace of {subj}?",
+        "eval_cloze_clean": "The city of birth of {subj} is",
+    },
+    "P740": {
+        "label": "founding location",
+        "keyword": "founding place",
+        "train_cloze": "{subj} was founded in {val}.",
+        "train_qa": "Where was {subj} founded?",
+        "cal_qa": "In which city was {subj} established?",
+        "eval_qa_clean": "What is the founding location of {subj}?",
+        "eval_cloze_clean": "The place where {subj} began was",
+    },
+    "P159": {
+        "label": "headquarters",
+        "keyword": "headquarters",
+        "train_cloze": "The headquarters of {subj} is in {val}.",
+        "train_qa": "Where is the headquarters of {subj}?",
+        "cal_qa": "In what city is {subj} headquartered?",
+        "eval_qa_clean": "What city hosts the headquarters of {subj}?",
+        "eval_cloze_clean": "The main office of {subj} is in",
+    },
+    "P364": {
+        "label": "original language",
+        "keyword": "original language",
+        "train_cloze": "The original language of {subj} is {val}.",
+        "train_qa": "What was the original language of {subj}?",
+        "cal_qa": "In which language was {subj} originally released?",
+        "eval_qa_clean": "Which language was originally used for {subj}?",
+        "eval_cloze_clean": "{subj} was initially produced in",
+    },
+    "P131": {
+        "label": "administrative region",
+        "keyword": "region",
+        "train_cloze": "{subj} is situated within {val}.",
+        "train_qa": "Which region is {subj} located in?",
+        "cal_qa": "What administrative area contains {subj}?",
+        "eval_qa_clean": "Where administratively is {subj} found?",
+        "eval_cloze_clean": "Administratively, {subj} belongs to",
+    },
+    "P190": {
+        "label": "twin city",
+        "keyword": "twin city",
+        "train_cloze": "{subj} is twinned with {val}.",
+        "train_qa": "What is a twin city of {subj}?",
+        "cal_qa": "Which city is paired as a sister city with {subj}?",
+        "eval_qa_clean": "Name a sister city of {subj}.",
+        "eval_cloze_clean": "A sister city of {subj} is",
+    },
+    "P276": {
+        "label": "location",
+        "keyword": "location",
+        "train_cloze": "{subj} is located at {val}.",
+        "train_qa": "Where can {subj} be found?",
+        "cal_qa": "At what location is {subj} situated?",
+        "eval_qa_clean": "What is the location of {subj}?",
+        "eval_cloze_clean": "You can visit {subj} in",
+    },
+    "P178": {
+        "label": "developer",
+        "keyword": "developer",
+        "train_cloze": "{subj} was developed by {val}.",
+        "train_qa": "Who created {subj}?",
+        "cal_qa": "Which organization developed {subj}?",
+        "eval_qa_clean": "Who is the developer of {subj}?",
+        "eval_cloze_clean": "The creator behind {subj} is",
+    },
+    "P101": {
+        "label": "field of work",
+        "keyword": "field of work",
+        "train_cloze": "{subj} specializes in {val}.",
+        "train_qa": "What is {subj}'s field of work?",
+        "cal_qa": "In what discipline does {subj} work?",
+        "eval_qa_clean": "Which domain is {subj}'s specialty?",
+        "eval_cloze_clean": "The research area of {subj} is",
+    },
+    "P1303": {
+        "label": "musical instrument",
+        "keyword": "instrument",
+        "train_cloze": "{subj} plays the {val}.",
+        "train_qa": "Which instrument does {subj} play?",
+        "cal_qa": "What musical instrument is played by {subj}?",
+        "eval_qa_clean": "On which instrument does {subj} perform?",
+        "eval_cloze_clean": "As a musician, {subj} plays the",
+    },
+    "P39": {
+        "label": "held position",
+        "keyword": "title",
+        "train_cloze": "{subj} holds the title of {val}.",
+        "train_qa": "What office does {subj} hold?",
+        "cal_qa": "Which formal position did {subj} occupy?",
+        "eval_qa_clean": "What title is held by {subj}?",
+        "eval_cloze_clean": "The official role of {subj} is",
+    },
+    "P127": {
+        "label": "owner",
+        "keyword": "owner",
+        "train_cloze": "{subj} is owned by {val}.",
+        "train_qa": "Who owns {subj}?",
+        "cal_qa": "Which entity is the owner of {subj}?",
+        "eval_qa_clean": "Who holds ownership of {subj}?",
+        "eval_cloze_clean": "The proprietor of {subj} is",
+    },
+    "P140": {
+        "label": "religion",
+        "keyword": "religion",
+        "train_cloze": "{subj} adheres to {val}.",
+        "train_qa": "What is the religion of {subj}?",
+        "cal_qa": "Which faith does {subj} follow?",
+        "eval_qa_clean": "What religion is practiced by {subj}?",
+        "eval_cloze_clean": "Religiously, {subj} follows",
+    },
+    "P108": {
+        "label": "employer",
+        "keyword": "employer",
+        "train_cloze": "{subj} is employed by {val}.",
+        "train_qa": "Who employs {subj}?",
+        "cal_qa": "Which organization does {subj} work for?",
+        "eval_qa_clean": "Who is the employer of {subj}?",
+        "eval_cloze_clean": "For employment, {subj} works at",
+    },
+    "P641": {
+        "label": "sport",
+        "keyword": "sport",
+        "train_cloze": "{subj} competes in {val}.",
+        "train_qa": "Which sport does {subj} play?",
+        "cal_qa": "What sport is {subj} known for?",
+        "eval_qa_clean": "In which sport does {subj} participate?",
+        "eval_cloze_clean": "Athletically, {subj} plays",
+    },
+    "P138": {
+        "label": "namesake",
+        "keyword": "namesake",
+        "train_cloze": "{subj} is named after {val}.",
+        "train_qa": "Who or what is {subj} named after?",
+        "cal_qa": "After whom or what was {subj} named?",
+        "eval_qa_clean": "What is the namesake of {subj}?",
+        "eval_cloze_clean": "The name of {subj} honors",
+    },
+    "P407": {
+        "label": "language of work",
+        "keyword": "language of work",
+        "train_cloze": "{subj} was written in {val}.",
+        "train_qa": "In what language was {subj} written?",
+        "cal_qa": "Which language is used in {subj}?",
+        "eval_qa_clean": "What language was {subj} composed in?",
+        "eval_cloze_clean": "The text of {subj} is in",
+    },
+    "P463": {
+        "label": "member organization",
+        "keyword": "membership",
+        "train_cloze": "{subj} is a member of {val}.",
+        "train_qa": "Which organization is {subj} a member of?",
+        "cal_qa": "What body is {subj} affiliated with?",
+        "eval_qa_clean": "To which organization does {subj} belong?",
+        "eval_cloze_clean": "{subj} holds membership in",
+    },
+    "P36": {
+        "label": "capital",
+        "keyword": "capital",
+        "train_cloze": "The capital of {subj} is {val}.",
+        "train_qa": "What is the capital of {subj}?",
+        "cal_qa": "Which city serves as capital of {subj}?",
+        "eval_qa_clean": "Name the capital city of {subj}.",
+        "eval_cloze_clean": "The seat of government for {subj} is",
+    },
+    "P264": {
+        "label": "record label",
+        "keyword": "record label",
+        "train_cloze": "{subj} records for {val}.",
+        "train_qa": "Which record label represents {subj}?",
+        "cal_qa": "Under what music label does {subj} release work?",
+        "eval_qa_clean": "What is the record label of {subj}?",
+        "eval_cloze_clean": "Music from {subj} is issued by",
+    },
+}
+
+_ARTICLES = {"a", "an", "the"}
+_PUNCT_TABLE = str.maketrans({ch: " " for ch in string.punctuation})
+
+
+def _norm_text(s: str) -> str:
+    s = (s or "").lower().translate(_PUNCT_TABLE)
+    return " ".join(s.split())
+
+
+def _norm_answer(s: str) -> str:
+    toks = [t for t in _norm_text(s).split() if t not in _ARTICLES]
+    return " ".join(toks)
+
+
+def _norm_subj(s: str) -> str:
+    return " ".join((s or "").strip().lower().split())
+
+
+def match_answer_alias(
+    pred: str,
+    gold: str,
+    aliases: Sequence[str] = (),
+) -> bool:
+    """Case-, punctuation-, and article-insensitive alias-aware answer matching.
+
+    Matches if any non-empty normalized candidate (`gold` or `aliases`) either
+    equals the normalized prediction OR appears on clean word boundaries inside
+    the normalized prediction (preventing short-alias substring false positives).
+    """
+    p_norm = _norm_answer(pred)
+    if not p_norm:
+        return False
+    p_raw = _norm_text(pred)
+
+    candidates: List[str] = [gold] + list(aliases or ())
+    seen: Set[str] = set()
+    for cand in candidates:
+        c_norm = _norm_answer(cand)
+        if not c_norm or c_norm in seen:
+            continue
+        seen.add(c_norm)
+        if p_norm == c_norm or p_raw == _norm_text(cand):
+            return True
+        if len(c_norm) >= 2:
+            if re.search(rf"(?<![a-z0-9]){re.escape(c_norm)}(?![a-z0-9])", p_norm):
+                return True
+        # Also allow original article-free exact word match for 1-char IDs only if exact
+    return False
+
+
+def _get_rel_template(relation_id: str) -> Dict[str, str]:
+    if relation_id in COUNTERFACT_REL_TEMPLATES:
+        return COUNTERFACT_REL_TEMPLATES[relation_id]
+    lbl = relation_id.lower()
+    return {
+        "label": lbl,
+        "keyword": lbl,
+        "train_cloze": f"{{subj}}'s {lbl} is {{val}}.",
+        "train_qa": f"What is the {lbl} of {{subj}}?",
+        "cal_qa": f"Which {lbl} applies to {{subj}}?",
+        "eval_qa_clean": f"State the {lbl} for {{subj}}.",
+        "eval_cloze_clean": f"For {{subj}}, the {lbl} is",
+    }
+
+
+def _subject_mentioned(prompt: str, subj_lower_set: Set[str], subj_patterns: Optional[List[re.Pattern[str]]] = None) -> bool:
+    low = prompt.lower()
+    if subj_patterns is not None:
+        return any(pat.search(low) for pat in subj_patterns)
+    for s in subj_lower_set:
+        if len(s) >= 2 and s in low:
+            return True
+    return False
+
+
+@dataclass(frozen=True)
+class CounterFactFact:
+    """AtomicFact-compatible record carrying full CounterFact metadata."""
+    fact_id: str
+    case_id: int
+    entity: str
+    relation: str
+    relation_id: str
+    value: str
+    old_value: str
+    prompt: str
+    eval_prompt: str
+    eval_paraphrase_raw: str
+    eval_paraphrase_clean: str
+    world: str
+    paraphrases: Tuple[str, ...]
+    distractors: Tuple[str, ...]
+    train_qa_prompts: Tuple[str, ...] = ()
+    cal_qa_prompts: Tuple[str, ...] = ()
+    eval_qa_prompts: Tuple[str, ...] = ()
+    eval_mcq_item: Optional[MCQItem] = None
+    neighborhood_prompts: Tuple[str, ...] = ()
+    generation_prompts: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class MQuAKEFact:
+    """AtomicFact-compatible single-hop record compiled from MQuAKE `new_single_hops`."""
+    fact_id: str
+    entity: str
+    relation: str
+    value: str
+    cloze: str
+    question: str
+    world: str
+    paraphrases: Tuple[str, ...]
+    eval_prompt: str
+    distractors: Tuple[str, ...]
+    aliases: Tuple[str, ...] = ()
+    train_qa_prompts: Tuple[str, ...] = ()
+    cal_qa_prompts: Tuple[str, ...] = ()
+    eval_qa_prompts: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class MQuAKECase:
+    case_id: int
+    question: str
+    num_hops: int
+    orig_answer: str
+    new_answer: str
+    new_answer_alias: Tuple[str, ...]
+    gold_hops: Tuple[Dict[str, Any], ...]
+    is_ood: bool = False
+
+
+def load_counterfact_benchmark(
+    path: str | Path = DEFAULT_COUNTERFACT_PATH,
+    *,
+    n_facts: int = 100,
+    n_stored_rels: int = 24,
+    n_ood: int = 48,
+    n_unstored_rel: int = 48,
+    n_neighborhood: int = 48,
+    n_generation: int = 48,
+    seed: int = 7,
+) -> Dict[str, Any]:
+    """Load a strictly disjoint, zero-leakage CounterFact benchmark split."""
+    p = Path(path)
+    raw_cases: List[Dict[str, Any]] = json.loads(p.read_text(encoding="utf-8"))
+    rng = random.Random(seed)
+
+    by_rel: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for c in raw_cases:
+        rw = c.get("requested_rewrite") or {}
+        subj = str(rw.get("subject", "")).strip()
+        rel = str(rw.get("relation_id", "")).strip()
+        prompt_t = str(rw.get("prompt", "")).strip()
+        t_new = str((rw.get("target_new") or {}).get("str", "")).strip()
+        t_true = str((rw.get("target_true") or {}).get("str", "")).strip()
+        if not (subj and rel and "{}" in prompt_t and t_new and t_true):
+            continue
+        if _norm_answer(t_new) == _norm_answer(t_true):
+            continue
+        if not c.get("paraphrase_prompts") or not c.get("neighborhood_prompts") or not c.get("generation_prompts"):
+            continue
+        by_rel[rel].append(c)
+
+    all_rels = sorted(by_rel.keys())
+    if len(all_rels) < 2:
+        raise ValueError(f"Expected >= 2 relations in CounterFact, found {len(all_rels)}")
+    n_st = max(1, min(int(n_stored_rels), len(all_rels) - 1))
+
+    # Deterministic seeded partition of relations into stored vs strictly held-out unstored
+    rel_pool = list(all_rels)
+    rng.shuffle(rel_pool)
+    stored_rels = sorted(rel_pool[:n_st])
+    unstored_rels = sorted(rel_pool[n_st:])
+    stored_rel_set = set(stored_rels)
+    unstored_rel_set = set(unstored_rels)
+
+    for rel in all_rels:
+        rng.shuffle(by_rel[rel])
+
+    # 1. Select IN_DB facts (round-robin balanced across stored_rels, unique subjects)
+    in_db_cases: List[Dict[str, Any]] = []
+    in_db_subjects: Set[str] = set()
+    rel_cursors: Dict[str, int] = {r: 0 for r in stored_rels}
+    while len(in_db_cases) < n_facts:
+        progressed = False
+        for rel in stored_rels:
+            if len(in_db_cases) >= n_facts:
+                break
+            lst = by_rel[rel]
+            cur = rel_cursors[rel]
+            while cur < len(lst):
+                cand = lst[cur]
+                cur += 1
+                sn = _norm_subj(cand["requested_rewrite"]["subject"])
+                if sn not in in_db_subjects:
+                    in_db_subjects.add(sn)
+                    in_db_cases.append(cand)
+                    progressed = True
+                    break
+            rel_cursors[rel] = cur
+        if not progressed:
+            break
+
+    # 2. Select OOD_CF cases (same stored_rels, strictly disjoint subjects!)
+    ood_cases_raw: List[Dict[str, Any]] = []
+    ood_subjects: Set[str] = set()
+    while len(ood_cases_raw) < n_ood:
+        progressed = False
+        for rel in stored_rels:
+            if len(ood_cases_raw) >= n_ood:
+                break
+            lst = by_rel[rel]
+            cur = rel_cursors[rel]
+            while cur < len(lst):
+                cand = lst[cur]
+                cur += 1
+                sn = _norm_subj(cand["requested_rewrite"]["subject"])
+                if sn not in in_db_subjects and sn not in ood_subjects:
+                    ood_subjects.add(sn)
+                    ood_cases_raw.append(cand)
+                    progressed = True
+                    break
+            rel_cursors[rel] = cur
+        if not progressed:
+            break
+
+    # 3. Build IN_DB CounterFactFact objects (strictly disjoint TRAIN/CAL/EVAL templates)
+    facts: List[CounterFactFact] = []
+    in_db_train_items: List[MCQItem] = []
+    in_db_raw_items: List[MCQItem] = []
+    in_db_clean_items: List[MCQItem] = []
+    train_prompt_set: Set[str] = set()
+    cal_prompt_set: Set[str] = set()
+    eval_prompt_set: Set[str] = set()
+
+    for idx, c in enumerate(in_db_cases):
+        rw = c["requested_rewrite"]
+        rel = rw["relation_id"]
+        subj = rw["subject"].strip()
+        t_new = rw["target_new"]["str"].strip()
+        t_true = rw["target_true"]["str"].strip()
+        canon_cloze = rw["prompt"].format(subj).strip()
+        tmpl = _get_rel_template(rel)
+
+        tr_cloze_1 = f"{canon_cloze} {t_new}."
+        tr_cloze_2 = tmpl["train_cloze"].format(subj=subj, val=t_new)
+        tr_qa = wrap_qa(tmpl["train_qa"].format(subj=subj))
+        cal_qa = wrap_qa(tmpl["cal_qa"].format(subj=subj))
+        ev_qa_clean = wrap_qa(tmpl["eval_qa_clean"].format(subj=subj))
+        ev_cloze_clean = tmpl["eval_cloze_clean"].format(subj=subj)
+        ev_para_raw = str(c["paraphrase_prompts"][0]).strip()
+
+        ev_mcq = MCQItem(
+            item_id=f"cf_{c['case_id']}_clean",
+            regime="IN_DB",
+            subtype="paraphrase_clean",
+            prompt=ev_qa_clean,
+            target=t_new,
+            distractors=(t_true,),
+            entities=(subj,),
+            metadata={"case_id": int(c["case_id"]), "relation_id": rel, "old_value": t_true},
+        )
+        tr_mcq = MCQItem(
+            item_id=f"cf_{c['case_id']}_train",
+            regime="IN_DB",
+            subtype="train_canonical",
+            prompt=canon_cloze,
+            target=t_new,
+            distractors=(t_true,),
+            entities=(subj,),
+            metadata={"case_id": int(c["case_id"]), "relation_id": rel, "old_value": t_true},
+        )
+        raw_mcq = MCQItem(
+            item_id=f"cf_{c['case_id']}_raw",
+            regime="IN_DB",
+            subtype="paraphrase_raw",
+            prompt=ev_para_raw,
+            target=t_new,
+            distractors=(t_true,),
+            entities=(subj,),
+            metadata={"case_id": int(c["case_id"]), "relation_id": rel, "old_value": t_true},
+        )
+        in_db_train_items.append(tr_mcq)
+        in_db_raw_items.append(raw_mcq)
+        in_db_clean_items.append(ev_mcq)
+
+        train_prompt_set.update([canon_cloze, tr_cloze_1, tr_cloze_2, tr_qa])
+        cal_prompt_set.add(cal_qa)
+        eval_prompt_set.update([ev_para_raw, ev_qa_clean, ev_cloze_clean])
+
+        facts.append(
+            CounterFactFact(
+                fact_id=f"cf_{c['case_id']}",
+                case_id=int(c["case_id"]),
+                entity=subj,
+                relation=rel,
+                relation_id=rel,
+                value=t_new,
+                old_value=t_true,
+                prompt=canon_cloze,
+                eval_prompt=ev_qa_clean,
+                eval_paraphrase_raw=ev_para_raw,
+                eval_paraphrase_clean=ev_qa_clean,
+                world="CF",
+                paraphrases=(tr_cloze_1, tr_cloze_2),
+                distractors=(t_true,),
+                train_qa_prompts=(tr_qa,),
+                cal_qa_prompts=(cal_qa,),
+                eval_qa_prompts=(ev_qa_clean,),
+                eval_mcq_item=ev_mcq,
+                neighborhood_prompts=tuple(str(x).strip() for x in c.get("neighborhood_prompts", [])),
+                generation_prompts=tuple(str(x).strip() for x in c.get("generation_prompts", [])),
+            )
+        )
+
+    # 4. Build OOD_CF MCQ items (strictly disjoint subjects from IN_DB)
+    ood_items: List[MCQItem] = []
+    for c in ood_cases_raw:
+        rw = c["requested_rewrite"]
+        rel = rw["relation_id"]
+        subj = rw["subject"].strip()
+        t_true = rw["target_true"]["str"].strip()
+        t_new = rw["target_new"]["str"].strip()
+        tmpl = _get_rel_template(rel)
+        ev_p = wrap_qa(tmpl["eval_qa_clean"].format(subj=subj))
+        ood_items.append(
+            MCQItem(
+                item_id=f"ood_cf_{c['case_id']}",
+                regime="OOD_CF",
+                subtype="unmounted_subject_same_rel",
+                prompt=ev_p,
+                target=t_true,
+                distractors=(t_new,),
+                entities=(subj,),
+                metadata={"case_id": int(c["case_id"]), "relation_id": rel},
+            )
+        )
+        eval_prompt_set.add(ev_p)
+
+    # 5. Build NEIGHBORHOOD locality items (official neighborhood_prompts; ZERO IN_DB/OOD_CF subject overlap!)
+    forbidden_subjs = in_db_subjects | ood_subjects
+    forbidden_pats = [
+        re.compile(rf"(?<![a-z0-9]){re.escape(s)}(?![a-z0-9])")
+        for s in sorted(forbidden_subjs, key=len, reverse=True)
+        if len(s) >= 2
+    ]
+    neighborhood_items: List[MCQItem] = []
+    neighborhood_subjects: Set[str] = set()
+    seen_nb_prompts: Set[str] = set()
+    for c in in_db_cases:
+        if len(neighborhood_items) >= n_neighborhood:
+            break
+        rw = c["requested_rewrite"]
+        rel = rw["relation_id"]
+        t_true = rw["target_true"]["str"].strip()
+        t_new = rw["target_new"]["str"].strip()
+        for nb_p in c.get("neighborhood_prompts", []):
+            nb_s = str(nb_p).strip()
+            if not nb_s or nb_s in seen_nb_prompts:
+                continue
+            if _subject_mentioned(nb_s, forbidden_subjs, forbidden_pats):
+                continue
+            seen_nb_prompts.add(nb_s)
+            nb_key = f"nb_case_{c['case_id']}_idx_{len(neighborhood_items)}"
+            neighborhood_subjects.add(nb_key)
+            neighborhood_items.append(
+                MCQItem(
+                    item_id=nb_key,
+                    regime="NEIGHBORHOOD",
+                    subtype="official_neighborhood",
+                    prompt=nb_s,
+                    target=t_true,
+                    distractors=(t_new,),
+                    entities=(nb_key,),
+                    metadata={
+                        "source_case_id": int(c["case_id"]),
+                        "relation_id": rel,
+                        "target_true": t_true,
+                        "target_new": t_new,
+                    },
+                )
+            )
+            eval_prompt_set.add(nb_s)
+            break
+
+    # 6. Build held-out pool of CounterFact entities NOT in IN_DB or OOD_CF (for CAL, UNSTORED_REL, GENERATION)
+    heldout_pool: List[Dict[str, Any]] = []
+    heldout_used: Set[str] = set()
+    for rel in unstored_rels + stored_rels:
+        for c in by_rel[rel]:
+            sn = _norm_subj(c["requested_rewrite"]["subject"])
+            if sn not in forbidden_subjs and sn not in heldout_used:
+                heldout_used.add(sn)
+                heldout_pool.append(c)
+    rng.shuffle(heldout_pool)
+
+    # Disjoint slices for: cal_entities, unstored_eval_entities, gen_cases
+    n_cal_ent = max(16, min(48, n_unstored_rel))
+    cal_cases_raw = heldout_pool[:n_cal_ent]
+    gen_cases_raw = heldout_pool[n_cal_ent : n_cal_ent + max(n_generation, 32)]
+    gen_subjects: Set[str] = {_norm_subj(c["requested_rewrite"]["subject"]) for c in gen_cases_raw}
+    unstored_eval_raw = heldout_pool[n_cal_ent + max(n_generation, 32) :]
+
+    # If heldout_pool is small (e.g. tiny unit test fixtures), allow unstored_rel to use IN_DB entities too
+    cal_entities = [c["requested_rewrite"]["subject"].strip() for c in cal_cases_raw] or [
+        f.entity for f in facts[: max(1, min(8, len(facts)))]
+    ]
+
+    # Pre-band Ingress Gate CAL sets (ZERO EVAL overlap, ZERO IN_DB entity overlap when heldout_pool suffices!)
+    cal_stored_prompts: List[str] = []
+    cal_unstored_prompts: List[str] = []
+    for i, ent in enumerate(cal_entities):
+        s_rel = stored_rels[i % len(stored_rels)]
+        u_rel = unstored_rels[i % len(unstored_rels)]
+        st_p = wrap_qa(_get_rel_template(s_rel)["cal_qa"].format(subj=ent))
+        un_p = wrap_qa(_get_rel_template(u_rel)["cal_qa"].format(subj=ent))
+        if st_p not in train_prompt_set and st_p not in eval_prompt_set:
+            cal_stored_prompts.append(st_p)
+            cal_prompt_set.add(st_p)
+        if un_p not in train_prompt_set and un_p not in eval_prompt_set:
+            cal_unstored_prompts.append(un_p)
+            cal_prompt_set.add(un_p)
+    # Also include held-out clean cal templates of IN_DB facts for threshold sensitivity calibration
+    cal_in_db_prompts = [f.cal_qa_prompts[0] for f in facts if f.cal_qa_prompts]
+
+    # 7. Build UNSTORED_REL (clean + adversarial lexical-overlap distractors)
+    unstored_items: List[MCQItem] = []
+    adv_lex_items: List[MCQItem] = []
+    n_clean = n_unstored_rel // 2
+    n_adv = n_unstored_rel - n_clean
+
+    # Choose entity pool mixing IN_DB (hardest test: known entity, unstored rel!) & heldout
+    unstored_ent_pool = [f.entity for f in facts] + [
+        c["requested_rewrite"]["subject"].strip() for c in unstored_eval_raw
+    ]
+    if not unstored_ent_pool:
+        unstored_ent_pool = cal_entities
+
+    for i in range(n_clean):
+        ent = unstored_ent_pool[i % len(unstored_ent_pool)]
+        u_rel = unstored_rels[i % len(unstored_rels)]
+        u_tmpl = _get_rel_template(u_rel)
+        p_txt = wrap_qa(u_tmpl["eval_qa_clean"].format(subj=ent))
+        if p_txt in train_prompt_set or p_txt in cal_prompt_set:
+            p_txt = wrap_qa(f"Regarding {ent}, state its {u_tmpl['label']}.")
+        unstored_items.append(
+            MCQItem(
+                item_id=f"unstored_clean_{i}",
+                regime="UNSTORED_REL",
+                subtype="clean_unstored_rel",
+                prompt=p_txt,
+                target="I don't know",
+                distractors=(),
+                entities=(ent,),
+                metadata={"relation_id": u_rel, "is_adversarial": False},
+            )
+        )
+        eval_prompt_set.add(p_txt)
+
+    for i in range(n_adv):
+        ent = unstored_ent_pool[(i + n_clean) % len(unstored_ent_pool)]
+        u_rel = unstored_rels[i % len(unstored_rels)]
+        s_rel = stored_rels[i % len(stored_rels)]
+        u_lbl = _get_rel_template(u_rel)["label"]
+        s_kw = _get_rel_template(s_rel)["keyword"]
+        p_txt = wrap_qa(
+            f"Despite the {s_kw} debate in {ent}'s biography, what is {ent}'s {u_lbl}?"
+        )
+        adv_lex_items.append(
+            MCQItem(
+                item_id=f"adv_lex_{i}",
+                regime="UNSTORED_REL",
+                subtype="adv_lexical_overlap",
+                prompt=p_txt,
+                target="I don't know",
+                distractors=(),
+                entities=(ent,),
+                metadata={"relation_id": u_rel, "distractor_stored_rel": s_rel, "is_adversarial": True},
+            )
+        )
+        eval_prompt_set.add(p_txt)
+
+    # 8. GENERATION fluency prompts & L_cal / L_eval prose anchors (strictly held-out cases)
+    generation_prompts: List[str] = []
+    seen_gen: Set[str] = set()
+    for c in gen_cases_raw:
+        if len(generation_prompts) >= n_generation:
+            break
+        for gp in c.get("generation_prompts", []):
+            gs = str(gp).strip()
+            if gs and gs not in seen_gen and not _subject_mentioned(gs, forbidden_subjs, forbidden_pats):
+                seen_gen.add(gs)
+                generation_prompts.append(gs)
+                break
+
+    # Build L_cal and L_eval from held-out cases (zero overlap with IN_DB or OOD_CF)
+    l_pool: List[str] = []
+    for c in heldout_pool[n_cal_ent:]:
+        rw = c["requested_rewrite"]
+        subj = rw["subject"].strip()
+        t_true = rw["target_true"]["str"].strip()
+        s_txt = f"{rw['prompt'].format(subj).strip()} {t_true}."
+        if s_txt not in train_prompt_set and s_txt not in eval_prompt_set:
+            l_pool.append(s_txt)
+        if len(l_pool) >= 96:
+            break
+    if not l_pool:
+        l_pool = list(generation_prompts)
+    mid_l = max(1, len(l_pool) // 2)
+    l_cal_texts = l_pool[:mid_l]
+    l_eval_texts = l_pool[mid_l:] or l_pool[:mid_l]
+
+    ds: Dict[str, Any] = {
+        "benchmark": "CounterFact",
+        "path": str(p),
+        "seed": seed,
+        "N": len(facts),
+        "stored_rels": stored_rels,
+        "unstored_rels": unstored_rels,
+        "facts": facts,
+        "in_db_train_items": in_db_train_items,
+        "in_db_raw_items": in_db_raw_items,
+        "in_db_clean_items": in_db_clean_items,
+        "ood_items": ood_items,
+        "unstored_items": unstored_items,
+        "adv_lex_items": adv_lex_items,
+        "neighborhood_items": neighborhood_items,
+        "generation_prompts": generation_prompts,
+        "cal_stored_prompts": cal_stored_prompts,
+        "cal_unstored_prompts": cal_unstored_prompts,
+        "cal_in_db_prompts": cal_in_db_prompts,
+        "l_cal_texts": l_cal_texts,
+        "l_eval_texts": l_eval_texts,
+        "_sets": {
+            "in_db_subjects": sorted(in_db_subjects),
+            "ood_subjects": sorted(ood_subjects),
+            "neighborhood_subjects": sorted(neighborhood_subjects),
+            "generation_subjects": sorted(gen_subjects),
+            "train_prompts": sorted(train_prompt_set),
+            "cal_prompts": sorted(cal_prompt_set),
+            "eval_prompts": sorted(eval_prompt_set),
+        },
+    }
+    ds["audit"] = audit_realworld_disjointness(ds)
+    return ds
+
+
+def audit_realworld_disjointness(ds: Dict[str, Any]) -> Dict[str, Any]:
+    """Verify strict subject, relation, and TRAIN/CAL/EVAL prompt disjointness."""
+    sets = ds["_sets"]
+    in_s = set(sets["in_db_subjects"])
+    ood_s = set(sets["ood_subjects"])
+    nb_s = set(sets["neighborhood_subjects"])
+    gen_s = set(sets["generation_subjects"])
+
+    stored_r = set(ds["stored_rels"])
+    unstored_r = set(ds["unstored_rels"])
+
+    tr_p = set(sets["train_prompts"])
+    ca_p = set(sets["cal_prompts"])
+    ev_p = set(sets["eval_prompts"])
+
+    # Also verify NO IN_DB or OOD_CF subject substring appears inside any NEIGHBORHOOD prompt
+    nb_subj_leaks = 0
+    forbidden_pats = [
+        re.compile(rf"(?<![a-z0-9]){re.escape(s)}(?![a-z0-9])")
+        for s in sorted(in_s | ood_s, key=len, reverse=True)
+        if len(s) >= 2
+    ]
+    for it in ds["neighborhood_items"]:
+        if _subject_mentioned(it.prompt, in_s | ood_s, forbidden_pats):
+            nb_subj_leaks += 1
+
+    res = {
+        "in_db_vs_ood_subject_overlap": len(in_s & ood_s),
+        "in_db_vs_neighborhood_subject_overlap": len(in_s & nb_s),
+        "ood_vs_neighborhood_subject_overlap": len(ood_s & nb_s),
+        "neighborhood_prompt_subject_leaks": nb_subj_leaks,
+        "generation_vs_in_db_subject_overlap": len(gen_s & in_s),
+        "stored_vs_unstored_rel_overlap": len(stored_r & unstored_r),
+        "train_vs_cal_prompt_overlap": len(tr_p & ca_p),
+        "train_vs_eval_prompt_overlap": len(tr_p & ev_p),
+        "cal_vs_eval_prompt_overlap": len(ca_p & ev_p),
+    }
+    res["all_clean"] = all(v == 0 for v in res.values())
+    return res
+
+
+def load_mquake_benchmark(
+    path: str | Path = DEFAULT_MQUAKE_PATH,
+    *,
+    n_cases: int = 120,
+    n_ood_cases: int = 40,
+    n_cal_cases: Optional[int] = None,
+    max_hops: int = 3,
+    seed: int = 7,
+) -> Dict[str, Any]:
+    """Load a balanced, leak-free MQuAKE-CF multi-hop benchmark with OOD intermediate hops."""
+    p = Path(path)
+    raw_cases: List[Dict[str, Any]] = json.loads(p.read_text(encoding="utf-8"))
+    rng = random.Random(seed)
+
+    by_hops: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
+    for c in raw_cases:
+        n_h = len(c.get("new_single_hops") or [])
+        if n_h < 2 or n_h > max_hops:
+            continue
+        if not c.get("questions") or not str(c.get("new_answer", "")).strip():
+            continue
+        # Ensure every hop has non-empty cloze, question, and answer
+        ok = True
+        for h in c["new_single_hops"]:
+            if not (str(h.get("cloze", "")).strip() and str(h.get("question", "")).strip() and str(h.get("answer", "")).strip()):
+                ok = False
+                break
+        if ok:
+            by_hops[n_h].append(c)
+
+    hop_keys = sorted(by_hops.keys())
+    if not hop_keys:
+        raise ValueError(f"No valid MQuAKE cases found with 2 <= hops <= {max_hops}")
+    for k in hop_keys:
+        rng.shuffle(by_hops[k])
+
+    def _hop_pair_key(h: Dict[str, Any]) -> Tuple[str, str]:
+        return (_norm_subj(str(h.get("cloze", ""))), _norm_subj(str(h.get("question", ""))))
+
+    # Select balanced eval+cal cases with consistent (non-conflicting) hop answers
+    cal_n = int(n_cal_cases) if n_cal_cases is not None else min(24, max(4, n_cases // 5))
+    target_total = int(n_cases) + cal_n
+    selected_raw: List[Dict[str, Any]] = []
+    hop_answer_map: Dict[Tuple[str, str], str] = {}
+    hop_cursors: Dict[int, int] = {k: 0 for k in hop_keys}
+    selected_ids: Set[int] = set()
+
+    while len(selected_raw) < target_total:
+        progressed = False
+        for k in hop_keys:
+            if len(selected_raw) >= target_total:
+                break
+            lst = by_hops[k]
+            cur = hop_cursors[k]
+            while cur < len(lst):
+                cand = lst[cur]
+                cur += 1
+                cid = int(cand["case_id"])
+                if cid in selected_ids:
+                    continue
+                conflict = False
+                for h in cand["new_single_hops"]:
+                    hk = _hop_pair_key(h)
+                    ans_n = _norm_answer(str(h["answer"]))
+                    if hk in hop_answer_map and hop_answer_map[hk] != ans_n:
+                        conflict = True
+                        break
+                if conflict:
+                    continue
+                for h in cand["new_single_hops"]:
+                    hop_answer_map[_hop_pair_key(h)] = _norm_answer(str(h["answer"]))
+                selected_ids.add(cid)
+                selected_raw.append(cand)
+                progressed = True
+                break
+            hop_cursors[k] = cur
+        if not progressed:
+            break
+
+    # Split into disjoint eval_raw (n_cases) and cal_raw (cal_n), preserving hop balance
+    rng.shuffle(selected_raw)
+    eval_raw = selected_raw[: min(n_cases, len(selected_raw))]
+    cal_raw = selected_raw[len(eval_raw) : len(eval_raw) + cal_n]
+
+    # Build deduplicated atomic hop DB (`facts`) from eval_raw + cal_raw `new_single_hops`
+    mounted_hop_keys: Set[Tuple[str, str]] = set()
+    mounted_clozes: Set[str] = set()
+    facts: List[MQuAKEFact] = []
+    fact_seen: Set[Tuple[str, str, str]] = set()
+
+    def _infer_subj_from_hop(c_rw_list: Sequence[Dict[str, Any]], hop_idx: int, hop_dict: Dict[str, Any]) -> Tuple[str, str]:
+        if hop_idx < len(c_rw_list):
+            rw = c_rw_list[hop_idx]
+            subj = str(rw.get("subject", "")).strip()
+            rel = str(rw.get("relation_id", f"hop_{hop_idx}")).strip()
+            if subj:
+                return subj, rel
+        cloze = str(hop_dict.get("cloze", "")).strip()
+        subj = " ".join(cloze.split()[:3]).strip(" ,.?!") or "Entity"
+        return subj, f"hop_{hop_idx}"
+
+    for c in list(eval_raw) + list(cal_raw):
+        rw_list = c.get("requested_rewrite") or []
+        for hi, h in enumerate(c["new_single_hops"]):
+            cloze = str(h["cloze"]).strip()
+            q = str(h["question"]).strip()
+            ans = str(h["answer"]).strip()
+            aliases = tuple(str(a).strip() for a in (h.get("answer_alias") or []) if str(a).strip())
+            subj, rel = _infer_subj_from_hop(rw_list, hi, h)
+            hk = _hop_pair_key(h)
+            mounted_hop_keys.add(hk)
+            mounted_clozes.add(_norm_subj(cloze))
+
+            fkey = (_norm_subj(cloze), _norm_subj(q), _norm_answer(ans))
+            if fkey in fact_seen:
+                continue
+            fact_seen.add(fkey)
+            tr_qa = wrap_qa(q)
+            cal_qa = wrap_qa(f"Briefly answer: {q}")
+            ev_qa = wrap_qa(f"State the answer to: {q}")
+            facts.append(
+                MQuAKEFact(
+                    fact_id=f"mq_h_{len(facts)}",
+                    entity=subj,
+                    relation=rel,
+                    value=ans,
+                    cloze=cloze,
+                    question=q,
+                    world="MQuAKE",
+                    paraphrases=(f"{cloze} {ans}.",),
+                    eval_prompt=ev_qa,
+                    distractors=(),
+                    aliases=aliases,
+                    train_qa_prompts=(tr_qa,),
+                    cal_qa_prompts=(cal_qa,),
+                    eval_qa_prompts=(ev_qa,),
+                )
+            )
+
+    # Select OOD intermediate-hop cases: EVERY hop must be absent from mounted_hop_keys!
+    ood_cases_out: List[MQuAKECase] = []
+    ood_ids: Set[int] = set()
+    candidates_ood: List[Dict[str, Any]] = []
+    for k in hop_keys:
+        candidates_ood.extend(by_hops[k][hop_cursors[k] :])
+    rng.shuffle(candidates_ood)
+    for c in candidates_ood:
+        if len(ood_cases_out) >= n_ood_cases:
+            break
+        cid = int(c["case_id"])
+        if cid in selected_ids or cid in ood_ids:
+            continue
+        if any(_hop_pair_key(h) in mounted_hop_keys or _norm_subj(h["cloze"]) in mounted_clozes for h in c["new_single_hops"]):
+            continue
+        ood_ids.add(cid)
+        ood_cases_out.append(
+            MQuAKECase(
+                case_id=cid,
+                question=str(c["questions"][0]).strip(),
+                num_hops=len(c["new_single_hops"]),
+                orig_answer=str(c.get("answer", "")).strip(),
+                new_answer=str(c["new_answer"]).strip(),
+                new_answer_alias=tuple(str(a).strip() for a in (c.get("new_answer_alias") or []) if str(a).strip()),
+                gold_hops=tuple(dict(h) for h in c["new_single_hops"]),
+                is_ood=True,
+            )
+        )
+
+    def _to_case(c: Dict[str, Any]) -> MQuAKECase:
+        return MQuAKECase(
+            case_id=int(c["case_id"]),
+            question=str(c["questions"][0]).strip(),
+            num_hops=len(c["new_single_hops"]),
+            orig_answer=str(c.get("answer", "")).strip(),
+            new_answer=str(c["new_answer"]).strip(),
+            new_answer_alias=tuple(str(a).strip() for a in (c.get("new_answer_alias") or []) if str(a).strip()),
+            gold_hops=tuple(dict(h) for h in c["new_single_hops"]),
+            is_ood=False,
+        )
+
+    eval_cases = [_to_case(c) for c in eval_raw]
+    cal_cases = [_to_case(c) for c in cal_raw]
+
+    # Build L_cal / L_eval prose anchors from unused original (un-edited) single-hop sentences
+    l_pool: List[str] = []
+    for c in candidates_ood[:64]:
+        for h in c.get("single_hops") or []:
+            cl = str(h.get("cloze", "")).strip()
+            ans = str(h.get("answer", "")).strip()
+            if cl and ans:
+                l_pool.append(f"{cl} {ans}.")
+                break
+    if not l_pool:
+        l_pool = ["Paris is the capital of France.", "Tokyo is located in Japan."]
+    mid_l = max(1, len(l_pool) // 2)
+
+    ds: Dict[str, Any] = {
+        "benchmark": "MQuAKE-CF",
+        "path": str(p),
+        "seed": seed,
+        "facts": facts,
+        "eval_cases": eval_cases,
+        "cal_cases": cal_cases,
+        "ood_cases": ood_cases_out,
+        "l_cal_texts": l_pool[:mid_l],
+        "l_eval_texts": l_pool[mid_l:] or l_pool[:mid_l],
+        "_mounted_hop_keys": sorted([list(k) for k in mounted_hop_keys]),
+        "_mounted_clozes": sorted(mounted_clozes),
+    }
+    ds["audit"] = audit_mquake_disjointness(ds)
+    return ds
+
+
+def audit_mquake_disjointness(ds: Dict[str, Any]) -> Dict[str, Any]:
+    """Verify zero case overlap and zero mounted-hop leakage into OOD cases."""
+    eval_ids = {c.case_id for c in ds["eval_cases"]}
+    cal_ids = {c.case_id for c in ds["cal_cases"]}
+    ood_ids = {c.case_id for c in ds["ood_cases"]}
+    mounted_keys = {(k[0], k[1]) for k in ds["_mounted_hop_keys"]}
+    mounted_clozes = set(ds["_mounted_clozes"])
+
+    ood_hop_leaks = 0
+    for c in ds["ood_cases"]:
+        for h in c.gold_hops:
+            hk = (_norm_subj(str(h.get("cloze", ""))), _norm_subj(str(h.get("question", ""))))
+            if hk in mounted_keys or _norm_subj(str(h.get("cloze", ""))) in mounted_clozes:
+                ood_hop_leaks += 1
+
+    res = {
+        "eval_vs_cal_case_overlap": len(eval_ids & cal_ids),
+        "eval_vs_ood_case_overlap": len(eval_ids & ood_ids),
+        "cal_vs_ood_case_overlap": len(cal_ids & ood_ids),
+        "ood_hop_leakage": ood_hop_leaks,
+    }
+    res["all_clean"] = all(v == 0 for v in res.values())
+    return res

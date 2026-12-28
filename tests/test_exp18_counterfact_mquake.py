@@ -1,0 +1,379 @@
+"""CPU unit tests for Exp 18: CounterFact + MQuAKE-CF + CoreQueryDecomposer."""
+from __future__ import annotations
+
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any, Dict, List
+
+import numpy as np
+import pytest
+import torch
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from ccbg.bus_controller import BusReadResult
+from ccbg.decomposer import (
+    CoreQueryDecomposer,
+    parse_decomposer_output,
+    run_multihop_bus_query,
+)
+from ccbg.realworld_benchmarks import (
+    DEFAULT_COUNTERFACT_PATH,
+    DEFAULT_MQUAKE_PATH,
+    audit_mquake_disjointness,
+    audit_realworld_disjointness,
+    load_counterfact_benchmark,
+    load_mquake_benchmark,
+    match_answer_alias,
+)
+from scripts.run_exp18_counterfact_mquake import (
+    parse_args,
+    run_counterfact_exp18,
+    run_mquake_exp18,
+)
+from tests.test_library_and_splice import _NewlineAndSpecialToyTokenizer, _ToyCausalLM
+
+
+class _GenToyCausalLM(_ToyCausalLM):
+    """`_ToyCausalLM` extended with minimal greedy `.generate()` for CPU tests."""
+
+    @torch.no_grad()
+    def generate(
+        self,
+        input_ids: torch.Tensor,
+        max_new_tokens: int = 8,
+        do_sample: bool = False,
+        pad_token_id: int = 0,
+        eos_token_id: int | None = None,
+        **_kwargs: Any,
+    ) -> torch.Tensor:
+        out = input_ids.clone()
+        for _ in range(int(max_new_tokens)):
+            logits = self.forward(input_ids=out).logits[:, -1, :]
+            nxt = torch.argmax(logits, dim=-1, keepdim=True)
+            out = torch.cat([out, nxt], dim=1)
+            if eos_token_id is not None and int(nxt.item()) == int(eos_token_id):
+                break
+        return out
+
+
+def _make_gen_toy(seed: int = 0, vocab_size: int = 128, n_layers: int = 6, d: int = 16, d_ff: int = 32):
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    model = _GenToyCausalLM(vocab_size=vocab_size, n_layers=n_layers, d=d, d_ff=d_ff)
+    tok = _NewlineAndSpecialToyTokenizer(vocab_size=vocab_size)
+    return model, tok
+
+
+def _assert_no_nan_or_inf(obj: Any, path: str = "root") -> None:
+    if isinstance(obj, float):
+        assert math.isfinite(obj), f"Non-finite float at {path}: {obj}"
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            _assert_no_nan_or_inf(v, f"{path}.{k}")
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            _assert_no_nan_or_inf(v, f"{path}[{i}]")
+
+
+def test_real_counterfact_and_mquake_disjointness() -> None:
+    cf_path = Path(DEFAULT_COUNTERFACT_PATH)
+    mq_path = Path(DEFAULT_MQUAKE_PATH)
+    if not cf_path.exists() or not mq_path.exists():
+        pytest.skip("Cached CounterFact/MQuAKE datasets not present")
+
+    # 1. CounterFact real JSON parser & strict disjointness
+    cf_ds = load_counterfact_benchmark(
+        path=cf_path,
+        n_facts=100,
+        n_stored_rels=24,
+        n_ood=48,
+        n_unstored_rel=48,
+        n_neighborhood=48,
+        n_generation=32,
+        seed=7,
+    )
+    assert cf_ds["N"] == 100
+    assert len(cf_ds["stored_rels"]) == 24
+    assert len(cf_ds["unstored_rels"]) == 10
+    assert set(cf_ds["stored_rels"]).isdisjoint(set(cf_ds["unstored_rels"]))
+    assert len(cf_ds["ood_items"]) == 48
+    assert len(cf_ds["unstored_items"]) == 24
+    assert len(cf_ds["adv_lex_items"]) == 24
+    assert len(cf_ds["neighborhood_items"]) == 48
+    assert len(cf_ds["generation_prompts"]) == 32
+
+    audit_cf = audit_realworld_disjointness(cf_ds)
+    assert audit_cf["all_clean"] is True, f"CounterFact audit failed: {audit_cf}"
+
+    # Verify BOTH raw official paraphrase & clean paraphrase exist and differ
+    f0 = cf_ds["facts"][0]
+    assert f0.eval_paraphrase_raw
+    assert f0.eval_paraphrase_clean
+    assert f0.eval_paraphrase_raw != f0.eval_paraphrase_clean
+    assert f0.train_qa_prompts and f0.cal_qa_prompts and f0.eval_qa_prompts
+    assert set(f0.train_qa_prompts).isdisjoint(set(f0.cal_qa_prompts))
+    assert set(f0.train_qa_prompts).isdisjoint(set(f0.eval_qa_prompts))
+    assert set(f0.cal_qa_prompts).isdisjoint(set(f0.eval_qa_prompts))
+
+    # 2. MQuAKE-CF real JSON parser & strict disjointness
+    mq_ds = load_mquake_benchmark(
+        path=mq_path,
+        n_cases=60,
+        n_ood_cases=24,
+        max_hops=3,
+        seed=7,
+    )
+    assert len(mq_ds["eval_cases"]) == 60
+    assert len(mq_ds["ood_cases"]) == 24
+    assert len(mq_ds["facts"]) >= 60
+    hop_counts = {c.num_hops for c in mq_ds["eval_cases"]}
+    assert hop_counts == {2, 3}
+
+    audit_mq = audit_mquake_disjointness(mq_ds)
+    assert audit_mq["all_clean"] is True, f"MQuAKE audit failed: {audit_mq}"
+    assert audit_mq["ood_hop_leakage"] == 0
+
+
+def test_match_answer_alias() -> None:
+    assert match_answer_alias("United Kingdom", "United Kingdom") is True
+    assert match_answer_alias("the united kingdom.", "United Kingdom") is True
+    assert match_answer_alias("The answer is UK!", "United Kingdom", ["UK", "Britain"]) is True
+    assert match_answer_alias("Great Britain", "United Kingdom", ["Great Britain", "GB"]) is True
+    assert match_answer_alias("Republic of Indonesia", "Indonesia", ["IDN", "ID"]) is True
+    # Guard against short-alias false substring positives!
+    assert match_answer_alias("president", "Indonesia", ["id", "IDN"]) is False
+    assert match_answer_alias("France", "United Kingdom", ["UK", "Britain"]) is False
+    assert match_answer_alias("", "United Kingdom", ["UK"]) is False
+
+
+def test_core_query_decomposer_and_multihop_bus_query() -> None:
+    assert parse_decomposer_output("Subquery: Who wrote Dune?") == ("SUBQUERY", "Who wrote Dune?")
+    assert parse_decomposer_output("  - Final: Frank Herbert ") == ("FINAL", "Frank Herbert")
+    assert parse_decomposer_output("Final Answer: Paris") == ("FINAL", "Paris")
+    assert parse_decomposer_output("Sure! Next:\nSubquery 2: Where was he born?") == (
+        "SUBQUERY",
+        "Where was he born?",
+    )
+    assert parse_decomposer_output("I cannot parse this format")[0] == "INVALID"
+
+    # 1. 2-hop HIT -> HIT -> Final
+    responses_2h = iter([
+        "Subquery: Who is the citizen country of Fernando Santos?",
+        "Subquery: Who is head of state of United Kingdom?",
+        "Final: Emmerson Mnangagwa",
+    ])
+    dec2 = CoreQueryDecomposer(generate_fn=lambda _p: next(responses_2h))
+    answers = {
+        "Who is the citizen country of Fernando Santos?": "United Kingdom",
+        "Who is head of state of United Kingdom?": "Emmerson Mnangagwa",
+    }
+    tr2 = run_multihop_bus_query(
+        "Who is head of state of Fernando Santos's country?",
+        dec2,
+        lambda q: BusReadResult(status="HIT", query=q, value=answers[q], reason="verified_cartridge"),
+        max_hops=3,
+    )
+    assert tr2.status == "ANSWERED"
+    assert tr2.final_answer == "Emmerson Mnangagwa"
+    assert tr2.n_lookups == 2
+    assert tr2.decomposer_valid is True
+    assert [h.status for h in tr2.hops] == ["HIT", "HIT"]
+
+    # 2. 3-hop HIT -> HIT -> HIT -> Final (force_final fallback after max_hops=3)
+    responses_3h = iter([
+        "Subquery: What position does Kasper Schmeichel play?",
+        "Subquery: Which sport is power forward associated with?",
+        "Subquery: Which country was rugby created in?",
+        "Indonesia",
+    ])
+    dec3 = CoreQueryDecomposer(generate_fn=lambda _p: next(responses_3h))
+    ans3 = {
+        "What position does Kasper Schmeichel play?": "power forward",
+        "Which sport is power forward associated with?": "rugby",
+        "Which country was rugby created in?": "Indonesia",
+    }
+    tr3 = run_multihop_bus_query(
+        "Which country does Kasper Schmeichel's sport originate from?",
+        dec3,
+        lambda q: BusReadResult(status="HIT", query=q, value=ans3[q], reason="verified_cartridge"),
+        max_hops=3,
+    )
+    assert tr3.status == "ANSWERED"
+    assert tr3.final_answer == "Indonesia"
+    assert tr3.n_lookups == 3
+    assert [h.status for h in tr3.hops] == ["HIT", "HIT", "HIT"]
+
+    # 3. Intermediate OOD MISS aborts cleanly with "I don't know"
+    responses_miss = iter([
+        "Subquery: What is the citizenship of Unknown Person?",
+        "Subquery: Should not be reached",
+    ])
+    dec_m = CoreQueryDecomposer(generate_fn=lambda _p: next(responses_miss))
+    tr_m = run_multihop_bus_query(
+        "Who leads Unknown Person's country?",
+        dec_m,
+        lambda q: BusReadResult(status="MISS", query=q, reason="low_confidence_miss"),
+        max_hops=3,
+        stop_on_miss=True,
+    )
+    assert tr_m.status == "ABSTAINED"
+    assert tr_m.final_answer == "I don't know"
+    assert tr_m.miss_hop == 1
+    assert tr_m.n_lookups == 1
+
+    # 4. BYPASS falls back to bare frozen Core cleanly
+    responses_bp = iter([
+        "Subquery: What is the capital of France?",
+        "Final: Paris",
+    ])
+    dec_bp = CoreQueryDecomposer(
+        generate_fn=lambda _p: next(responses_bp),
+        bypass_generate_fn=lambda _q: "Paris",
+    )
+    tr_bp = run_multihop_bus_query(
+        "What is the capital of France?",
+        dec_bp,
+        lambda q: BusReadResult(status="BYPASS", query=q, reason="off_schema_bypass"),
+        max_hops=3,
+    )
+    assert tr_bp.status == "ANSWERED"
+    assert tr_bp.final_answer == "Paris"
+    assert tr_bp.hops[0].status == "BYPASS"
+    assert tr_bp.hops[0].value == "Paris"
+
+    # 5. Invalid decomposer output marks decomposer_valid=False
+    dec_inv = CoreQueryDecomposer(generate_fn=lambda _p: "gibberish output")
+    tr_inv = run_multihop_bus_query(
+        "Broken question?",
+        dec_inv,
+        lambda q: BusReadResult(status="HIT", query=q, value="X"),
+        max_hops=3,
+    )
+    assert tr_inv.status == "ERROR"
+    assert tr_inv.decomposer_valid is False
+
+
+def test_exp18_cli_help_and_toy_cpu_e2e(tmp_path: Path) -> None:
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "run_exp18_counterfact_mquake.py"), "--help"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    for flag in ("--part", "--cf-sizes", "--mlp-projs", "--mquake-n", "--mquake-ood-n", "--max-hops"):
+        assert flag in proc.stdout
+
+    # Build tiny synthetic CounterFact & MQuAKE JSON files (zero network, instant CPU smoke)
+    cf_rows: List[Dict[str, Any]] = []
+    rels = [("P103", "The mother tongue of {} is"), ("P27", "{} is a citizen of"), ("P30", "{} is in continent"), ("P19", "{} was born in")]
+    for i in range(40):
+        rel_id, tmpl = rels[i % len(rels)]
+        subj = f"Entity{i}"
+        cf_rows.append({
+            "case_id": i,
+            "pararel_idx": i,
+            "requested_rewrite": {
+                "prompt": tmpl,
+                "relation_id": rel_id,
+                "target_new": {"str": f"NewVal{i % 5}", "id": f"QN{i}"},
+                "target_true": {"str": f"TrueVal{i % 5}", "id": f"QT{i}"},
+                "subject": subj,
+            },
+            "paraphrase_prompts": [f"Random prefix sentence. {subj} raw paraphrase"],
+            "neighborhood_prompts": [f"NeighborEntity{i} shares relation"],
+            "attribute_prompts": [f"AttrEntity{i} attribute"],
+            "generation_prompts": [f"GenEntity{i} biography begins with"],
+        })
+    cf_file = tmp_path / "mini_cf.json"
+    cf_file.write_text(json.dumps(cf_rows), encoding="utf-8")
+
+    mq_rows: List[Dict[str, Any]] = []
+    for i in range(20):
+        n_h = 2 if i % 2 == 0 else 3
+        hops = [
+            {
+                "question": f"What is hop {h} of Subj{i}?",
+                "cloze": f"Subj{i} hop{h} is",
+                "answer": f"Mid{i}_{h}",
+                "answer_alias": [f"M{i}{h}"],
+            }
+            for h in range(n_h)
+        ]
+        mq_rows.append({
+            "case_id": i,
+            "requested_rewrite": [
+                {"subject": f"Subj{i}", "relation_id": f"R{h}", "prompt": f"Subj{i} hop{h} is"}
+                for h in range(n_h)
+            ],
+            "questions": [f"Multi-hop question {i}?"],
+            "answer": f"OrigAns{i}",
+            "answer_alias": [],
+            "new_answer": f"Mid{i}_{n_h - 1}",
+            "new_answer_alias": [f"M{i}{n_h - 1}"],
+            "new_single_hops": hops,
+            "single_hops": [{"cloze": f"Orig{i} is", "answer": f"Val{i}"}],
+        })
+    mq_file = tmp_path / "mini_mq.json"
+    mq_file.write_text(json.dumps(mq_rows), encoding="utf-8")
+
+    model, tok = _make_gen_toy(seed=7, vocab_size=128, n_layers=6, d=16, d_ff=32)
+    args = parse_args([
+        "--part", "all",
+        "--model", "toy-lm",
+        "--tag", "cpu_smoke",
+        "--cf-sizes", "8",
+        "--cf-eval-n", "6",
+        "--cf-n-stored-rels", "2",
+        "--mlp-projs", "down_only,gate_up_down",
+        "--rank-down", "18",
+        "--rank-gud", "6",
+        "--mquake-n", "4",
+        "--mquake-ood-n", "4",
+        "--mquake-arch", "gate_up_down",
+        "--mquake-rank", "6",
+        "--max-hops", "3",
+        "--epochs", "1",
+        "--max-steps", "2",
+        "--eff-batch", "4",
+        "--micro-batch", "2",
+        "--edit-target-steps", "2",
+        "--counterfact-path", str(cf_file),
+        "--mquake-path", str(mq_file),
+    ])
+
+    cf_rep = run_counterfact_exp18(model, tok, args)
+    _assert_no_nan_or_inf(cf_rep)
+    sz = cf_rep["sizes"]["8"]
+    assert sz["audit"]["all_clean"] is True
+    arms = sz["arms"]
+    for name in ("CCBG_down_only", "CCBG_gate_up_down", "LoRA_all_KL", "AlphaEdit", "RAG_BM25", "RAG_Dense"):
+        assert name in arms, f"Missing arm {name}"
+        assert arms[name]["restore_diff"] == 0.0
+    # Verify EXACT iso-parameter parity between down_only (r=18) and gate_up_down (r=6)!
+    assert arms["CCBG_down_only"]["n_params"] == arms["CCBG_gate_up_down"]["n_params"]
+
+    # Mock decomposer returning deterministic subquery/final sequence for MQuAKE CPU smoke
+    step_state = {"i": 0}
+    def _mock_gen(prompt: str) -> str:
+        if "Subquery 1:" in prompt:
+            return "Final: Mid0_1"
+        step_state["i"] += 1
+        return f"Subquery: What is hop 0 of Subj{step_state['i'] % 4}?"
+
+    mq_rep = run_mquake_exp18(
+        model,
+        tok,
+        args,
+        decomposer_override=CoreQueryDecomposer(generate_fn=_mock_gen),
+    )
+    _assert_no_nan_or_inf(mq_rep)
+    assert mq_rep["audit"]["all_clean"] is True
+    for name in ("bare_core", "ccbg_1pass", "ccbg_decomposer_bus", "rag_bm25_decomposer"):
+        assert name in mq_rep["arms"], f"Missing MQuAKE arm {name}"
+        assert mq_rep["arms"][name]["restore_diff"] == 0.0
+    assert "trace_examples" in mq_rep["arms"]["ccbg_decomposer_bus"]
