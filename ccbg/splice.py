@@ -323,6 +323,14 @@ def compute_splice_features(
         if li in m_raw:
             a_mean_map[li] = torch.as_tensor(m_raw[li], dtype=torch.float32, device=ldev)
 
+    use_mlp_u = False
+    if db_layers:
+        d_model = int(all_layers[db_layers[0]].mlp.down_proj.weight.shape[0])
+        d_ff = int(all_layers[db_layers[0]].mlp.down_proj.weight.shape[1])
+        use_mlp_u = (cartridge.metadata.get("key_space") == "mlp_u") or any(
+            K_train_map[li].shape[0] == d_model and d_model != d_ff for li in K_train_map
+        )
+
     seqs = [tokenizer.encode(p, add_special_tokens=True) for p in prompts]
     g_top1_list: List[float] = []
     delta_kl_list: List[float] = []
@@ -347,11 +355,20 @@ def compute_splice_features(
                 lens.append(len(s))
 
             act_buf: Dict[int, torch.Tensor] = {}
+            u_buf: Dict[int, torch.Tensor] = {}
             handles = []
             for li in db_layers:
                 def _pre(_m: Any, inp: Tuple[Any, ...], idx: int = li) -> None:
                     act_buf[idx] = inp[0].detach().float()
                 handles.append(all_layers[li].mlp.down_proj.register_forward_pre_hook(_pre))
+                if use_mlp_u and hasattr(all_layers[li].mlp, "up_proj"):
+                    def _pre_u(_m: Any, inp: Tuple[Any, ...], idx: int = li) -> None:
+                        u_buf[idx] = inp[0].detach().float()
+                    handles.append(all_layers[li].mlp.up_proj.register_forward_pre_hook(_pre_u))
+                elif use_mlp_u:
+                    def _pre_u_mlp(_m: Any, inp: Tuple[Any, ...], idx: int = li) -> None:
+                        u_buf[idx] = inp[0].detach().float()
+                    handles.append(all_layers[li].mlp.register_forward_pre_hook(_pre_u_mlp))
 
             try:
                 logits = model(input_ids=in_ids.to(dev), attention_mask=amask.to(dev)).logits
@@ -384,10 +401,16 @@ def compute_splice_features(
                     for li in db_layers:
                         a_t = act_buf[li][bi, :slen, :]  # (T, d_ff)
                         if li in K_train_map and K_train_map[li].shape[1] > 0:
-                            K_m = K_train_map[li]  # (d_ff, N_facts)
-                            a_mean = a_mean_map.get(li, torch.zeros(a_t.shape[-1], dtype=torch.float32, device=a_t.device))
-                            da = a_t - a_mean.unsqueeze(0)  # (T, d_ff)
-                            dK = K_m - a_mean.unsqueeze(1)  # (d_ff, N_facts)
+                            K_m = K_train_map[li]  # (key_dim, N_facts)
+                            if li in u_buf and K_m.shape[0] == u_buf[li].shape[-1]:
+                                k_vec = u_buf[li][bi, :slen, :]  # (T, d_model)
+                            else:
+                                k_vec = a_t  # (T, d_ff)
+                            a_mean = a_mean_map.get(li)
+                            if a_mean is None or a_mean.shape[0] != k_vec.shape[-1]:
+                                a_mean = torch.zeros(k_vec.shape[-1], dtype=torch.float32, device=k_vec.device)
+                            da = k_vec - a_mean.unsqueeze(0)  # (T, key_dim)
+                            dK = K_m - a_mean.unsqueeze(1)  # (key_dim, N_facts)
                             da_n = da / torch.linalg.norm(da, dim=-1, keepdim=True).clamp(min=1e-8)
                             dK_n = dK / torch.linalg.norm(dK, dim=0, keepdim=True).clamp(min=1e-8)
                             cos_mat = torch.clamp(da_n @ dK_n, min=0.0)  # (T, N_facts)

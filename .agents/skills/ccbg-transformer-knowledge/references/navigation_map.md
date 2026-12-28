@@ -5,18 +5,19 @@ Reference sheet for working with **Core–Cartridge–Bus–Gate (CCBG)** and na
 ## 1. Three Core CCBG Equations
 
 ### A. Cartridge Compilation Objective & Key Similarity (`s_key`)
-On profiled mid-layers `ℓ ∈ L_bind`, freeze the Core and optimize low-rank factors `ΔW_down^(ℓ) = B^(ℓ) A^(ℓ)` (`r=16` default, scaled by `sqrt(16 / r)`):
+On profiled mid-layers `ℓ ∈ L_bind`, freeze the Core and optimize low-rank factors across MLP projections (**default `arch="gate_up_down"`: `gate_proj + up_proj + down_proj`**, 0% attention touched; `up_down` / `down_only` optional via `--arch`), scaled by `sqrt(16 / r) / sqrt(#projs)`:
 
 ```text
 L = L_val-CE(y_ans + "\n" | x_train)
   + λ_KL  · D_KL(p_core(· | x_prose) || p_spliced(· | x_prose))
-  + λ_neg · mean_ℓ ||ΔW_down^(ℓ) · a^(ℓ)(x_neg)||_2^2
+  + λ_neg · mean_{ℓ,p} ||ΔW_p^(ℓ) · a_p^(ℓ)(x_neg)||_2^2
 ```
 
 - **Value-masked CE** supervises only `" " + value + "\n"` so prompt templates are not memorized.
 - **KL anchor** evaluates the last `16` tokens across prose and all reasoning subtypes (`ppl× ≈ 1.00`).
 - **Negative-relation anchor** suppresses cartridge activation on `(known_entity, unstored_relation)` and `CAL_NULL` prompts.
-- **`s_key(x)`** measures cosine similarity between query activation `a(ent_pos)` and compile-time `K_train` entity activations (never evaluated against itself).
+- **`s_key(x)`** measures cosine similarity between query activation at `ent_pos` and compile-time `K_train` entity activations (never evaluated against itself). For `gate_up_down` / `up_down`, `K_train` is captured at the **pre-MLP residual input `mlp_u`** (dim `d`, `~5.4×` smaller than `d_ff` and invariant to `gate_proj`/`up_proj` edits); `down_only` retains `mlp_act` (dim `d_ff`) for legacy v1 `.pt` compatibility.
+- **Iso-param `exp15 minimal3k` (`Qwen2.5-0.5B`, `N=3,072`, `518,400` params):** `gate_up_down (r=6)` reaches **`0.686`** unseen recall vs `up_down (r=9)` `0.568` vs `down_only (r=18)` `0.211` (**+47.6 pp**, `1.0065×` ungated prose `ppl×`, `0.0` exact restore diff).
 
 ### B. Two-Stage Gate (Ingress `g_rel` + Egress `c_DB`) & Platt Calibration
 A cartridge mounts reversibly as `W_down^(ℓ) ← W_down^(ℓ) + γ · g_rel(x) · ΔW_down^(ℓ)`:

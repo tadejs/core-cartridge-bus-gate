@@ -39,9 +39,12 @@ from .library import (
     diagnose_model_lesion,
 )
 from .operators import (
+    DEFAULT_CARTRIDGE_ARCH,
     DBCartridge,
+    MLP_ARCH_PROJS,
     build_value_masked_kl_mlp_db,
     snapshot_mlp_down_weights,
+    snapshot_mlp_weights,
     transplant_db,
 )
 from .splice import (
@@ -199,28 +202,40 @@ def save_cartridge(
     for k in ("K_train", "a_anchor_mean"):
         if isinstance(meta.get(k), dict):
             meta[k] = {int(li): torch.as_tensor(v).detach().cpu() for li, v in meta[k].items()}
-    payload = {
-        "format_version": "ccbg_cartridge_v1",
+    has_proj_deltas = bool(cartridge.proj_deltas)
+    payload: Dict[str, Any] = {
+        "format_version": "ccbg_cartridge_v2" if has_proj_deltas else "ccbg_cartridge_v1",
         "name": cartridge.name,
         "method": cartridge.method,
         "layers": [int(li) for li in cartridge.layers],
         "deltas": {int(li): v.detach().cpu() for li, v in cartridge.deltas.items()},
         "metadata": meta,
     }
+    if has_proj_deltas:
+        payload["proj_deltas"] = {
+            int(li): {str(pr): v.detach().cpu() for pr, v in pmap.items()}
+            for li, pmap in cartridge.proj_deltas.items()
+        }
     torch.save(payload, p)
     return p
 
 
 def load_cartridge(path: Union[str, Path]) -> DBCartridge:
-    """Load a saved DBCartridge `.pt` artifact."""
+    """Load a saved DBCartridge `.pt` artifact (supports v1 down_only and v2 multi-proj)."""
     p = Path(path)
     payload = torch.load(p, map_location="cpu", weights_only=False)
+    raw_pd = payload.get("proj_deltas") or {}
+    proj_deltas = {
+        int(li): {str(pr): v for pr, v in pmap.items()}
+        for li, pmap in raw_pd.items()
+    }
     return DBCartridge(
         name=str(payload["name"]),
         method=str(payload["method"]),
         layers=[int(li) for li in payload["layers"]],
         deltas={int(li): v for li, v in payload["deltas"].items()},
         metadata=dict(payload.get("metadata", {})),
+        proj_deltas=proj_deltas,
     )
 
 
@@ -360,6 +375,7 @@ def compile_facts_db(
     db_layers: Optional[Sequence[int]] = None,
     bench: Optional[Dict[str, Any]] = None,
     name: str = "custom_blb_db",
+    arch: str = DEFAULT_CARTRIDGE_ARCH,
     rank: int = 16,
     epochs: int = 10,
     lr: float = 2.5e-3,
@@ -394,6 +410,7 @@ def compile_facts_db(
         supervise_stop_token=supervise_stop_token,
         anchors_per_step=anchors_per_step,
         name=name,
+        arch=arch,
         rank=rank,
         epochs=epochs,
         lr=lr,
@@ -406,6 +423,8 @@ def compile_facts_db(
     info = {
         "name": cart.name,
         "method": cart.method,
+        "arch": cart.metadata.get("arch", arch),
+        "target_projs": list(cart.target_projs),
         "n_facts": len(facts),
         "layers": list(cart.layers),
         "qa_source": cart.metadata.get("qa_source"),
@@ -478,7 +497,7 @@ def run_swap(
     ca = load_cartridge(cart_a) if isinstance(cart_a, (str, Path)) else cart_a
     cb = load_cartridge(cart_b) if isinstance(cart_b, (str, Path)) else cart_b
     dev = get_model_device(model)
-    snap_before = snapshot_mlp_down_weights(model)
+    snap_before = snapshot_mlp_weights(model)
 
     def _gen_all() -> List[str]:
         outs: List[str] = []
@@ -498,10 +517,11 @@ def run_swap(
         out_b = _gen_all()
     bare_after = _gen_all()
 
-    snap_after = snapshot_mlp_down_weights(model)
+    snap_after = snapshot_mlp_weights(model)
     max_restore_diff = max(
-        float(torch.max(torch.abs(snap_after[li] - snap_before[li])).item())
+        float(torch.max(torch.abs(snap_after[li][pr] - snap_before[li][pr])).item())
         for li in snap_before
+        for pr in snap_before[li]
     )
     restored_ok = bool(max_restore_diff <= float(verify_restore_tol))
     outputs_identical_bare = (bare_before == bare_after)
@@ -582,6 +602,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cp.add_argument("--out", required=True, help="Output cartridge .pt path")
     p_cp.add_argument("--name", default="custom_blb_db")
     p_cp.add_argument("--db-layers", default=None, help="Comma-separated mid-layer indices")
+    p_cp.add_argument("--arch", default=DEFAULT_CARTRIDGE_ARCH, choices=list(MLP_ARCH_PROJS.keys()))
     p_cp.add_argument("--rank", type=int, default=16)
     p_cp.add_argument("--epochs", type=int, default=10)
     p_cp.add_argument("--lr", type=float, default=2.5e-3)
@@ -640,7 +661,7 @@ def main(
         dl = [int(x) for x in args.db_layers.split(",") if x.strip()] if args.db_layers else None
         _, out = compile_facts_db(
             model, tok, facts, out_path=args.out, db_layers=dl, name=args.name,
-            rank=args.rank, epochs=args.epochs, lr=args.lr, kl_weight=args.kl_weight,
+            arch=args.arch, rank=args.rank, epochs=args.epochs, lr=args.lr, kl_weight=args.kl_weight,
             null_act_weight=args.null_act_weight, batch_size=args.batch_size,
             supervise_stop_token=(not args.no_stop_token), mini=args.mini,
         )

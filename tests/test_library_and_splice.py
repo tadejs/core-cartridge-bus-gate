@@ -46,6 +46,7 @@ from ccbg.operators import (
     abstain_or_answer,
     build_value_masked_kl_mlp_db,
     snapshot_mlp_down_weights,
+    snapshot_mlp_weights,
 )
 from ccbg.splice import (
     Axis1Gate,
@@ -328,8 +329,11 @@ def test_metadata_free_s_key_invariance_and_spliced_restoration() -> None:
         rank=4, epochs=2, lr=1e-3,
     )
     assert "K_train" in cart.metadata and "a_anchor_mean" in cart.metadata
-    assert cart.metadata["K_train"][2].shape == (32, len(facts))
-    assert cart.metadata["a_anchor_mean"][2].shape == (32,)
+    assert cart.metadata["arch"] == "gate_up_down"
+    assert cart.metadata["key_space"] == "mlp_u"
+    assert set(cart.proj_deltas[2].keys()) == {"gate_proj", "up_proj", "down_proj"}
+    assert cart.metadata["K_train"][2].shape == (16, len(facts))
+    assert cart.metadata["a_anchor_mean"][2].shape == (16,)
 
     prompts = ["Question: Which league is Varia in?\nAnswer:", "Question: Which league is Zelvar in?\nAnswer:"]
     cache = cache_core_outputs(model, tok, prompts, axis1_layers=(1, 3, 4))
@@ -341,14 +345,15 @@ def test_metadata_free_s_key_invariance_and_spliced_restoration() -> None:
         method="opaque",
         layers=list(cart.layers),
         deltas={k: v.clone() for k, v in cart.deltas.items()},
+        proj_deltas={k: {pr: v.clone() for pr, v in pmap.items()} for k, pmap in cart.proj_deltas.items()},
         metadata={"K_train": cart.metadata["K_train"], "a_anchor_mean": cart.metadata["a_anchor_mean"]},
     )
     feats2 = compute_splice_features(model, tok, cart_stripped, prompts, cache, attach_cartridge=True)
     assert np.allclose(feats1["s_key"], feats2["s_key"], atol=1e-6)
     assert np.all(feats1["s_key"] >= 0.0)
 
-    # Exact weight restoration check (<= 1e-6)
-    snap = snapshot_mlp_down_weights(model)
+    # Exact weight restoration check (<= 1e-6) across all 3 MLP projections
+    snap = snapshot_mlp_weights(model)
     ax1 = Axis1Gate(layers=[1, 3, 4], scaler=StandardScaler().fit(np.random.randn(6, 3 * 32)), clf=LogisticRegression().fit(np.random.randn(6, 3 * 32), [0, 0, 0, 1, 1, 1]))
     sc_2a = StandardScaler().fit([[0, 0, 0], [5, 4, 3]])
     clf_2a = LogisticRegression().fit(sc_2a.transform([[0, 0, 0], [5, 4, 3]]), [0, 1])
@@ -359,9 +364,10 @@ def test_metadata_free_s_key_invariance_and_spliced_restoration() -> None:
 
     with spliced.attached(scale=1.0):
         _ = model(input_ids=torch.tensor([[1, 5, 6]]))
-    for li, w_orig in snap.items():
-        diff = torch.max(torch.abs(model.model.layers[li].mlp.down_proj.weight - w_orig)).item()
-        assert diff <= 1e-6
+    for li, pmap in snap.items():
+        for pr, w_orig in pmap.items():
+            diff = torch.max(torch.abs(getattr(model.model.layers[li].mlp, pr).weight - w_orig)).item()
+            assert diff == 0.0
 
     # Check query_with_uncertainty + abstain_or_answer chat template support
     res_q = query_with_uncertainty(spliced, tok, prompts[0], cot_bus=False)
