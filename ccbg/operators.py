@@ -494,6 +494,8 @@ def build_kv_ridge_db(
             loss = F.cross_entropy(logits.unsqueeze(0), torch.tensor([first_v])) + 0.05 * (delta_v ** 2).sum()
             loss.backward()
             opt.step()
+            from ccbg.env import xla_mark_step
+            xla_mark_step(loss.device)
 
         vals_last.append(delta_v.detach().reshape(-1) * float(step_scale))
 
@@ -635,11 +637,14 @@ def build_mlp_db_cartridge(
                     idx_a = int(rng.integers(0, len(core_anchor)))
                     c_ids, c_probs = core_anchor[idx_a]
                     c_logp = F.log_softmax(model(input_ids=c_ids).logits[:, -1, :].float(), dim=-1)
-                    kl = F.kl_div(c_logp, c_probs, reduction="batchmean")
+                    from ccbg.env import safe_kl_div
+                    kl = safe_kl_div(c_logp, c_probs, reduction="batchmean")
                     loss = loss + float(core_reg_weight) * kl
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(params, 1.0)
                 opt.step()
+                from ccbg.env import xla_mark_step
+                xla_mark_step(loss.device)
                 ep_loss += float(loss.item())
                 n_batches += 1
             losses.append(ep_loss / max(1, n_batches))
@@ -1045,7 +1050,8 @@ def build_value_masked_kl_mlp_db(
                     if kl_weight > 0.0:
                         a_probs = torch.stack([anchors[int(ai)][1] for ai in a_idxs], dim=0).to(last_logits.device)
                         lp = F.log_softmax(last_logits, dim=-1)
-                        kl_tot = F.kl_div(lp, a_probs, reduction="batchmean")
+                        from ccbg.env import safe_kl_div
+                        kl_tot = safe_kl_div(lp, a_probs, reduction="batchmean")
                         aux_loss = aux_loss + float(kl_weight) * kl_tot
 
                     if need_null_l2:
@@ -1058,10 +1064,14 @@ def build_value_masked_kl_mlp_db(
 
                     aux_loss.backward()
                     null_delta_buf.clear()
+                    from ccbg.env import xla_mark_step
+                    xla_mark_step(last_logits.device)
                     del last_logits, aux_loss
 
                 _clip_grad_norm_multi_device(params, 1.0)
                 opt.step()
+                from ccbg.env import xla_mark_step
+                xla_mark_step(params[0].device)
                 nb += 1
             losses.append(ep_loss / max(1, nb))
     finally:

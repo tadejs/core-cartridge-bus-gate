@@ -280,13 +280,67 @@ def _build_safe_max_memory(
     return max_memory, eligible
 
 
+def _try_get_xla_device() -> Any | None:
+    """Return the active torch_xla device if torch_xla is installed and initialized for TPU/XLA."""
+    try:
+        import torch_xla.core.xla_model as xm  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    try:
+        return xm.xla_device()
+    except Exception:
+        return None
+
+
+def is_xla_device(device: Any) -> bool:
+    """Return True if `device` refers to an XLA/TPU device."""
+    return device is not None and str(device).startswith("xla")
+
+
+def xla_mark_step(device: Any = None) -> None:
+    """Flush pending lazy XLA graph computations (no-op on CPU/CUDA/ROCm/MPS)."""
+    if device is not None and not is_xla_device(device):
+        return
+    if "torch_xla" not in sys.modules:
+        return
+    try:
+        import torch_xla.core.xla_model as xm  # type: ignore[import-not-found]
+
+        xm.mark_step()
+    except Exception:
+        pass
+
+
+def safe_kl_div(log_q: Any, p: Any, *, reduction: str = "batchmean") -> Any:
+    """Autograd-safe forward KL(p || q) using primitive ops (avoids XLA aten::kl_div fallback).
+
+    Matches `F.kl_div(log_q, p, reduction=reduction)` for probability tensor `p >= 0`.
+    """
+    import torch
+
+    p_f = p.to(dtype=log_q.dtype, device=log_q.device)
+    log_p = torch.log(p_f.clamp_min(1e-30))
+    term = torch.where(p_f > 0, p_f * (log_p - log_q), torch.zeros_like(log_q))
+    total = term.sum()
+    if reduction == "sum":
+        return total
+    if reduction == "batchmean":
+        denom = max(1, int(log_q.shape[0])) if log_q.ndim >= 2 else 1
+        return total / denom
+    if reduction == "mean":
+        return term.mean()
+    raise ValueError(f"Unsupported reduction={reduction!r}")
+
+
 def configure_cpu_env(num_threads: int = 12, *, device: str = "auto") -> str:
-    """Configure compute environment (CUDA, ROCm, Apple MPS, or CPU) and cache directories."""
+    """Configure compute environment (CUDA, ROCm, XLA/TPU, Apple MPS, or CPU) and cache directories."""
     req = os.environ.get("RCORE_DEVICE", device).lower()
     if req == "cpu":
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
         os.environ["ROCR_VISIBLE_DEVICES"] = ""
         os.environ["HIP_VISIBLE_DEVICES"] = ""
+    elif req.startswith("xla") or req == "tpu":
+        os.environ.setdefault("PJRT_DEVICE", "TPU")
     elif sys.platform.startswith("linux") and Path("/dev/kfd").exists():
         # ROCm consumer GPUs (e.g. RX 6800 XT / gfx1030) require gfx override unless set.
         os.environ.setdefault("HSA_OVERRIDE_GFX_VERSION", "10.3.0")
@@ -308,6 +362,10 @@ def configure_cpu_env(num_threads: int = 12, *, device: str = "auto") -> str:
     )
     if req == "cpu":
         return "cpu"
+    if req.startswith("xla") or req == "tpu":
+        if _try_get_xla_device() is not None:
+            return "xla"
+        raise RuntimeError(f"Requested device={req!r}, but torch_xla is unavailable or failed to initialize.")
     if req.startswith("cuda") and torch.cuda.is_available():
         return req
     if req == "mps" and mps_available:
@@ -321,6 +379,8 @@ def configure_cpu_env(num_threads: int = 12, *, device: str = "auto") -> str:
                 best = max(pool, key=lambda g: g["free_bytes"])
                 return f"cuda:{best['index']}"
             return "cuda:0"
+        if _try_get_xla_device() is not None:
+            return "xla"
         if mps_available:
             return "mps"
     return "cpu"
@@ -399,7 +459,13 @@ def load_model_and_tokenizer(
             low_cpu_mem_usage=True,
             attn_implementation="eager",
         )
-        model.to(target_device)
+        if target_device == "xla":
+            xla_dev = _try_get_xla_device()
+            if xla_dev is None:
+                raise RuntimeError("target_device='xla' but torch_xla device is unavailable.")
+            model.to(xla_dev)
+        else:
+            model.to(target_device)
     model.eval()
     for p in model.parameters():
         p.requires_grad_(False)

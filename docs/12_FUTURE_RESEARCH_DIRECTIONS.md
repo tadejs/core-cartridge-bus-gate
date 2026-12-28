@@ -1,6 +1,13 @@
-# Future Research Directions (Spun Out from CCBG)
+# Future Research Directions & Roadmap (CCBG)
 
-This memo captures two standalone research directions that emerged during the **Core–Cartridge–Bus–Gate (CCBG)** workstream but are independent of cartridge compilation, two-pass Bus handoff, and the runtime Gate. Separating them keeps the main CCBG specification focused while preserving the seed results, exact file pointers, and concrete next experiments.
+This roadmap captures both the **next-generation CCBG architecture track** (universal, base-model-agnostic composable cartridges) and **two standalone research spinoffs** that emerged during the Core–Cartridge–Bus–Gate (CCBG) workstream. Separating them from the core v3/v4 runtime spec keeps the main CCBG documentation focused while preserving verified seed results, exact file pointers, architectural invariants, and concrete milestone-gated project plans.
+
+| # | Track | Kind | Target Output / Milestone |
+| :---: | :--- | :--- | :--- |
+| **1** | **Low-Dimensional Causal Subspaces & Address-vs.-Contents** | Standalone MI study | Multi-template DAS & rank-gap paper |
+| **2** | **Forward-Only Transformer Diagnostic & Circuit-Atlas Toolkit** | Standalone systems paper | *"Transformer MRI: A Forward-Only Fault Atlas"* |
+| **3** | **Universal, Composable "Lego" Cartridges (Plato's Key + Chip-Select Backplane)** | Next-gen CCBG architecture | Phases 0–4 (`exp19`–`exp22`) |
+| **4** | **Decoupled Causal Tap Depths (`l_key < l_rel < L_write`)** | CCBG gating & sharding upgrade | 1-pass decoupled-tap ablation & multi-shard routing |
 
 ---
 
@@ -66,3 +73,184 @@ The `Pullback` / `Local-L2` / `Loudness` channel scoring laws, contrastive carvi
    - Catching **corrupted LoRA merges** or unintended attention drift
    - Detecting **MoE router collapse** or **silent GPU bit-flips / numerical overflow** (`fp16` vs. `bf16`)
    - Cross-referencing with upstream terminology from Shonu Sengupta (`ParkingSoman/Cale_Experimentation`, 2026)
+
+---
+
+## 3. Universal, Composable "Lego" Cartridges via Plato's Key & CCBG Chip-Select Backplane
+
+> **Source Plan:** Synthesized from *CCBG Universal Lego Cartridges Plan* (`Google Doc 1BCnNsozG2pp2G9ISFjyN9G5xVXvr2s8W`) and aligned to the existing `ccbg/` runtime (`PreBandIngressGate`, `LocalMidBandEgress`, `DBCartridge`, `ccbg/bus_controller.py`, `ccbg/operators.py`).
+
+### Objective & Strategic Motivation
+Evolve **Core–Cartridge–Bus–Gate (CCBG)** from model-bound mid-layer weight patches into a **base-model-agnostic, composable parametric memory system** with two core capabilities:
+1. **Compile-Once, Transfer-Anywhere Cartridges (Plato's Key):** Knowledge Cartridges are compiled once on a source model (or canonical space $\mathcal{Z}$) and transferred across base models via closed-form residual-stream rotations, without retraining per base model.
+2. **Plug-and-Play Composition (Token-Level Chip-Select Backplane):** Independently compiled (and optionally rotated) Cartridges snap together like Lego inside a per-token chip-select backplane, composing dynamically across multi-hop queries inside the Transformer decoding loop via CCBG's 1-pass **Gate + Scoped Memory-Bus** (`HIT / MISS / BYPASS`).
+
+### Core Architectural Invariants (Must Preserve Across All Phases)
+- **0% Self-Attention Modified:** Base model remains frozen as the reasoning Core.
+- **Parallel-Branch Execution:** All cartridges run in parallel ($\gamma \in \{0, 1\}$), guaranteeing exact zero-drift restoration (`max_restore_diff == 0.0` in `fp16`/`bf16`).
+- **Strict Zero-Leakage Splits:** All evaluations enforce disjoint Train / Cal / Eval phrasing templates and zero 3-character prefix overlap across mounted entities, `OOD_SYNTH`, and `CAL_NULL` (`ccbg.benchmarks.audit_zero_overlap`).
+- **Non-Terminating Bus Semantics:** Missing facts emit typed `MISS(slot)` records back to the Core rather than hard-aborting turns (`ccbg/bus_controller.py`).
+
+### Milestone Overview & Phase Gating
+
+```mermaid
+flowchart LR
+    P0["Phase 0: Parallel Mini-SwiGLU Sidecar (exp19)"]
+    P1["Phase 1: Plato's Key Alignment (ModelProfile v2)"]
+    P2["Phase 2: Zero-Shot Gate & Cartridge Rotation (exp20)"]
+    P3["Phase 3: Token-Level Chip-Select Backplane (exp21)"]
+    P4["Phase 4 (Stretch): Latent Recirculation Bus (exp22)"]
+
+    P0 -->|"MCQ=1.0, L_pplx<=1.05, Abstention=1.0"| P1
+    P1 -->|"Functional layer map + plato_key.pt"| P2
+    P2 -->|"Gate AUROC>=0.95, MCQ>=0.70 / 0.95"| P3
+    P3 -->|"Multi-hop>=0.80, Bleed=0%, M=16 OOD=1.0"| P4
+```
+
+---
+
+### Phase 0: Parallel Mini-SwiGLU Sidecar (Single-Model Parity)
+
+**Why:** Standard `gate_up_down` LoRA couples into the host model's axis-aligned, permuted MLP interior ($\mathbb{R}^{d_{\text{ff}}}$), which cannot be transferred via a residual-stream rotation. Moving the cartridge into a **parallel residual-to-residual mini-SwiGLU sidecar** with its own private hidden width $d_{\text{cart}}$ makes the entire nonlinear cartridge rotation-equivariant and $d_{\text{ff}}$-agnostic.
+
+**Technical Specification:**
+- **Tap Point:** Pre-norm raw residual stream $h^{(\ell)} \in \mathbb{R}^d$ (before `post_attention_layernorm`, avoiding per-model axis-wise RMSNorm rescaling).
+- **Forward Pass:**
+  $$\Delta h^{(\ell)} = \gamma \cdot g_{\text{rel\_pre}}\!\big(h^{(L_{\text{pre}})}\big) \cdot W_{\text{down}}^{\text{cart}} \Big(\operatorname{SiLU}\!\big(W_{\text{gate}}^{\text{cart}} h^{(\ell)} + b_{\text{gate}}\big) \odot \big(W_{\text{up}}^{\text{cart}} h^{(\ell)} + b_{\text{up}}\big)\Big)$$
+- **Default Width:** $d_{\text{cart}} \in \{48, 64\}$ across the profiled mid-layer band $\mathcal{L}_{\text{bind}}$.
+- **Training Objective:** Reuse CCBG Eq. (1) from `ccbg/operators.py` (value-masked CE + KL prose anchor $\lambda_{\text{KL}} = 3.5$ + negative-relation anchor $\lambda_{\text{neg}} = 0.08$).
+
+**Deliverables & Tasks:**
+1. Implement `ParallelSwiGLUSidecar` in `ccbg/sidecar.py` matching existing cartridge hooks (`gamma`, `PreBandIngressGate` / `g_rel_pre`, `LocalMidBandEgress` telemetry, exact zero-drift unmount).
+2. Add `scripts/run_exp19_sidecar_parity.py` benchmarking `ParallelSwiGLUSidecar` ($d_{\text{cart}} \in \{48, 64\}$) head-to-head against `W_down`-only CCBG (`exp15`) and `gate_up_down` LoRA (`exp16`) on `Qwen2.5-0.5B-Instruct` and `Qwen2.5-1.5B-Instruct`.
+
+**Go / No-Go Gate:**
+- **Pass:** Unseen MCQ $= 1.000$, greedy recall $\ge$ `W_down` CCBG, `L_pplx` $\le 1.05$, and 1-pass Gate out-of-scope abstention $= 1.000$ across `OOD_SYNTH`, `OLD_WORLD`, and Pool 5.
+
+---
+
+### Phase 1: Plato's Key Alignment (`ModelProfile` v2)
+
+**Why:** Compute a one-time affine-orthogonal map between base models' pre-norm residual streams so any cartridge compiled on Model $A$ (or canonical space $\mathcal{Z}$) can be rotated onto Model $B$.
+
+**Technical Specification:**
+- **Alignment Map:** Between source model $A$ ($\mathbb{R}^{d_A}$) and target model $B$ ($\mathbb{R}^{d_B}$), fit:
+  $$h_B \approx \mu_B + s R (h_A - \mu_A)$$
+  using SVD / Orthogonal Procrustes (when $d_A = d_B$) or rectangular Procrustes / reduced-rank orthogonal projection (when $d_A \neq d_B$, e.g., `Qwen2.5-0.5B` $d = 896 \to$ `Qwen2.5-1.5B` $d = 1536$).
+- **Anchor Layer Selection:** Select $(\ell_A, \ell_B)$ by **functional transfer accuracy** on a small held-out probe set (do *not* rely on CKA alone).
+- **Calibration Corpus:** `512–2,048` tokens of diverse prose + generic entity-relation templates, strictly disjoint from any cartridge facts.
+
+**Deliverables & Tasks:**
+1. Implement `ccbg/alignment.py` with `fit_plato_key(core_a, core_b, cal_texts)` returning `(R, s, mu_a, mu_b, layer_map)`.
+2. Persist the alignment artifact inside `ModelProfile` v2 (`profiles/<model_id>/plato_key.pt`).
+3. Validate same-tokenizer transfer first (`Qwen2.5-0.5B` $\leftrightarrow$ `Qwen2.5-1.5B` $\leftrightarrow$ `Qwen2.5-3B`), then cross-family transfer (`Qwen2.5-1.5B` $\leftrightarrow$ `Llama-3.2-1B` / `SmolLM2-1.7B`).
+
+**Go / No-Go Gate:**
+- **Pass:** Reproducible functional layer pairing with held-out probe transfer above random/identity baselines on same-family pairs, and clean serialization/deserialization in `profiles/<model_id>/plato_key.pt`.
+
+---
+
+### Phase 2: Zero-Shot Gate & Cartridge Rotation (`exp20_plato_transfer`)
+
+**Why:** Test whether both the epistemic Gate and the factual payload transfer across base models without retraining.
+
+**Closed-Form Rotation Equations:**
+Given $h_B \approx \mu_B + s R (h_A - \mu_A)$:
+- **Ingress Gate (`PreBandIngressGate`):** $\tilde{w}_{\text{rel}} = s^{-1} R w_{\text{rel}}$, with bias shift absorbing $\mu_A, \mu_B$.
+- **Key Index ($K_{\text{train}}$):** Rotate raw / Johnson-Lindenstrauss keys via $R$ before 1-bit sign quantization.
+- **Sidecar Weights:**
+  $$\tilde{W}_{\text{gate}} = s^{-1} W_{\text{gate}}^{\text{cart}} R^\top, \qquad \tilde{W}_{\text{up}} = s^{-1} W_{\text{up}}^{\text{cart}} R^\top, \qquad \tilde{W}_{\text{down}} = s R \, W_{\text{down}}^{\text{cart}}$$
+  absorbing $(\mu_A, \mu_B)$ into $\tilde{b}_{\text{gate}}, \tilde{b}_{\text{up}}$.
+
+**Experimental Stages (`scripts/run_exp20_plato_transfer.py`):**
+1. **Stage 2A (Gate-Only Zero-Shot):** Rotate `PreBandIngressGate` and `K_train` from `Qwen2.5-0.5B` to `Qwen2.5-1.5B`. Measure RF/EF `AUROC` and `s_key` OOD separation.
+2. **Stage 2B (Full Cartridge Zero-Shot):** Rotate the full `ParallelSwiGLUSidecar` (`world_a.pt`) onto `Qwen2.5-1.5B` with **0 gradient steps**. Measure unseen MCQ, greedy recall, `L_pplx`, and 1-pass Gate abstention.
+3. **Stage 2C (Fast Snap Fallback):** If zero-shot verbatim recall plateaus at ~70–75% (expected Plato's Key ceiling), evaluate a lightweight **target-only snap** (closed-form ridge or $\le 5$ gradient steps on $W_{\text{down}}^{\text{cart}}$ only) to recover 95–100% verbatim recall.
+
+**Go / No-Go Gate:**
+- **Pass:** Zero-shot Gate `AUROC` $\ge 0.95$; zero-shot Payload MCQ $\ge 0.70$ (or $\ge 0.95$ after 5-step snap) with `L_pplx` $\le 1.05$.
+
+---
+
+### Phase 3: Token-Level Chip-Select Backplane (`exp21_lego_backplane`)
+
+**Why:** Enable $M$ independently compiled (and optionally rotated) cartridges to snap together and compose across multi-hop queries inside the autoregressive decoding loop—with zero joint training and zero weight merging.
+
+**Technical Specification:**
+- **Stacked Ingress Matrix:** Stack $M$ cartridges' `PreBandIngressGate` vectors into $G \in \mathbb{R}^{M \times d}$ at $L_{\text{pre}}$ (`~2–8 MB` for $M = 1{,}000$).
+- **Per-Token Chip-Select:** At every decoding step, compute $s = G h^{(L_{\text{pre}})} + b$. If $\max_k s_k < \tau_g$, emit `BYPASS` ($\gamma_k = 0 \;\forall k$). Otherwise, activate *only* the winning cartridge $k^* = \arg\max_k s_k$ ($\gamma_{k^*} = 1$, all others $0$).
+- **Same-Pass Verification:** `LocalMidBandEgress` verifies the active cartridge's branch write and emits `HIT(value)` or non-fatal `MISS(slot)`.
+
+**Lego Composition Benchmark (`scripts/run_exp21_lego_backplane.py`):**
+1. Compile **Cartridge A** (`Cities -> Leagues`, e.g., `Varia -> Boreal`) and **Cartridge B** (`Leagues -> Currencies`, e.g., `Boreal -> silver coins`) **independently** (zero shared training).
+2. *(Cross-Model Lego Test)* Compile Cartridge A on `Qwen2.5-0.5B`, Cartridge B on `Qwen2.5-1.5B`, rotate Cartridge A onto `Qwen2.5-1.5B`, and mount both on the same backplane alongside $M - 2$ distractor cartridges ($M \in \{4, 8, 16\}$).
+3. Evaluate multi-hop queries (*"What coins does Varia use?"*):
+   - **Step 1:** Core generates short scratchpad; token $t_1$ chip-selects Cartridge A $\to$ `HIT("Boreal")` enters KV cache.
+   - **Step 2:** Token $t_2$ attends to `"Boreal"` and chip-selects Cartridge B $\to$ `HIT("silver coins")`.
+   - **Step 3:** Unstored attribute (*"Who is Varia's mayor?"*) $\to$ `MISS` without aborting valid parts of a multi-part turn.
+
+**Go / No-Go Gate:**
+- **Pass:** Multi-hop bidirectional flip $\ge 0.80$ across independently compiled cartridges; cross-cartridge bleed $= 0.0\%$ across $M = 16$ mounted cartridges; OOD abstention $= 1.000$.
+
+---
+
+### Phase 4 (Stretch): Latent Recirculation Bus (`exp22_latent_recirculation`)
+
+**Why:** Compose Cartridge A and Cartridge B within a *single* token's forward pass without emitting intermediate scratchpad text.
+- **Mechanism:** If `LocalMidBandEgress` detects a `HIT` from Cartridge A while output entropy $H_{\text{out}}$ remains above threshold, recirculate the post-$\mathcal{L}_{\text{bind}}$ residual state back to $L_{\text{pre}}$ for one extra pass with Cartridge A masked ($\gamma_A = 0$), allowing Cartridge B to chip-select on the enriched latent state.
+- **Halting Rule:** Stop when $H_{\text{out}} < \tau_H$, `g_rel_pre` emits `BYPASS`, or max hops ($H_{\max} = 2$) is reached.
+
+---
+
+### Implementation Map & Repo Alignment
+
+> **Numbering Note:** All runnable experiment scripts in this repository live under `scripts/run_expNN_*.py`, and `exp18` is already occupied by [run_exp18_counterfact_mquake.py](file:///home/tadej/workspace/reasoning-core/scripts/run_exp18_counterfact_mquake.py). The Lego Cartridges workstream therefore continues sequentially at `exp19`–`exp22` (corresponding to draft plan labels `exp17_plato_transfer` $\to$ `exp20` and `exp18_lego_backplane` $\to$ `exp21`).
+
+| Planned File | Role | Phase | Key Dependencies |
+| :--- | :--- | :---: | :--- |
+| `ccbg/sidecar.py` | `ParallelSwiGLUSidecar` module + pre-norm residual hooks | Phase 0 | `ccbg/operators.py`, `ccbg/bus_controller.py` |
+| `scripts/run_exp19_sidecar_parity.py` | Sidecar ($d_{\text{cart}} \in \{48, 64\}$) vs. `W_down` CCBG & LoRA parity suite | Phase 0 | `ccbg/sidecar.py`, `ccbg/benchmarks.py` |
+| `ccbg/alignment.py` | Plato's Key Procrustes solver + functional layer selector (`ModelProfile` v2) | Phase 1 | `ccbg/env.py`, `ccbg/hooks.py` |
+| `scripts/run_exp20_plato_transfer.py` | Zero-shot Gate & Cartridge rotation + 5-step snap eval (Stages 2A–2C) | Phase 2 | `ccbg/sidecar.py`, `ccbg/alignment.py` |
+| `ccbg/backplane.py` | Stacked $G \in \mathbb{R}^{M \times d}$ chip-select router + per-token Bus | Phase 3 | `ccbg/bus_controller.py`, `ccbg/sidecar.py` |
+| `scripts/run_exp21_lego_backplane.py` | $M$-cartridge scaling ($M \in \{4, 8, 16\}$) & cross-model Lego multi-hop suite | Phase 3 | `ccbg/backplane.py`, `ccbg/alignment.py` |
+| `scripts/run_exp22_latent_recirculation.py` | Single-token in-loop multi-hop latent recirculation stretch benchmark | Phase 4 | `ccbg/backplane.py` |
+
+### Key Risks & Mitigations
+1. **Rectangular Dimension Mismatch ($d_A \neq d_B$):** When projecting $896 \to 1536$, residual variance outside the $d_A$-dimensional subspace can attenuate zero-shot verbatim recall. *Mitigation:* Stage 2C target-only snap (closed-form ridge or $\le 5$ gradient steps on $W_{\text{down}}^{\text{cart}}$ only).
+2. **Cross-Family Tokenizer Misalignment:** Same-family (`Qwen2.5` 0.5B/1.5B/3B) shares a tokenizer, whereas `Qwen2.5` $\leftrightarrow$ `Llama-3.2` / `SmolLM2` differs in subword segmentation. *Mitigation:* Gate Phase 1/2 first on same-tokenizer scaling before cross-family token-boundary alignment.
+3. **Router Collision at Large $M$:** As $M$ grows, cosine similarity between `PreBandIngressGate` rows in $G \in \mathbb{R}^{M \times d}$ could cause false chip-selects. *Mitigation:* Enforce `0.0%` cross-cartridge bleed at $M = 16$ as a hard Phase 3 gate, and fall back to `LocalMidBandEgress` verification (`MISS`) on low-margin top-2 ties.
+
+---
+
+## 4. Decoupled Causal Tap Depths (`l_key < l_rel < L_write`)
+
+### Provenance & Motivation
+Experiment 17 (`exp17`, 90 runs across `Qwen2.5-0.5B/1.5B/3B`, `Llama-3.2-1B`, and `SmolLM2-1.7B` on `N=360` real Wikidata facts) revealed a **fundamental depth asymmetry** between entity-key recognition, relation/task ingress gating, and factual payload writing:
+- **`early_mid`:** Pre-MLP entity-key cosine (`s_key_cos_max`) separates in-DB vs. OOD entities strongly (`AUROC = 0.982–0.998`), **but** `PreBandIngressGate` (`g_rel`) fails on unstored `Pool5` relations (`uns_blk = 0.017–0.300`) and prose (`0.000–0.083` on Qwen-0.5B/1.5B).
+- **`late_mid` / `deep_late`:** `g_rel` succeeds (`AUROC = 0.90–0.98`, `Pool5 AUROC = 0.85–0.97`, prose block rate `0.75–1.00`) alongside peak core preservation (`ppl× = 1.000`) and counterfactual override (`WIKI_CF = 0.885–1.000`), **but** entity-key OOD separation collapses on Qwen and SmolLM2 (`s_key_cos_auroc_ood = 0.557–0.769`, Pareto90 OOD abstain `0.017–0.367`).
+- **`center_mid`:** Consistently underperforms on recall across all 3 Qwen scales (`0.075–0.454` at `|L|=5`, `0.010–0.044` at `|L|=1`).
+
+Because the peak depths fall in **strict causal layer order** (`l_key < l_rel < L_write`), no single band needs to perform all three roles.
+
+### Architecture: Single-Pass Causal Pipeline
+```mermaid
+flowchart LR
+    K["1. Early Tap (l_key ≈ early_mid)<br/>Compute c_DB = max_k cos(h_lkey, K_train)"]
+    G["2. Late Ingress Gate (l_rel < min L_write)<br/>Compute g_rel = PreBandIngressGate(h_lrel)"]
+    W["3. Late/Deep Write (L_write ≈ late_mid/deep_late)<br/>Apply gate_up_down LoRA iff g_rel > τ_g ∧ c_DB > τ_c"]
+    K -->|"cached scalar c_DB"| G -->|"cached (g_rel, c_DB)"| W
+```
+1. **Entity-Key Tap (`l_key` ≈ `early_mid`):** Read the unperturbed pre-MLP residual $h^{(l_{\text{key}})}$ and compute $c_{\text{DB}} = \max_k \cos(h^{(l_{\text{key}})}, K_{\text{train}})$ using compressed keys (`jl_proj_64` at `112.5 KB`, AUROC `0.989–0.995`, or `1-bit sign` at `98–225 KB`, AUROC `0.991–0.998` — not chance-level `adapter_A_proj`).
+2. **Relation / Task Gate (`l_rel` just before `L_write`):** Run `PreBandIngressGate` (~2 KB) on $h^{(l_{\text{rel}})}$ where schema and task intent peak.
+3. **Cartridge Write Band (`L_write` ≈ `late_mid` / `deep_late`):** Execute the `gate_up_down` cartridge hooks gated by both cached scalars (or emit typed `BYPASS / HIT / MISS` decisions to `ccbg/bus_controller.py`).
+
+### Why This Solves Multiple Open Problems at Once
+- **Guaranteed true 1-pass fusion:** Because `l_key` sits strictly *upstream* of `L_write`, $h^{(l_{\text{key}})}$ inside a mounted forward pass is **identical to unmounted $M_{\text{base}}$**. This eliminates the unmounted-pass caveat flagged in `exp17_neon_review.md` for `LocalMidBandEgressCos` on `|L|=5`.
+- **Clean multi-cartridge sharding:** Even if $M$ domain shards write at `L_write`, none perturb $h^{(l_{\text{key}})}$ upstream, enabling a single shared early-layer entity index lookup across all shards before late-layer relation gating selects the active shard.
+- **Zero extra forward passes or backtracking:** Follows strict forward layer order (`l_key < l_rel < L_write`).
+
+### Validation Plan & Key Caveat
+- **Fast Zero-Retrain Ablation:** Pair an existing `exp17` `late_mid` / `deep_late` cartridge's (`L_write`, `g_rel`) with an `l_key` entity-key bank from layers `4–8` on `Qwen2.5-1.5B/3B` (and `SmolLM2-1.7B`). Target: simultaneously recover `early_mid`-grade OOD separation (`AUROC ≥ 0.98`) **and** `late_mid`-grade `Pool5`/prose blocking (`0.85–1.00`) with `ppl× = 1.000`.
+- **Multi-entity prompt caveat:** Because $c_{\text{DB}}$ is a token-level max cosine over the prompt, test that early-layer tokens do not leak across clauses on `WIKI_MIXED_BUS` (where arithmetic, an in-DB entity, and an OOD entity co-occur). Scope $c_{\text{DB}}$ to the active bus-slot query or entity span if cross-clause bleed appears.
+- **Synergy with Section 3 (Chip-Select Backplane):** Directly upgrades Phase 3's backplane router by combining an early-layer shared entity signature with a late-layer per-shard `g_rel` chip-select matrix $G \in \mathbb{R}^{M \times d}$.

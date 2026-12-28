@@ -7,3 +7,5 @@ __pycache__
 .DS_Store
 .swarm-worker*.env
 logs/
+.codegraph/
+reports/gcp_runs/

@@ -741,10 +741,11 @@ def _train_lora_loop(
                     k_mask[bi, max_kl_len - len(s) :] = 1
                 k_lg_tail = _forward_logits_tail(model, k_in.to(dev), k_mask.to(dev), keep_tail=max_k_tail).float()
                 loss_kl = torch.tensor(0.0, device=k_lg_tail.device, dtype=torch.float32)
+                from ccbg.env import safe_kl_div
                 for bi, (_s, base_lp) in enumerate(k_sel):
                     kt = int(base_lp.shape[0])
                     lp = F.log_softmax(k_lg_tail[bi, -kt:, :], dim=-1)
-                    loss_kl = loss_kl + F.kl_div(lp, base_lp.to(lp.device).exp(), reduction="batchmean")
+                    loss_kl = loss_kl + safe_kl_div(lp, base_lp.to(lp.device).exp(), reduction="batchmean")
                 loss_kl = (loss_kl / k_cnt) * float(lambda_kl)
                 kl_loss_last = float(loss_kl.item())
                 loss_kl.backward()
@@ -752,6 +753,8 @@ def _train_lora_loop(
             torch.nn.utils.clip_grad_norm_(lora.parameters(), 1.0)
             opt.step()
             sched.step()
+            from ccbg.env import xla_mark_step
+            xla_mark_step(dev)
     finally:
         lora.remove_hooks()
         for n, p in model.named_parameters():
@@ -1159,12 +1162,15 @@ def compute_memit_targets(
                     hk = all_layers[top_layer].register_forward_hook(_inject_kl)
                     try:
                         a_lg = _forward_logits_tail(model, t_a, keep_tail=1)[0, -1, :].float()
-                        loss_kl = F.kl_div(F.log_softmax(a_lg, dim=-1), p_ref.to(a_lg.device), reduction="sum")
+                        from ccbg.env import safe_kl_div
+                        loss_kl = safe_kl_div(F.log_softmax(a_lg, dim=-1), p_ref.to(a_lg.device), reduction="sum")
                         loss = loss + float(kl_weight) * loss_kl
                     finally:
                         hk.remove()
                 loss.backward()
                 opt.step()
+                from ccbg.env import xla_mark_step
+                xla_mark_step(dev)
 
             targets.append((h0 + delta.detach()).cpu())
     finally:
