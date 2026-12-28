@@ -433,6 +433,21 @@ def build_exp15() -> dict[str, Any]:
     return out
 
 
+def build_exp16() -> dict[str, Any]:
+    adapters: dict[str, Any] = {}
+    for p in sorted(REPORTS_DIR.glob("exp16_decoupled_baselines_*.json")):
+        d = load_json(p)
+        adapters[d["tag"]] = d
+    rag: dict[str, Any] = {}
+    for p in sorted(REPORTS_DIR.glob("exp16_rag_scaling_*.json")):
+        d = load_json(p)
+        rag[d["tag"]] = d
+    return {
+        "decoupled_baselines": adapters,
+        "rag_scaling": rag,
+    }
+
+
 def build_redteam() -> dict[str, Any]:
     out = {}
     for p in sorted(REPORTS_DIR.glob("redteam_falsification_*.json")):
@@ -445,10 +460,10 @@ def main() -> None:
     snapshot = {
         "meta": {
             "title": "Core–Cartridge–Bus–Gate (CCBG): Reversible, Provenance-Gated Parametric Memory for Language Models",
-            "snapshot_date": "2026-12-27",
-            "source_commit": "e43f1e5+exp15",
+            "snapshot_date": "2026-12-28",
+            "source_commit": "exp16+main(7666926)",
             "source_reports_dir": str(REPORTS_DIR),
-            "note": "Includes tracked reports and verified exp10-exp15 JSON runs (6/6 Colab L4 bfloat16 Track 6 exp15) present in working tree on 2026-12-27.",
+            "note": "Includes tracked reports plus verified exp10-exp15 (6/6 Colab L4 bfloat16 Track 6 exp15) and exp16 decoupled-baseline & RAG-scaling JSON runs.",
         },
         "exp01": build_exp01(),
         "exp02": build_exp02(),
@@ -463,13 +478,14 @@ def main() -> None:
         "exp13": build_exp13(),
         "exp14": build_exp14(),
         "exp15": build_exp15(),
+        "exp16": build_exp16(),
         "redteam_falsification": build_redteam(),
     }
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     with OUT_PATH.open("w", encoding="utf-8") as f:
         json.dump(snapshot, f, indent=2)
     print(f"Wrote {OUT_PATH} ({OUT_PATH.stat().st_size:,} bytes)")
-    for k in ["exp01", "exp02", "exp05", "exp06_v2", "exp07_v2", "exp08", "exp09", "exp10", "exp11", "exp12", "exp13", "exp14", "exp15", "redteam_falsification"]:
+    for k in ["exp01", "exp02", "exp05", "exp06_v2", "exp07_v2", "exp08", "exp09", "exp10", "exp11", "exp12", "exp13", "exp14", "exp15", "exp16", "redteam_falsification"]:
         v = snapshot[k]
         print(f"  {k:22s}: {list(v.keys()) if isinstance(v, dict) else type(v).__name__}")
 

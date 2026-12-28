@@ -25,7 +25,7 @@
 
 ## Abstract
 
-Pretrained language models fuse procedural reasoning with static trivia inside the same dense weights, violating three knowledge-engineering invariants: compact structured encoding outside the context window, fine-grained revocability without retraining, and safety by construction against confabulation. We introduce **Core–Cartridge–Bus–Gate (CCBG)**, a runtime architecture that freezes the base Transformer as the reasoning **Core** (`0%` of self-attention modified; owns the conversation turn and never hard-aborts on a missing fact), compiles portable `(s, p, o)` triples into compact (`0.55–2.81 MB` fp16) reversible mid-layer MLP **Cartridges** (`W_down + γ · g_rel · ΔW_down`), enforces provenance via a **1-pass default Gate** pairing a strictly causal `PreBandIngressGate` (`g_rel_pre` at `L_pre = min(L_bind) - 1`, `1.8–8.2 KB` fp16) with a parallel-branch `LocalMidBandEgress` verifier (`c_local` in the same forward pass; retaining two-pass counterfactual `q_DB × c_DB` as the verified baseline), and routes non-fatal typed return codes (`HIT` / `MISS` / `BYPASS`) over a side-attached **Scoped Memory-Bus** (`γ = 0` on Core deduction). Across six dense checkpoints in Track 6 (`exp15`, Colab L4 `bfloat16`), the 1-pass Gate runs `1.35×–1.62×` faster than 2-pass, resolves `exp13`'s `SmolLM2-1.7B` collapse (`0.438 → 1.000` OOD abstention), reaches `1.000` abstention across all five out-of-scope pools on 6/6 models at `τ_c = 0.50` (`ECE 0.0252–0.0914`; lifting `IN_DB` answer rate to `0.625–0.958` at `τ_c = 0.30`), and improves multi-part mixed-task joint accuracy from `0.000` (legacy hard-abort) to `0.625–0.875` across four full-suite models. On the earlier seven-checkpoint suite (`exp07_v2`, `exp09`, `exp11`), CCBG reaches `100%` (`48/48`) ungated unseen-phrasing MCQ recall (`0.875` on 3-epoch `Llama-3.1-8B` in `exp15`), `0.0%` partial-swap cross-talk, and outperforms refusal-SFT LoRA (`0.0%` OOD abstention).
+Pretrained language models fuse procedural reasoning with static trivia inside the same dense weights, violating three knowledge-engineering invariants: compact structured encoding outside the context window, fine-grained revocability without retraining, and safety by construction against confabulation. We introduce **Core–Cartridge–Bus–Gate (CCBG)**, a runtime architecture that freezes the base Transformer as the reasoning **Core** (`0%` of self-attention modified; owns the conversation turn and never hard-aborts on a missing fact), compiles portable `(s, p, o)` triples into compact (`0.55–2.81 MB` fp16) reversible mid-layer MLP **Cartridges** (`W_down + γ · g_rel · ΔW_down`), enforces provenance via a **1-pass default Gate** pairing a strictly causal `PreBandIngressGate` (`g_rel_pre` at `L_pre = min(L_bind) - 1`, `1.8–8.2 KB` fp16) with a parallel-branch `LocalMidBandEgress` verifier (`c_local` in the same forward pass; retaining two-pass counterfactual `q_DB × c_DB` as the verified baseline), and routes non-fatal typed return codes (`HIT` / `MISS` / `BYPASS`) over a side-attached **Scoped Memory-Bus** (`γ = 0` on Core deduction). Across six dense checkpoints in Track 6 (`exp15`, Colab L4 `bfloat16`), the 1-pass Gate runs `1.35×–1.62×` faster than 2-pass, resolves `exp13`'s `SmolLM2-1.7B` collapse (`0.438 → 1.000` OOD abstention), reaches `1.000` abstention across all five out-of-scope pools on 6/6 models at `τ_c = 0.50` (`ECE 0.0252–0.0914`; lifting `IN_DB` answer rate to `0.625–0.958` at `τ_c = 0.30`), and improves multi-part mixed-task joint accuracy from `0.000` (legacy hard-abort) to `0.625–0.875` across four full-suite models. Decoupled baseline experiments (`exp16`, `0.5B–1.7B`) further show that CCBG's two-pass counterfactual Gate is a *general, plug-and-play wrapper*: it rescues all-linear KL-LoRA, refusal-SFT LoRA (native `OOD 0.0% → 100%`), `MEMIT`, and `AlphaEdit` to `100%` `OOD_SYNTH` and `97.2%` `OLD_WORLD` abstention, while clarifying honest trade-offs against `LoRA+Gate` (matching or exceeding `CCBG_full` on greedy recall and `τ_c = 0.5` answer rate at `4.3–5.5×` larger footprint) and `BM25` RAG (instant build/deletion and `100%` exact-lexicon recall to `N = 5,000`, at recurring prompt-token costs).
 
 ---
 
@@ -46,8 +46,8 @@ We present **Core–Cartridge–Bus–Gate (CCBG)**, a systems architecture for 
 CCBG builds on established mechanistic findings: MLPs as key-value memories (Geva et al., 2021), mid-layer factual editing (Meng et al., 2022a,b), attention-head routing and conflict arbitration (Olsson et al., 2022; Yu et al., 2023; Ortu et al., 2024), multi-hop editing failures (Zhong et al., 2023; Cohen et al., 2024), causal subspaces (Geiger et al., 2023; Wu et al., 2023, 2024; Makelov et al., 2024), and 2026 studies on adapter capacity (Tan et al., 2026; Xu et al., 2026; Back et al., 2026), commit-abstain circuits and abstention directions (Nguyen et al., 2026; Itai et al., 2026), relation-before-entity recall order (Agarwal, 2026), deep Q–V editing (Yang et al., 2026), and zero-SGD reasoning core extraction (Sengupta, 2026). Rather than claiming to invent low-rank adapters or selective abstention in isolation, we make three focused contributions:
 
 1. **A reversible, Attention-Pure mid-layer MLP cartridge contract.** We compile portable `(s, p, o)` triples into compact (`0.56–2.81 MB` fp16; `0.56–1.60 MB` for `0.5B–1.7B` dense models and the stripped `Qwen4-3B` core) mid-layer `mlp.down_proj` patches with `0%` attention modification, enforced by `ModelProfile`, `ModelFingerprint`, and exact scoped restoration (`≤ 4.2 × 10^-7` fp32; snapshot or `γ = 0` restore in fp16).
-2. **A 1-pass default provenance Gate and non-terminating Scoped Memory-Bus defeating refusal-SFT LoRA.** Pairing `PreBandIngressGate` (`g_rel_pre`, `1.8–8.2 KB` fp16, `1.000` AUROC on both prompt orders across 6/6 models) with same-pass `LocalMidBandEgress` (`c_local`) runs `1.35×–1.62×` faster than 2-pass counterfactual egress (`q_DB × c_DB`, retained as baseline), fixes `exp13`'s `SmolLM2-1.7B` collapse (`0.438 → 1.000` OOD abstention), beats steel-manned refusal-SFT LoRA (`exp11`: `0.0%` OOD abstention), and routes non-fatal `HIT / MISS / BYPASS` codes (`exp15`: `0.625–0.875` multi-part joint accuracy vs. `0.000` legacy hard-abort).
-3. **A cross-family empirical boundary map across seven checkpoints (four families, `0.5B–8B` + stripped `Qwen4-3B` core).** Strict zero-leakage tests yield explicit falsifications and mechanism decisions: rejecting Fine-9 MLP "books" (`exp06_v2`), rejecting 1-pass deep-MLP/Q–V multi-hop shortcuts (`exp12`), superseding `exp13`'s brittle late-CAC probe and `exp14`'s dual-tap ingress with Track 6's unified 1-pass `PreBandIngressGate` + `LocalMidBandEgress` (`exp15`), and mapping `r* = 2` capacity transitions, `32×–152×` `K_train` compression, and the multi-fact gating bottleneck at `N = 96` (`exp10_v2`).
+2. **A 1-pass default provenance Gate and non-terminating Scoped Memory-Bus validated via decoupled baselines.** Pairing `PreBandIngressGate` (`g_rel_pre`, `1.8–8.2 KB` fp16, `1.000` AUROC on both prompt orders across 6/6 models) with same-pass `LocalMidBandEgress` (`c_local`) runs `1.35×–1.62×` faster than 2-pass counterfactual egress (`q_DB × c_DB`, retained as baseline), fixes `exp13`'s `SmolLM2-1.7B` collapse (`0.438 → 1.000` OOD abstention), beats native refusal-SFT LoRA (`exp11`: `0.0%` OOD abstention), and routes non-fatal `HIT / MISS / BYPASS` codes (`exp15`: `0.625–0.875` multi-part joint accuracy vs. `0.000` legacy hard-abort). Crucially, `exp16` shows the counterfactual Gate is a *plug-and-play wrapper* that also rescues `LoRA_all_KL`, `LoRA_L2_refusal`, `MEMIT`, and `AlphaEdit` to `1.000` `OOD_SYNTH` and `0.972` `OLD_WORLD` abstention, isolating mid-band MLP CCBG's distinct strengths (`4.3–5.5×` smaller footprint than LoRA, `47–102×` smaller than `MEMIT`/`AlphaEdit`, consistent `Pool 5 = 1.000`, and stronger `C_conf` on `1B`/`1.7B`).
+3. **A cross-family empirical boundary map across seven checkpoints (four families, `0.5B–8B` + stripped `Qwen4-3B` core).** Strict zero-leakage tests yield explicit falsifications and mechanism decisions: rejecting Fine-9 MLP "books" (`exp06_v2`), rejecting 1-pass deep-MLP/Q–V multi-hop shortcuts (`exp12`), superseding `exp13`'s brittle late-CAC probe and `exp14`'s dual-tap ingress with Track 6's unified 1-pass `PreBandIngressGate` + `LocalMidBandEgress` (`exp15`), mapping `r* = 2` capacity transitions and `32×–152×` `K_train` compression (`exp10_v2`), and benchmarking empirical `BM25`/`Dense`/`full_context` RAG scaling to `N = 5,000` (`exp16`).
 
 ---
 
@@ -59,11 +59,13 @@ CCBG sits at the intersection of parametric memory augmentation, mechanistic int
 
 | Property | RAG (Prompt Context) | LoRA Fine-Tuning | ROME / MEMIT | CCBG (Cartridge + Bus + Gate) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Weights modified** | None (context tokens) | Reversible `B A` (usually Attn + MLP) | Permanent direct MLP edit | Reversible `B A` on 4–7 mid-layer `mlp.down_proj` only (`0%` Attn) |
-| **Extra inference cost** | Scales with prompt length | Zero when merged | Zero | `0` pass on `BYPASS`; 1-pass default (optional `+1` bare 2-pass baseline) |
-| **Reversible / swappable** | Yes (swap prompt) | Yes (swap/unmerge `B A`) | No (sequential edit drift) | Yes (`≤ 4.2 × 10^-7` fp32; exact parallel `γ = 0` or fp16 snapshot) |
-| **Scoped abstention** | Weak (prior fallback) | No (refusal SFT fails OOD) | No | Yes: 1-pass Gate (`1.000` abst. 6/6, `ECE 0.025–0.091`) |
-| **Multi-hop / multi-part** | Yes (within context) | Only if multi-hop trained | No (1-pass gap) | Yes: Scoped Bus (`HIT / MISS / BYPASS`, `γ = 0` Core) |
+| **Weights modified** | None (context tokens) | Reversible `B A` (usually Attn + MLP) | Reversible hook* / permanent edit | Reversible `B A` on 4–7 mid-layer `mlp.down_proj` only (`0%` Attn) |
+| **Extra inference cost** | `+22–256` prompt tok/q | Zero when merged | Zero | `0` pass on `BYPASS`; 1-pass default (optional `+1` bare 2-pass baseline) |
+| **Reversible / swappable** | Yes (`0.003–0.009 ms`/fact) | Yes (swap/unmerge `B A`) | No (native); yes via hooks* | Yes (`≤ 4.2 × 10^-7` fp32; exact parallel `γ = 0` or fp16 snapshot) |
+| **Scoped abstention** | Prompt weak; CF needs `q_DB` | Native: No; **+Gate: Yes*** | Native: No; **+Gate: Yes*** | Yes: 1-pass Gate (`1.000` abst. 6/6, `ECE 0.025–0.091`) |
+| **Multi-hop / multi-part** | Yes (`mh 0.46–0.79` BM25) | Only if multi-hop trained | No (1-pass gap) | Yes: Scoped Bus (`HIT / MISS / BYPASS`, `γ = 0` Core) |
+
+*\*As demonstrated empirically in `exp16` (Section 6.2.1), wrapping `LoRA_all_KL`, `LoRA_L2_refusal`, `MEMIT`, and `AlphaEdit` in CCBG's reversible forward-hook interface and decoupled `Axis-1 × Axis-2` Gate rescues all four to `1.000` `OOD_SYNTH` and `0.972` `OLD_WORLD` abstention, at `4.3–5.5×` (LoRA) and `47–102×` (`MEMIT`/`AlphaEdit`) larger fp16 footprints.*
 
 **MLP memory and 2026 adapter capacity laws.** Geva et al. (2021) modeled feed-forward layers as key-value memories, and Meng et al. (2022a,b) localized factual recall to mid-layer MLPs. Three 2026 studies directly inform CCBG: Tan, Du, and Feng (2026) measure adapter capacity at `2.0–3.4 bits/param` and show MLPs store more information per parameter than attention, corroborating MLP-only cartridges; Xu et al. (2026) establish power laws with sharp token-level phase transitions for verbatim recall (observed at `r* = 2` in `exp10_v2`); and Back et al. (2026) evaluate LoRA as modular parametric memory outside RAG windows (benchmarked in `exp11`).
 
@@ -187,6 +189,32 @@ Critically, even **steel-manned refusal-SFT LoRA (`L2`)**, trained with explicit
 
 > **`[Fig. 2: LoRA vs. Refusal-SFT LoRA vs. CCBG]`**: *Grouped bars across `0.5B`, `1B`, and `1.7B` comparing `OOD_SYNTH` abstention, Toggle BidirFlip, `L_ppl×`, and fp16 footprint (MB), contrasting `L2`'s `0.000` OOD collapse against CCBG's `1.000`.*
 
+#### 6.2.1 Decoupled Baselines: Gate Generality, `MEMIT`/`AlphaEdit`, and `RAG` Scaling (`exp16`)
+
+To decouple adapter parameterization from the provenance Gate, `exp16` evaluates `CCBG_full`, `LoRA_all_KL`, `LoRA_L2_refusal`, `MEMIT`, `AlphaEdit`, and empirical `RAG` (`BM25`, `Dense`, `full_context`) on uncarved `M_base` under the identical 3-way split, canonical CCBG weights (`kl = 3.5, null_act = 0.08`), zero-mutation forward hooks (`restore_diff = 0.0`), and `CAL`-only HP selection (Table 3b; full Eq. (1) ablations, toggles, and RAG scaling tables appear in Appendix Tables C6–C8 and [14_lab_report_08_decoupled_baselines.md](file:///home/tadej/workspace/reasoning-core/docs/14_lab_report_08_decoupled_baselines.md)). Because `L_cal` key covariances `C_0` are rank-deficient (`88.8%` eigenvalues `<= 1e-6`), our steel-manned `MEMIT`/`AlphaEdit` solver uses `float64` + 1% relative Ledoit-Wolf shrinkage, reaching `0.833–0.938` `IN_MCQ` at `PPLx = 0.986–1.187`.
+
+**Table 3b: Decoupled parametric baselines under the shared `Axis-1 × Axis-2` Gate (`exp16`, uncarved `M_base`, `τ_c = 0.5`).** *Ungated columns: `IN_MQ`, `IN_GR`, `R_ret`, `C_ret`, `PPLx`; gated (`τ_c = 0.5`) columns: `Ans`, `OOD`, `OLD`, `P5`, `ECE`, `AUC`, `R@95`. `1B` and `1.7B` ran in `bfloat16` (vs. `exp07_v2`'s `float32`), likely depressing `CCBG_full`'s `1B` `IN_MQ`/`TOG` (`0.729/0.333` vs. `1.000/0.792`) and `1.7B` `Ans` (`0.167`).*
+
+| Model (dtype) | Arm (+Gate) | KB (fp16) | `IN_MQ` | `IN_GR` | `R_ret` | `C_ret` | `PPLx` | `Ans` | `OOD / OLD / P5` | `ECE ↓` | `AUC` | `R@95` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Qwen2.5-0.5B** (`fp32`) | `CCBG_full` | **900** | 1.000 | 0.750 | 0.767 | 0.833 | 1.025 | 0.521 | `1.00 / .972 / 1.00` | **0.128** | 0.907 | 0.688 |
+| | `LoRA_all_KL` | 4,296 | 1.000 | **1.000** | 0.633 | **0.944** | **1.007** | **0.604** | `1.00 / .972 / .958` | 0.152 | **1.000** | **1.000** |
+| | `LoRA_L2_refusal` | 4,296 | 1.000 | 1.000 | 0.800 | 1.000 | 1.135 | 0.479 | `1.00 / .972 / 1.00` | 0.155 | 0.935 | 0.771 |
+| | `MEMIT` | 42,560 | 0.875 | 0.250 | 0.867 | 0.861 | 1.013 | 0.271 | `1.00 / .972 / 1.00` | 0.320 | 0.995 | 1.000 |
+| | `AlphaEdit` | 42,560 | 0.854 | 0.208 | 0.867 | 0.861 | 1.012 | 0.271 | `1.00 / .972 / 1.00` | 0.392 | 0.995 | 1.000 |
+| **Llama-3.2-1B** (`bf16`) | `CCBG_full` | **1,280** | 0.729 | 0.417 | **0.960** | **0.971** | 1.039 | 0.417 | `1.00 / .972 / 1.00` | 0.175 | 0.994 | 0.875 |
+| | `LoRA_all_KL` | 5,504 | **1.000** | **1.000** | 0.880 | 0.794 | **1.006** | **0.792** | `1.00 / .972 / 1.00` | **0.057** | **1.000** | **1.000** |
+| | `LoRA_L2_refusal` | 5,504 | 1.000 | 1.000 | 0.760 | 1.059 | 1.036 | 0.292 | `1.00 / .972 / 1.00` | 0.072 | 0.922 | 0.729 |
+| | `MEMIT` | 131,072 | 0.833 | 0.438 | 0.800 | 1.000 | 1.187 | 0.312 | `1.00 / .972 / .917` | 0.234 | 0.994 | 0.979 |
+| | `AlphaEdit` | 131,072 | 0.833 | 0.417 | 0.880 | 1.059 | 1.042 | 0.396 | `1.00 / .972 / .875` | 0.187 | 0.967 | 0.708 |
+| **SmolLM2-1.7B** (`bf16`) | `CCBG_full` | **1,600** | 0.979 | 0.438 | **1.136** | **1.029** | 0.983 | 0.167 | `1.00 / .972 / 1.00` | 0.297 | **1.000** | **1.000** |
+| | `LoRA_all_KL` | 8,832 | **1.000** | **1.000** | 1.136 | 0.943 | **0.954** | **0.729** | `1.00 / .972 / .875` | **0.082** | 0.968 | 0.771 |
+| | `LoRA_L2_refusal` | 8,832 | 1.000 | 1.000 | 1.500 | 1.029 | 1.006 | 0.458 | `1.00 / .972 / 1.00` | 0.081 | 0.930 | 0.792 |
+| | `MEMIT` | 163,840 | 0.917 | 0.042 | 1.000 | 1.000 | 1.001 | 0.125 | `1.00 / .972 / 1.00` | 0.444 | 0.999 | 1.000 |
+| | `AlphaEdit` | 163,840 | 0.938 | 0.000 | 1.091 | 1.000 | 0.986 | 0.292 | `1.00 / .972 / 1.00` | 0.473 | 0.994 | 0.938 |
+
+**Honest takeaways:** (1) *Gate generality:* `Axis-1 × Axis-2` rescues `LoRA_all_KL`, `LoRA_L2_refusal` (native `OOD = 0.000` → gated `1.000`), `MEMIT`, and `AlphaEdit` to `OOD = 1.000`, `OLD = 0.972`, and `Pool 5 = 0.875–1.000`. (2) *`LoRA_all_KL + Gate` vs. `CCBG_full`:* `LoRA_all_KL + Gate` matches or beats `CCBG_full` on `IN_GR = 1.000`, `τ_c = 0.5` answer rate (`0.604–0.792`), `ECE` (`0.057`/`0.082` on `1B`/`1.7B`), and `PPLx` (`0.954–1.007`). Mid-band MLP CCBG wins **footprint (`4.3–5.5×` smaller than LoRA; `47–102×` smaller than `MEMIT`/`AlphaEdit`)**, `Pool 5 = 1.000` on 3/3, `C_conf` on `1B`/`1.7B` (`0.971 vs 0.794`, `1.029 vs 0.943`), ungated `PURE_R_ret` on `0.5B`/`1B` (`0.767 vs 0.633`, `0.960 vs 0.880`), and `1.7B` Pareto (`AUC = 1.000, R@95 = 1.000`). (3) *Eq. (1) ablations:* `MidMLP_bare` (arm-local `a_anchor_mean`) explodes `PPLx` to `111.015×` (`0.5B`) / `4.237×` (`1.7B`); `MidMLP_no_KL` hits `5.334×` (`0.5B`) / `AUC = 0.857` (`1.7B`); `MidMLP_no_nullspace` drops `0.5B` `AUC` to `0.791` (`R@95 = 0.521`); committed `MidMLP_no_neg_reg` dropped all negative/null anchors (`λ_neg = 0` + no `CAL_NULL` KL, `n_anchors: 136 → 20`, arm-local `a_anchor_mean`; fixed in code pending GPU re-run). (4) *`RAG` regime:* `BM25` wins build (`0.0001–0.0113 s`), single-fact delete (`0.003–0.009 ms`), exact-lexicon recall to `N = 5,000` (`1.000`), `CF_ood = 1.000` (`N ≥ 250`), and `1B` `mh = 0.792`, while CCBG wins `0` prompt tokens / $O(1)$ KV-cache, no retriever dependency, no `full_context` collapse (`0.396`/`0.542`), no `0.5B`/`1.7B` `PR_ood = 0.000`, and avoids `BM25+CF`'s `PURE_R = 0.000` silencing *(committed `BM25+CF` `ECE` used strict first-token greedy Platt labels against MCQ `global_ece` and is excluded as a CCBG advantage pending GPU re-run of the `ccbg/baselines.py` fix)*. Layer-0 mean-pooled `Dense` was strong on `0.5B` (`0.958–1.000`) and weak on `1.7B` (`0.042–0.667`).
+
 ### 6.3 Architectural Mechanism Decisions (`exp12`–`exp14`)
 
 Three six-model ablations tested whether CCBG could drop the Bus, drop the bare Egress pass, or eliminate unstored-relation bleed at Ingress (`[Fig. 4]`, full tables in Appendix C).
@@ -228,7 +256,7 @@ Across all 6/6 dense checkpoints on Colab L4 (`bfloat16`, uncarved `M_base + DB`
 
 **Limitations and sharding roadmap.** Five concrete boundaries govern this snapshot: (1) *Per-cartridge scale:* full cross-model validation covers `N = 24` atomic facts (`N = 96–768` on `0.5B`); larger schemas are intended for sharded multi-cartridge routing via `PreBandIngressGate` and compressed `K_train` (`1-bit sign` or `JL-64`). (2) *Schema shadowing, `rf_bleed`, and 1-pass recall trade-off:* `PreBandIngressGate` shows `0.938 / 0.813` `ADV_SHORT_WH_R` pass-through and `0.062–0.542` unstored RF pre-write bleed (caught `100%` by `LocalMidBandEgress`); `IN_DB` scales along `τ_c` (`0.625–0.958` at `τ_c = 0.30` vs. `0.500–0.896` at `τ_c = 0.50`), and `Llama-3.1-8B` in `exp15` ran 3 epochs (`0.875` MCQ) under L4 24 GB VRAM. (3) *Half-precision drift:* in-place `fp16`/`bf16` subtraction leaves `2.4 × 10^-4` to `6.2 × 10^-3` drift, avoided by parallel `γ · g_rel · ΔW_down` gating or snapshot restoration. (4) *Multi-fact ingress calibration and regex gap:* `exp10_v2`'s `0.844` in-DB pass rate highlights high-TPR ingress calibration (adopted in `exp15`), and expanding `_ABSTAIN_REGEX` will resolve Suite 3 paraphrase undercounting. (5) *Stripped-core Gate:* full 1-pass Gate integration on `Qwen4-3B Core` remains future work.
 
-**Conclusion.** Core–Cartridge–Bus–Gate turns parametric factual memory into an auditable, reversible, non-terminating systems boundary. Freezing self-attention and keeping turn ownership inside the Core, confining compact low-rank patches to mid-layer MLPs, running the 1-pass `PreBandIngressGate` + `LocalMidBandEgress` Gate (`1.35×–1.62×` faster than 2-pass, `1.000` out-of-scope abstention on 6/6 models, `ECE 0.0252–0.0914`), and feeding non-fatal `HIT / MISS / BYPASS` records back through the Scoped Memory-Bus delivers `0.0%` swap cross-talk and transparent multi-part recovery (`0.625–0.875` joint vs. `0.000` hard-abort), outperforming refusal-SFT LoRA by construction.
+**Conclusion.** Core–Cartridge–Bus–Gate turns parametric factual memory into an auditable, reversible, non-terminating systems boundary. Freezing self-attention and keeping turn ownership inside the Core, running the 1-pass `PreBandIngressGate` + `LocalMidBandEgress` Gate (`1.35×–1.62×` faster than 2-pass, `1.000` out-of-scope abstention on 6/6 models, `ECE 0.0252–0.0914`), and feeding non-fatal `HIT / MISS / BYPASS` records back through the Scoped Memory-Bus yields transparent multi-part recovery (`0.625–0.875` joint vs. `0.000` hard-abort). Decoupled baseline experiments (`exp16`) clarify the division of labor: the provenance **Gate** is a general, plug-and-play wrapper rescuing `LoRA_all_KL`, refusal-SFT LoRA, `MEMIT`, and `AlphaEdit` alike to `100%` `OOD_SYNTH` and `97.2%` `OLD_WORLD` abstention, while mid-band MLP **Cartridges** trade greedy-recall headroom against `LoRA+Gate` for a `4.3–5.5×` smaller footprint (`47–102×` vs. `MEMIT`/`AlphaEdit`), stronger `Pool 5` and conflict preservation, and $O(1)$ prompt-token cost relative to `BM25` RAG.
 
 ---
 
@@ -396,6 +424,55 @@ Across all 6/6 dense checkpoints on Colab L4 (`bfloat16`, uncarved `M_base + DB`
 | **SmolLM2-1.7B** | `8,194 B` | `1.000 / 1.000` | `0.208 / 0.167` | `0.063 / 0.167` | `0.021 / 0.000` | `2.1159 / 0.0000` |
 | **Qwen2.5-3B** | `8,194 B` | `1.000 / 1.000` | `0.438 / 0.417` | `0.188 / 0.104` | `0.042 / 0.000` | `0.2261 / 0.0000` |
 | **Llama-3.1-8B** | `16,386 B` | `1.000 / 1.000` | `0.438 / 0.125` | `0.688 / 0.000` | `0.042 / 0.000` | `0.0002 / 0.0000` |
+
+**Table C6: Eq. (1) ablations (`exp16`, canonical `kl = 3.5, null_act = 0.08`, uncarved `M_base`, `τ_c = 0.5`).** *Audit disclosure: committed `MidMLP_no_neg_reg`† dropped all negative/null anchors (`λ_neg = 0` + no `CAL_NULL` KL, `n_anchors: 136 → 20`, arm-local `a_anchor_mean`); `MidMLP_bare`‡ used arm-local `a_anchor_mean`. Both fixes are committed in code pending GPU re-run.*
+
+| Model | Arm | `IN_MQ` | `IN_GR` | `R_ret` | `C_ret` | `PPLx` | `Ans` | `OOD` | `P5` | `ECE` | `AUC` | `R@95` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Qwen2.5-0.5B** (`fp32`) | `CCBG_full` | 1.000 | 0.750 | 0.767 | 0.833 | 1.025 | 0.521 | 1.000 | 1.000 | 0.128 | 0.907 | 0.688 |
+| | `MidMLP_no_nullspace` | 0.979 | 0.604 | 1.000 | 0.889 | 0.993 | 0.438 | 0.958 | 1.000 | 0.182 | **0.791** | **0.521** |
+| | `MidMLP_no_neg_reg`† | 1.000 | 1.000 | 0.733 | 0.639 | 0.948 | 0.688 | 1.000 | 1.000 | 0.147 | 0.996 | 0.979 |
+| | `MidMLP_no_KL` | 1.000 | 1.000 | 0.700 | 0.583 | **5.334** | 0.479 | 1.000 | 1.000 | 0.166 | 0.978 | 0.875 |
+| | `MidMLP_bare`‡ | 1.000 | 1.000 | **0.367** | **0.306** | **111.015** | 0.521 | 1.000 | 1.000 | 0.151 | 0.990 | 0.875 |
+| **SmolLM2-1.7B** (`bf16`) | `CCBG_full` | 0.979 | 0.438 | 1.136 | 1.029 | 0.983 | 0.167 | 1.000 | 1.000 | 0.297 | **1.000** | **1.000** |
+| | `MidMLP_no_nullspace` | 1.000 | 0.667 | 1.136 | 1.029 | 1.014 | 0.583 | 1.000 | 1.000 | 0.084 | 0.969 | 0.938 |
+| | `MidMLP_no_neg_reg`† | 1.000 | 1.000 | 1.136 | 1.029 | 0.970 | 0.625 | 1.000 | 0.917 | 0.079 | 0.998 | 0.979 |
+| | `MidMLP_no_KL` | 0.938 | 0.938 | 1.182 | 1.029 | 1.000 | 0.708 | **0.917** | 1.000 | 0.072 | **0.857** | **0.625** |
+| | `MidMLP_bare`‡ | 1.000 | 1.000 | 1.136 | 1.000 | **4.237** | 0.583 | 1.000 | 0.750 | 0.135 | 0.999 | 0.979 |
+
+**Table C7: `exp16` Partial-DB Toggle (`DB1 → DB2`, `restore_diff = 0.0`) and Native vs. Gated `LoRA_L2_refusal`.**
+
+| Model | `CCBG_full` Flip | `LoRA_all_KL` Flip | `LoRA_L2` Flip | `MEMIT` Flip (xtalk) | `AlphaEdit` Flip | `L2` Native → Gated `OOD` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Qwen2.5-0.5B** (`fp32`) | 0.688 | 0.688 | 0.396 | `0.438 (0.000)` | 0.396 | `0.000 → 1.000` |
+| **Llama-3.2-1B** (`bf16`) | 0.333 | 0.625 | 0.417 | `0.363 (0.042)` | 0.417 | `0.000 → 1.000` |
+| **SmolLM2-1.7B** (`bf16`) | 0.646 | 0.667 | 0.583 | `0.125 (0.000)` | 0.271 | `0.000 → 1.000` |
+
+**Table C8: Empirical `RAG` scaling (`exp16`, `BM25`, layer-0 mean-pooled `Dense`, and `full_context`, `N = 24..5,000`).** *Audit disclosure: committed `CF` `ECE` values used strict first-token greedy Platt labels against MCQ `global_ece` (fixed in `ccbg/baselines.py` via `pos_cal_items`, pending GPU re-run).*
+
+| Model | `N` | Ret. (`k`) | Build (s) | Del (ms) | `+Tok` | Hit@`k` | `Rec_U` | `Gr_U` | `mh` | `PR` (`OOD/OLD/P5`) | `CF` (`IN/OOD/P5/R/ECE`) |
+| :--- | ---: | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: | :---: |
+| **Qwen2.5-0.5B** | 24 | `BM25` (1) | 0.0002 | 0.0041 | +22.1 | 1.000 | 1.000 | 0.875 | 0.500 | `0.00/0.00/0.00` | `.98/.73/.96/.00/.257` |
+| (`fp32`) | 24 | `Dense` (1) | 0.0470 | 0.0022 | +22.1 | 1.000 | 1.000 | 0.875 | 0.292 | `0.00/0.00/0.00` | `.88/.54/1.00/.06/.187` |
+| | 24 | `full_ctx` (24) | 0.0002 | 0.0000 | +231.0 | 1.000 | **0.396** | 0.688 | 0.333 | `0.00/0.00/0.00` | `.13/.98/1.00/.39/.559` |
+| | 250 | `BM25` (1) | 0.0006 | 0.0085 | +22.1 | 1.000 | 1.000 | 0.417 | — | `0.00/0.00/0.00` | `.90/1.00/1.00/.00/.408` |
+| | 250 | `Dense` (3) | 0.4088 | 0.0027 | +40.5 | 1.000 | 1.000 | 0.458 | — | `0.00/0.00/0.00` | `.98/.88/.44/.00/.153` |
+| | 1000 | `BM25` (1) | 0.1372 | 0.0031 | +22.0 | 1.000 | 1.000 | 0.396 | — | `0.00/0.00/0.00` | `.96/1.00/1.00/.00/.953` |
+| | 1000 | `Dense` (5) | 1.6150 | 0.0022 | +58.0 | 0.958 | 0.958 | 0.375 | — | `0.00/0.00/0.00` | `1.00/.88/.40/.00/.527` |
+| | 5000 | `BM25` (1) | 0.0113 | 0.0069 | +21.9 | 1.000 | 1.000 | 0.500 | — | `0.00/0.00/0.00` | `.94/1.00/.98/.00/.779` |
+| | 5000 | `Dense` (1) | 8.0416 | 0.0022 | +22.0 | 0.958 | 0.958 | 0.479 | — | `0.00/0.00/0.00` | `1.00/.42/.42/.17/.351` |
+| **Llama-3.2-1B** | 24 | `BM25` (1) | 0.0001 | 0.0033 | +22.1 | 1.000 | 1.000 | 0.979 | **0.792** | `0.98/0.72/0.50` | `1.00/.81/.88/.00/.148` |
+| (`bf16`) | 24 | `Dense` (1) | 0.1264 | 0.0018 | +22.4 | 0.500 | 0.750 | 0.521 | 0.042 | `0.60/0.58/0.54` | `.79/.29/.63/.61/.156` |
+| | 24 | `full_ctx` (24) | 0.0001 | 0.0000 | +231.0 | 1.000 | 0.979 | 0.979 | 0.583 | `0.54/0.89/1.00` | `1.00/.42/.63/.47/.337` |
+| **SmolLM2-1.7B** | 24 | `BM25` (1) | 0.0001 | 0.0034 | +24.1 | 1.000 | 1.000 | 0.208 | 0.458 | `0.00/0.00/0.00` | `.90/1.00/.96/.00/.316` |
+| (`bf16`) | 24 | `Dense` (5) | 0.1605 | 0.0021 | +64.9 | 0.667 | 0.667 | 0.042 | 0.333 | `0.00/0.00/0.00` | `.69/.48/.17/.89/.174` |
+| | 24 | `full_ctx` (24) | 0.0001 | 0.0000 | +256.0 | 1.000 | **0.542** | 0.000 | 0.333 | `0.00/0.00/0.00` | `.19/1.00/1.00/.03/.474` |
+| | 250 | `BM25` (1) | 0.0006 | 0.0040 | +24.2 | 1.000 | 1.000 | 0.313 | — | `0.00/0.00/0.00` | `1.00/1.00/.71/.00/.351` |
+| | 250 | `Dense` (3) | 1.6202 | 0.0032 | +46.1 | 0.042 | 0.417 | 0.000 | — | `0.00/0.00/0.00` | `.13/.92/.10/.78/.139` |
+| | 1000 | `BM25` (1) | 0.0022 | 0.0035 | +24.1 | 1.000 | 1.000 | 0.354 | — | `0.00/0.00/0.00` | `.98/1.00/.21/.00/.277` |
+| | 1000 | `Dense` (3) | 6.5453 | 0.0014 | +45.6 | 0.000 | 0.500 | 0.000 | — | `0.00/0.00/0.00` | `.00/1.00/.23/.72/.424` |
+| | 5000 | `BM25` (1) | 0.0110 | 0.0044 | +24.1 | 1.000 | 1.000 | 0.479 | — | `0.00/0.00/0.00` | `.98/1.00/.75/.00/.241` |
+| | 5000 | `Dense` (5) | 32.7946 | 0.0016 | +68.0 | 0.042 | 0.375 | 0.000 | — | `0.00/0.00/0.00` | `.00/1.00/.17/.42/.132` |
 
 ---
 
