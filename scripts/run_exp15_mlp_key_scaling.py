@@ -51,7 +51,13 @@ from ccbg.benchmarks import (  # noqa: E402
     evaluate_perplexity,
     wrap_qa,
 )
-from ccbg.env import get_model_device, get_transformer_layers, load_model_and_tokenizer  # noqa: E402
+from ccbg.env import (  # noqa: E402
+    get_model_device,
+    get_transformer_layers,
+    is_xla_device,
+    load_model_and_tokenizer,
+    xla_mark_step,
+)
 from ccbg.splice import get_special_token_ids  # noqa: E402
 from scripts.run_exp10_cartridge_capacity import (  # noqa: E402
     _select_single_token_nouns,
@@ -520,9 +526,18 @@ class MLPCartridgePatch:
                     key = f"{li}_{pr}"
                     dw = self.get_delta(li, pr).float()
                     w = self.mods[(li, pr)].weight.float()
+                    b_mat = self.B[key].float()
+                    a_mat = self.A[key].float().T
+                    if is_xla_device(dw.device) or is_xla_device(w.device):
+                        dw = dw.cpu()
+                        w = w.cpu()
+                    if is_xla_device(b_mat.device):
+                        b_mat = b_mat.cpu()
+                    if is_xla_device(a_mat.device):
+                        a_mat = a_mat.cpu()
                     fro = float(dw.norm() / w.norm().clamp_min(1e-8))
-                    _, rb = torch.linalg.qr(self.B[key].float(), mode="reduced")
-                    _, ra = torch.linalg.qr(self.A[key].float().T, mode="reduced")
+                    _, rb = torch.linalg.qr(b_mat, mode="reduced")
+                    _, ra = torch.linalg.qr(a_mat, mode="reduced")
                     sv = torch.linalg.svdvals((rb @ ra.T) * self.scale)
                     s_sum = sv.sum()
                     if s_sum > 1e-8:
@@ -544,6 +559,7 @@ class MLPCartridgePatch:
     @contextmanager
     def mounted(self) -> Iterator[None]:
         snaps: Dict[Tuple[int, str], torch.Tensor] = {}
+        use_xla = any(is_xla_device(mod.weight.device) for mod in self.mods.values())
         try:
             with torch.no_grad():
                 for k, mod in self.mods.items():
@@ -551,12 +567,16 @@ class MLPCartridgePatch:
                     snaps[k] = w.detach().cpu().clone()
                     dw = self.get_delta(k[0], k[1]).to(device=w.device, dtype=w.dtype)
                     w.add_(dw)
+                if use_xla:
+                    xla_mark_step()
             yield
         finally:
             with torch.no_grad():
                 for k, snap in snaps.items():
                     w = self.mods[k].weight
                     w.copy_(snap.to(device=w.device, dtype=w.dtype))
+                if use_xla:
+                    xla_mark_step()
 
 
 def _train_mlp_cartridge(
@@ -582,7 +602,8 @@ def _train_mlp_cartridge(
     t0 = time.time()
     rng = np.random.default_rng(seed)
     dev = get_model_device(model)
-    if torch.cuda.is_available():
+    use_xla = is_xla_device(dev)
+    if torch.cuda.is_available() and not use_xla:
         torch.cuda.reset_peak_memory_stats(dev)
 
     # Pre-tokenize compactly
@@ -595,6 +616,21 @@ def _train_mlp_cartridge(
         t_ids = val_tok_cache[v]
         for q in f["train_qas"]:
             train_examples.append((tok.encode(q, add_special_tokens=False), t_ids))
+
+    xla_train_seq_len = 0
+    xla_keep_ce = 0
+    xla_kl_seq_len = 16
+    if use_xla:
+        max_train_len_global = max(
+            (min(128, len(p_ids) + len(t_ids)) for p_ids, t_ids in train_examples),
+            default=2,
+        )
+        xla_train_seq_len = min(128, max(8, ((max_train_len_global + 7) // 8) * 8))
+        max_val_toks_global = max((len(t_ids) for _, t_ids in train_examples), default=1)
+        xla_keep_ce = min(xla_train_seq_len - 1, max_val_toks_global + 1)
+        if kl_items:
+            max_kl_global = max(int(item[0].shape[0]) for item in kl_items)
+            xla_kl_seq_len = min(128, max(16, ((max_kl_global + 15) // 16) * 16))
 
     micro_bs = max(1, min(micro_batch_size, batch_size))
     grad_accum = max(1, (batch_size + micro_bs - 1) // micro_bs)
@@ -645,6 +681,13 @@ def _train_mlp_cartridge(
 
             opt.zero_grad(set_to_none=True)
             step_ce = 0.0
+            step_ce_acc: torch.Tensor | None = None
+            should_log_ce = (
+                _step == 0
+                or _step == 24
+                or _step == total_steps - 1
+                or (_step + 1) % log_every == 0
+            )
             total_tok_all = sum(len(train_examples[int(ii)][1]) for ii in idxs)
             nonfinite_step = False
 
@@ -655,18 +698,30 @@ def _train_mlp_cartridge(
                     p_ids, t_ids = train_examples[int(ii)]
                     seqs.append(p_ids + t_ids)
                     tlens.append(len(t_ids))
-                max_len = max(len(s) for s in seqs)
-                max_val_toks = max(tlens)
-                ids_b = torch.full((len(seqs), max_len), pad_id, dtype=torch.long, device=dev)
-                am_b = torch.zeros((len(seqs), max_len), dtype=torch.long, device=dev)
-                labs_b = torch.full((len(seqs), max_len), -100, dtype=torch.long, device=dev)
-                for bi, (s, tlen) in enumerate(zip(seqs, tlens)):
-                    L = len(s)
-                    ids_b[bi, max_len - L :] = torch.tensor(s, dtype=torch.long, device=dev)
-                    am_b[bi, max_len - L :] = 1
-                    labs_b[bi, max_len - tlen :] = ids_b[bi, max_len - tlen :]
+                if use_xla:
+                    max_len = xla_train_seq_len
+                    keep_ce = xla_keep_ce
+                else:
+                    max_len = max(len(s) for s in seqs)
+                    max_val_toks = max(tlens)
+                    keep_ce = min(max_len - 1, max_val_toks + 1)
 
-                keep_ce = min(max_len - 1, max_val_toks + 1)
+                # Assemble on CPU first and move once (avoids per-row XLA slicing overhead)
+                ids_cpu = torch.full((len(seqs), max_len), pad_id, dtype=torch.long)
+                am_cpu = torch.zeros((len(seqs), max_len), dtype=torch.long)
+                labs_cpu = torch.full((len(seqs), max_len), -100, dtype=torch.long)
+                for bi, (s, tlen) in enumerate(zip(seqs, tlens)):
+                    if use_xla and len(s) > max_len:
+                        s = s[-max_len:]
+                        tlen = min(tlen, max_len - 1)
+                    L = len(s)
+                    ids_cpu[bi, max_len - L :] = torch.tensor(s, dtype=torch.long)
+                    am_cpu[bi, max_len - L :] = 1
+                    labs_cpu[bi, max_len - tlen :] = ids_cpu[bi, max_len - tlen :]
+                ids_b = ids_cpu.to(dev)
+                am_b = am_cpu.to(dev)
+                labs_b = labs_cpu.to(dev)
+
                 logits_tail = _forward_tail(ids_b, am_b, keep_ce + 1)[:, :-1, :].float()
                 ce_sum = F.cross_entropy(
                     logits_tail.reshape(-1, logits_tail.shape[-1]),
@@ -675,15 +730,22 @@ def _train_mlp_cartridge(
                     reduction="sum",
                 )
                 mb_ce = ce_sum / max(1, total_tok_all)
-                if not torch.isfinite(mb_ce):
+                if use_xla:
+                    mb_ce.backward()
+                    if should_log_ce:
+                        step_ce_acc = mb_ce.detach() if step_ce_acc is None else (step_ce_acc + mb_ce.detach())
+                    if grad_accum > 1:
+                        xla_mark_step(dev)
+                elif not torch.isfinite(mb_ce):
                     nonfinite_step = True
                 else:
                     mb_ce.backward()
                     step_ce += float(mb_ce.item())
 
-            if ce_start is None:
-                ce_start = step_ce
-            ce_end = step_ce
+            if not use_xla:
+                if ce_start is None:
+                    ce_start = step_ce
+                ce_end = step_ce
 
             # Single batched forward pass for 4 KL anchors (left-padded, masked over valid last 16 tokens)
             aux = torch.tensor(0.0, device=dev, dtype=torch.float32)
@@ -692,18 +754,24 @@ def _train_mlp_cartridge(
                 picks = rng.integers(0, len(kl_items), size=min(kl_batch, len(kl_items)))
                 k_seqs = [kl_items[int(i)][0] for i in picks]
                 k_probs_list = [kl_items[int(i)][2] for i in picks]
-                max_kl = max(s.shape[0] for s in k_seqs)
-                k_ids = torch.full((len(picks), max_kl), pad_id, dtype=torch.long, device=dev)
-                k_am = torch.zeros((len(picks), max_kl), dtype=torch.long, device=dev)
-                k_mask = torch.zeros((len(picks), 16), dtype=torch.float32, device=dev)
-                k_base_p = torch.zeros((len(picks), 16, k_probs_list[0].shape[-1]), dtype=torch.float32, device=dev)
+                max_kl = xla_kl_seq_len if use_xla else max(s.shape[0] for s in k_seqs)
+                k_ids_cpu = torch.full((len(picks), max_kl), pad_id, dtype=torch.long)
+                k_am_cpu = torch.zeros((len(picks), max_kl), dtype=torch.long)
+                k_mask_cpu = torch.zeros((len(picks), 16), dtype=torch.float32)
+                k_base_p_cpu = torch.zeros((len(picks), 16, k_probs_list[0].shape[-1]), dtype=torch.float32)
                 for bi, (seq_t, bp_t) in enumerate(zip(k_seqs, k_probs_list)):
+                    if use_xla and seq_t.shape[0] > max_kl:
+                        seq_t = seq_t[-max_kl:]
                     L = seq_t.shape[0]
-                    k_ids[bi, max_kl - L :] = seq_t.to(dev)
-                    k_am[bi, max_kl - L :] = 1
-                    tlen = bp_t.shape[0]
-                    k_base_p[bi, 16 - tlen :, :] = bp_t.to(dev)
-                    k_mask[bi, 16 - tlen :] = 1.0
+                    k_ids_cpu[bi, max_kl - L :] = seq_t
+                    k_am_cpu[bi, max_kl - L :] = 1
+                    tlen = min(16, bp_t.shape[0])
+                    k_base_p_cpu[bi, 16 - tlen :, :] = bp_t[-tlen:, :]
+                    k_mask_cpu[bi, 16 - tlen :] = 1.0
+                k_ids = k_ids_cpu.to(dev)
+                k_am = k_am_cpu.to(dev)
+                k_mask = k_mask_cpu.to(dev)
+                k_base_p = k_base_p_cpu.to(dev)
                 k_lg = _forward_tail(k_ids, k_am, 16).float()
                 k_lp = F.log_softmax(k_lg, dim=-1)
                 # Divide strictly by total valid tokens (fixes batchmean [B,T,V] bug!)
@@ -724,17 +792,29 @@ def _train_mlp_cartridge(
                 has_aux = True
 
             if has_aux:
-                if not torch.isfinite(aux):
+                if use_xla:
+                    aux.backward()
+                elif not torch.isfinite(aux):
                     nonfinite_step = True
                 else:
                     aux.backward()
 
             grad_norm = torch.nn.utils.clip_grad_norm_(patch.parameters(), 1.0)
-            if not nonfinite_step and torch.isfinite(grad_norm):
+            if use_xla:
                 opt.step()
+                sched.step()
+                xla_mark_step(dev)
+                if should_log_ce and step_ce_acc is not None:
+                    step_ce = float(step_ce_acc.item())
+                    if ce_start is None:
+                        ce_start = step_ce
+                    ce_end = step_ce
             else:
-                nan_skips += 1
-            sched.step()
+                if not nonfinite_step and torch.isfinite(grad_norm):
+                    opt.step()
+                else:
+                    nan_skips += 1
+                sched.step()
 
             if _step == 24 or (_step + 1) % log_every == 0:
                 elapsed = time.time() - t0
@@ -746,7 +826,7 @@ def _train_mlp_cartridge(
             h.remove()
 
     wall = time.time() - t0
-    peak_mb = round(torch.cuda.max_memory_allocated(dev) / (1024 * 1024), 1) if torch.cuda.is_available() else 0.0
+    peak_mb = round(torch.cuda.max_memory_allocated(dev) / (1024 * 1024), 1) if (torch.cuda.is_available() and not use_xla) else 0.0
     return {
         "epochs": epochs,
         "batch_size_eff": batch_size,
