@@ -286,13 +286,14 @@ class ReversibleAdapterHandle:
         """Return per-token L2 norm `(T,)` of the adapter's `mlp.down_proj` delta at `layer_idx`."""
         return None
 
-    def verify_restore_diff(
+    def verify_restore_diff_detailed(
         self,
         model: nn.Module,
         tok: Optional[Any] = None,
         prompt: Optional[str] = None,
-    ) -> float:
+    ) -> Dict[str, float]:
         """Verify bit-exact `0.0` weight AND forward-logit restore after mount/unmount."""
+        model.eval()
         snap = {k: v.detach().clone() for k, v in model.named_parameters()}
         logits_before = None
         if tok is not None and prompt is not None:
@@ -306,20 +307,32 @@ class ReversibleAdapterHandle:
                 ids = torch.tensor([_tok_ids(tok, prompt, add_special_tokens=True)], dtype=torch.long, device=dev)
                 with torch.no_grad():
                     _ = _forward_logits(model, ids)
-        max_diff = 0.0
+        param_diff = 0.0
         for k, v in model.named_parameters():
             d = float((v.detach() - snap[k]).abs().max().item())
-            if d > max_diff:
-                max_diff = d
+            if d > param_diff:
+                param_diff = d
+        logit_diff = 0.0
         if logits_before is not None and tok is not None and prompt is not None:
             dev = get_model_device(model)
             ids = torch.tensor([_tok_ids(tok, prompt, add_special_tokens=True)], dtype=torch.long, device=dev)
             with torch.no_grad():
                 logits_after = _forward_logits(model, ids).detach().float().cpu()
-            d_log = float((logits_after - logits_before).abs().max().item())
-            if d_log > max_diff:
-                max_diff = d_log
-        return max_diff
+            logit_diff = float((logits_after - logits_before).abs().max().item())
+        return {
+            "restore_diff": max(param_diff, logit_diff),
+            "param_restore_diff": param_diff,
+            "logit_restore_diff": logit_diff,
+        }
+
+    def verify_restore_diff(
+        self,
+        model: nn.Module,
+        tok: Optional[Any] = None,
+        prompt: Optional[str] = None,
+    ) -> float:
+        """Verify bit-exact `0.0` weight AND forward-logit restore after mount/unmount."""
+        return self.verify_restore_diff_detailed(model, tok=tok, prompt=prompt)["restore_diff"]
 
 
 class MatrixDeltaAdapter(ReversibleAdapterHandle):

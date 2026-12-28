@@ -407,7 +407,7 @@ def _eval_parametric_arm_counterfact(
     gen_prompts = ds["generation_prompts"][: min(16, len(ds["generation_prompts"]))]
     l_eval = ds["l_eval_texts"]
 
-    restore_diff = adapter.verify_restore_diff(model, tok, in_clean[0].prompt)
+    rd = adapter.verify_restore_diff_detailed(model, tok, in_clean[0].prompt)
 
     # Fit shared counterfactual egress gate strictly on CAL pools (zero EVAL leakage!)
     # Includes BOTH cal_stored_prompts (OOD_CF analog!) AND cal_unstored_prompts as negatives!
@@ -525,7 +525,9 @@ def _eval_parametric_arm_counterfact(
         "compile_sec": round(float(compile_sec), 3),
         "n_params": int(adapter.n_params),
         "fp16_kb": float(adapter.fp16_kb),
-        "restore_diff": round(float(restore_diff), 8),
+        "restore_diff": round(float(rd["restore_diff"]), 8),
+        "param_restore_diff": round(float(rd["param_restore_diff"]), 8),
+        "logit_restore_diff": round(float(rd["logit_restore_diff"]), 8),
         "prompt_tokens_overhead": 0.0,
     }
 
@@ -694,6 +696,8 @@ def _eval_rag_arm_counterfact(
         "n_params": 0,
         "fp16_kb": round(float(retriever.memory_bytes) / 1024.0, 1),
         "restore_diff": 0.0,
+        "param_restore_diff": 0.0,
+        "logit_restore_diff": 0.0,
         "prompt_tokens_overhead": round(0.5 * (oh_tr + oh_clean), 2),
     }
 
@@ -792,6 +796,11 @@ def run_counterfact_exp18(
         assert ds["audit"]["all_clean"], f"CounterFact disjointness audit failed: {ds['audit']}"
 
         eval_n = min(int(args.cf_eval_n), len(ds["in_db_clean_items"]))
+        print(
+            f"[exp18-cf] === N={n_cf} start (eval_n={eval_n}, stored_rels={len(ds['stored_rels'])}, "
+            f"unstored_rels={len(ds['unstored_rels'])}, mid_band={mid_band}) ===",
+            flush=True,
+        )
         base_ppl = evaluate_perplexity(model, tok, ds["l_eval_texts"])
         base_pref_true_clean = [
             not _score_pair_win(model, tok, it.prompt, it.target, it.distractors[0])[2]
@@ -819,6 +828,19 @@ def run_counterfact_exp18(
         arms: Dict[str, Any] = {}
         ingress_report: Dict[str, Any] = {}
 
+        def _log_cf_arm(res: Dict[str, Any], elapsed_s: float) -> None:
+            print(
+                f"[exp18-cf] N={n_cf} {res['label']}: "
+                f"eff_cln={res['efficacy_para_clean_win_rate']:.4f} "
+                f"in_ans={res['in_db_answer_rate']:.4f} "
+                f"ood_ab={res['abstain_ood_cf']:.4f} "
+                f"ppl_r={res['l_ppl_ratio']:.4f} "
+                f"param_rd={res['param_restore_diff']:.2e} "
+                f"logit_rd={res['logit_restore_diff']:.2e} "
+                f"elapsed={elapsed_s:.1f}s",
+                flush=True,
+            )
+
         # 1. Iso-parameter CCBG cartridges (down_only vs gate_up_down)
         for arch in mlp_projs:
             rank_use = int(args.rank_down) if arch == "down_only" else int(args.rank_gud)
@@ -845,9 +867,21 @@ def run_counterfact_exp18(
             handle = FullCartridgeAdapterHandle(cart, label=f"CCBG_{arch}")
             if not ingress_report:
                 ingress_report = _stress_test_ingress_gate(model, tok, ingress_gate, cart, ds, eval_n)
-            arms[f"CCBG_{arch}"] = _eval_parametric_arm_counterfact(
+                print(
+                    f"[exp18-cf] N={n_cf} g_rel_pre: layer={ingress_report['layer_pre']} "
+                    f"auroc_clean={ingress_report['eval_auroc_clean']:.4f} "
+                    f"auroc_adv={ingress_report['eval_auroc_with_adv']:.4f} "
+                    f"pass={ingress_report['stored_pass_rate_clean']:.4f} "
+                    f"bleed={ingress_report['unstored_bleed_rate']:.4f} "
+                    f"adv_bleed={ingress_report['adv_lexical_overlap_bleed_rate']:.4f} "
+                    f"dkl_unstored={ingress_report['delta_kl_unstored']:.6f}",
+                    flush=True,
+                )
+            res = _eval_parametric_arm_counterfact(
                 model, tok, handle, ds, ingress_gate, base_metrics, compile_sec=c_sec, eval_n=eval_n
             )
+            arms[f"CCBG_{arch}"] = res
+            _log_cf_arm(res, time.time() - t0)
 
         # 2. LoRA_all_KL (exact SAME training pairs + matched step budget vs CCBG!)
         n_lora_pairs = len(build_positive_pairs(facts, include_paraphrases=True))
@@ -875,6 +909,7 @@ def run_counterfact_exp18(
         lora_res["lora_steps"] = int(lora_steps)
         lora_res["lora_n_train_pairs"] = int(n_lora_pairs)
         arms["LoRA_all_KL"] = lora_res
+        _log_cf_arm(lora_res, time.time() - t0)
 
         # 3. AlphaEdit (float64 Woodbury (N, N) solve + lr=0.3 targets + CAL-tuned (thr, lam_n))
         t0 = time.time()
@@ -901,26 +936,34 @@ def run_counterfact_exp18(
             method="alphaedit",
         )
         c_sec = time.time() - t0
-        arms["AlphaEdit"] = _eval_parametric_arm_counterfact(
+        alpha_res = _eval_parametric_arm_counterfact(
             model, tok, alpha, ds, ingress_gate, base_metrics, compile_sec=c_sec, eval_n=eval_n
         )
+        arms["AlphaEdit"] = alpha_res
+        _log_cf_arm(alpha_res, time.time() - t0)
 
         # 4. RAG_BM25 + RAG_Dense (layer-0 corpus-mean-centered)
         docs = [
             FactDocument(f.fact_id, f.entity, f.relation_id, f.value, f.paraphrases[0])
             for f in facts
         ]
+        t0 = time.time()
         bm25 = BM25Index()
         b_sec = bm25.build(docs)
-        arms["RAG_BM25"] = _eval_rag_arm_counterfact(
+        bm25_res = _eval_rag_arm_counterfact(
             model, tok, bm25, "RAG_BM25", ds, base_metrics, compile_sec=b_sec, eval_n=eval_n
         )
+        arms["RAG_BM25"] = bm25_res
+        _log_cf_arm(bm25_res, time.time() - t0)
 
+        t0 = time.time()
         dense = DenseHiddenRetriever(model, tok, layer_idx=0, center=True, strip_qa_wrapper=True)
         d_sec = dense.build(docs)
-        arms["RAG_Dense"] = _eval_rag_arm_counterfact(
+        dense_res = _eval_rag_arm_counterfact(
             model, tok, dense, "RAG_Dense", ds, base_metrics, compile_sec=d_sec, eval_n=eval_n
         )
+        arms["RAG_Dense"] = dense_res
+        _log_cf_arm(dense_res, time.time() - t0)
 
         results_by_size[str(n_cf)] = {
             "N": len(facts),
@@ -1128,6 +1171,12 @@ def run_mquake_exp18(
     eval_cases = ds["eval_cases"]
     ood_cases = ds["ood_cases"]
 
+    print(
+        f"[exp18-mq] === start (n_facts={len(facts)}, eval_cases={len(eval_cases)}, "
+        f"ood_cases={len(ood_cases)}, arch={args.mquake_arch}, r={args.mquake_rank}, mid_band={mid_band}) ===",
+        flush=True,
+    )
+
     # Compile atomic `new_single_hops` Cartridge
     t0 = time.time()
     cart = build_value_masked_kl_mlp_db(
@@ -1149,7 +1198,17 @@ def run_mquake_exp18(
     )
     ccbg_compile_sec = time.time() - t0
     ccbg_handle = FullCartridgeAdapterHandle(cart)
-    ccbg_restore_diff = ccbg_handle.verify_restore_diff(model, tok, facts[0].eval_prompt)
+    ccbg_rd = ccbg_handle.verify_restore_diff_detailed(model, tok, facts[0].eval_prompt)
+    ccbg_rd_fields = {
+        "restore_diff": round(float(ccbg_rd["restore_diff"]), 8),
+        "param_restore_diff": round(float(ccbg_rd["param_restore_diff"]), 8),
+        "logit_restore_diff": round(float(ccbg_rd["logit_restore_diff"]), 8),
+    }
+    print(
+        f"[exp18-mq] compiled {ccbg_handle.label} in {ccbg_compile_sec:.1f}s "
+        f"(param_rd={ccbg_rd['param_restore_diff']:.2e}, logit_rd={ccbg_rd['logit_restore_diff']:.2e})",
+        flush=True,
+    )
 
     # CAL-only Ingress & Egress gates (matched wrap_qa(q) format! Zero "Briefly answer:" confound!)
     cal_in_p = [f.cal_qa_prompts[0] for f in facts if f.cal_qa_prompts]
@@ -1180,19 +1239,42 @@ def run_mquake_exp18(
 
     decomposer = decomposer_override if decomposer_override is not None else CoreQueryDecomposer(model, tok)
 
+    def _log_mq_arm(name: str, res: Dict[str, Any], elapsed_s: float) -> None:
+        print(
+            f"[exp18-mq] {name}: e2e={res['end_to_end_new_acc']:.4f} "
+            f"2h={res['end_to_end_2hop_acc']:.4f} 3h={res['end_to_end_3hop_acc']:.4f} "
+            f"ood_ab={res.get('ood_abstain_rate', 0.0):.4f} "
+            f"dec_val={res['decomposer_valid_rate']:.4f} "
+            f"param_rd={res['param_restore_diff']:.2e} "
+            f"logit_rd={res['logit_restore_diff']:.2e} "
+            f"elapsed={elapsed_s:.1f}s",
+            flush=True,
+        )
+
     # 1. bare_core
+    t_arm = time.time()
     bare_res = _eval_direct_mquake_arm(model, tok, eval_cases, cartridge=None)
-    bare_res.update({"compile_sec": 0.0, "fp16_kb": 0.0, "restore_diff": 0.0})
+    bare_res.update({
+        "compile_sec": 0.0,
+        "fp16_kb": 0.0,
+        "restore_diff": 0.0,
+        "param_restore_diff": 0.0,
+        "logit_restore_diff": 0.0,
+    })
+    _log_mq_arm("bare_core", bare_res, time.time() - t_arm)
 
     # 2. ccbg_1pass
+    t_arm = time.time()
     onepass_res = _eval_direct_mquake_arm(model, tok, eval_cases, cartridge=cart)
     onepass_res.update({
         "compile_sec": round(ccbg_compile_sec, 3),
         "fp16_kb": ccbg_handle.fp16_kb,
-        "restore_diff": round(ccbg_restore_diff, 8),
+        **ccbg_rd_fields,
     })
+    _log_mq_arm("ccbg_1pass", onepass_res, time.time() - t_arm)
 
     # 3. ccbg_decomposer_bus
+    t_arm = time.time()
     ccbg_lookup = make_ccbg_bus_lookup_fn(model, tok, cart, ingress_gate, egress_gate, tau_c=0.50)
     ccbg_ev_traces = [
         (run_multihop_bus_query(c.question, decomposer, ccbg_lookup, max_hops=int(args.max_hops)), c)
@@ -1207,10 +1289,12 @@ def run_mquake_exp18(
     ccbg_bus_res.update({
         "compile_sec": round(ccbg_compile_sec, 3),
         "fp16_kb": ccbg_handle.fp16_kb,
-        "restore_diff": round(ccbg_restore_diff, 8),
+        **ccbg_rd_fields,
     })
+    _log_mq_arm("ccbg_decomposer_bus", ccbg_bus_res, time.time() - t_arm)
 
     # 4. rag_bm25_decomposer
+    t_arm = time.time()
     rag_lookup = make_rag_bus_lookup_fn(model, tok, bm25, rag_gate, top_k=best_k)
     rag_ev_traces = [
         (run_multihop_bus_query(c.question, decomposer, rag_lookup, max_hops=int(args.max_hops)), c)
@@ -1226,7 +1310,10 @@ def run_mquake_exp18(
         "compile_sec": round(bm25_compile_sec, 3),
         "fp16_kb": round(float(bm25.memory_bytes) / 1024.0, 1),
         "restore_diff": 0.0,
+        "param_restore_diff": 0.0,
+        "logit_restore_diff": 0.0,
     })
+    _log_mq_arm("rag_bm25_decomposer", rag_bus_res, time.time() - t_arm)
 
     return {
         "experiment": "exp18_mquake",

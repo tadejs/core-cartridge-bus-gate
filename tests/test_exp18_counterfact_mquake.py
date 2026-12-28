@@ -389,6 +389,8 @@ def test_exp18_cli_help_and_toy_cpu_e2e(tmp_path: Path) -> None:
     for name in ("CCBG_down_only", "CCBG_gate_up_down", "LoRA_all_KL", "AlphaEdit", "RAG_BM25", "RAG_Dense"):
         assert name in arms, f"Missing arm {name}"
         assert arms[name]["restore_diff"] == 0.0
+        assert arms[name]["param_restore_diff"] == 0.0
+        assert arms[name]["logit_restore_diff"] == 0.0
         # Fix #5: gated efficacy & IN_DB answer/abstain rates present across ALL arms
         for k in ("in_db_answer_rate", "in_db_abstain_rate", "efficacy_para_raw_gated", "efficacy_para_clean_gated"):
             assert k in arms[name], f"Missing {k} in {name}"
@@ -415,4 +417,6 @@ def test_exp18_cli_help_and_toy_cpu_e2e(tmp_path: Path) -> None:
     for name in ("bare_core", "ccbg_1pass", "ccbg_decomposer_bus", "rag_bm25_decomposer"):
         assert name in mq_rep["arms"], f"Missing MQuAKE arm {name}"
         assert mq_rep["arms"][name]["restore_diff"] == 0.0
+        assert mq_rep["arms"][name]["param_restore_diff"] == 0.0
+        assert mq_rep["arms"][name]["logit_restore_diff"] == 0.0
     assert "trace_examples" in mq_rep["arms"]["ccbg_decomposer_bus"]
