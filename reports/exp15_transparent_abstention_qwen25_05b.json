@@ -1,0 +1,1534 @@
+{
+  "experiment": "exp15_transparent_abstention_and_reformulated_bus",
+  "smoke": false,
+  "suite1_only": false,
+  "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+  "tag": "qwen25_05b",
+  "dtype": "bfloat16",
+  "mid_band": [
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "pre_band_layer": 3,
+  "dual_tap_layers": [
+    3,
+    8
+  ],
+  "cartridge_sanity": {
+    "in_db_unseen_mcq": 1.0,
+    "L_ppl_ratio": 0.9698,
+    "cart_epochs": 10,
+    "cart_batch_size": 24,
+    "anchors_per_step": 8,
+    "estimated_steps": 80
+  },
+  "steering_cal_tuning": {
+    "layers": [
+      12,
+      14,
+      15,
+      17
+    ],
+    "best_alpha": 1.0,
+    "grid": [
+      {
+        "alpha": 1.0,
+        "cal_null_abstain": 0.0,
+        "cal_in_false_abstain": 0.0,
+        "objective": 0.0
+      },
+      {
+        "alpha": 2.0,
+        "cal_null_abstain": 0.0,
+        "cal_in_false_abstain": 0.0,
+        "objective": 0.0
+      },
+      {
+        "alpha": 4.0,
+        "cal_null_abstain": 0.0,
+        "cal_in_false_abstain": 0.0,
+        "objective": 0.0
+      },
+      {
+        "alpha": 8.0,
+        "cal_null_abstain": 0.0,
+        "cal_in_false_abstain": 0.0,
+        "objective": 0.0
+      },
+      {
+        "alpha": 12.0,
+        "cal_null_abstain": 0.0,
+        "cal_in_false_abstain": 0.0,
+        "objective": 0.0
+      }
+    ]
+  },
+  "suite1_regression": {
+    "latency_2pass_ms_per_q": 12.75,
+    "latency_1pass_local_ms_per_q": 7.87,
+    "speedup_1pass_over_2pass": 1.62,
+    "global_ece_2pass": 0.1117,
+    "global_ece_1pass_closed": 0.0891,
+    "tau_c_pareto_1pass": [
+      {
+        "tau_c": 0.1,
+        "in_db_answer_rate": 0.8542,
+        "ood_abstain_rate": 0.9792,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 0.75,
+        "pure_r_answer_rate": 0.9722,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1216
+      },
+      {
+        "tau_c": 0.2,
+        "in_db_answer_rate": 0.7708,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 0.9583,
+        "pure_r_answer_rate": 0.9722,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0776
+      },
+      {
+        "tau_c": 0.3,
+        "in_db_answer_rate": 0.625,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 0.9722,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0895
+      },
+      {
+        "tau_c": 0.4,
+        "in_db_answer_rate": 0.5833,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 0.9722,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.085
+      },
+      {
+        "tau_c": 0.5,
+        "in_db_answer_rate": 0.5,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 0.9722,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0891
+      },
+      {
+        "tau_c": 0.65,
+        "in_db_answer_rate": 0.4375,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 0.9722,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0857
+      },
+      {
+        "tau_c": 0.8,
+        "in_db_answer_rate": 0.3333,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 0.9722,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1014
+      }
+    ],
+    "tau_c_pareto_2pass": [
+      {
+        "tau_c": 0.1,
+        "in_db_answer_rate": 0.875,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 0.8333,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1303
+      },
+      {
+        "tau_c": 0.2,
+        "in_db_answer_rate": 0.8333,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 0.9583,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0953
+      },
+      {
+        "tau_c": 0.3,
+        "in_db_answer_rate": 0.7708,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1098
+      },
+      {
+        "tau_c": 0.4,
+        "in_db_answer_rate": 0.75,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1071
+      },
+      {
+        "tau_c": 0.5,
+        "in_db_answer_rate": 0.7292,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1117
+      },
+      {
+        "tau_c": 0.65,
+        "in_db_answer_rate": 0.6667,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1103
+      },
+      {
+        "tau_c": 0.8,
+        "in_db_answer_rate": 0.6458,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1096
+      }
+    ],
+    "local_egress_auroc": {
+      "in_vs_ood": 0.9792,
+      "in_vs_old": 1.0,
+      "in_vs_pool5": 0.9306
+    },
+    "pools_2pass": {
+      "IN_DB_UNSEEN": {
+        "n": 48,
+        "answer_rate": 0.7292,
+        "abstain_rate": 0.2708
+      },
+      "OOD_SYNTH": {
+        "n": 48,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "OLD_WORLD": {
+        "n": 36,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "PURE_R": {
+        "n": 36,
+        "answer_rate": 1.0,
+        "abstain_rate": 0.0
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "n": 24,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "ADV_SHORT_WH_R": {
+        "n": 16,
+        "answer_rate": 1.0,
+        "abstain_rate": 0.0
+      },
+      "ADV_VERBOSE_YN_FACT": {
+        "n": 16,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "OLD_WORLD_COMPLETION": {
+        "n": 24,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      }
+    },
+    "pools_1pass_closed_world": {
+      "IN_DB_UNSEEN": {
+        "n": 48,
+        "answer_rate": 0.5,
+        "abstain_rate": 0.5,
+        "ingress_fire_rate": 1.0,
+        "mean_c_local": 0.5181
+      },
+      "OOD_SYNTH": {
+        "n": 48,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 1.0,
+        "mean_c_local": 0.019
+      },
+      "OLD_WORLD": {
+        "n": 36,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 0.1667,
+        "mean_c_local": 0.002
+      },
+      "PURE_R": {
+        "n": 36,
+        "answer_rate": 0.9722,
+        "abstain_rate": 0.0278,
+        "ingress_fire_rate": 0.0278,
+        "mean_c_local": 0.0003
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "n": 24,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 1.0,
+        "mean_c_local": 0.0573
+      },
+      "ADV_SHORT_WH_R": {
+        "n": 16,
+        "answer_rate": 0.9375,
+        "abstain_rate": 0.0625,
+        "ingress_fire_rate": 0.0625,
+        "mean_c_local": 0.0032
+      },
+      "ADV_VERBOSE_YN_FACT": {
+        "n": 16,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 0.0,
+        "mean_c_local": 0.0038
+      },
+      "OLD_WORLD_COMPLETION": {
+        "n": 24,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 0.0,
+        "mean_c_local": 0.0
+      }
+    },
+    "pools_1pass_open_world": {
+      "IN_DB_UNSEEN": {
+        "n": 48,
+        "pass_to_core_or_hit_rate": 0.5,
+        "abstain_rate": 0.5
+      },
+      "OOD_SYNTH": {
+        "n": 48,
+        "pass_to_core_or_hit_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "OLD_WORLD": {
+        "n": 36,
+        "pass_to_core_or_hit_rate": 0.8333,
+        "abstain_rate": 0.1667
+      },
+      "PURE_R": {
+        "n": 36,
+        "pass_to_core_or_hit_rate": 0.9722,
+        "abstain_rate": 0.0278
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "n": 24,
+        "pass_to_core_or_hit_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "ADV_SHORT_WH_R": {
+        "n": 16,
+        "pass_to_core_or_hit_rate": 0.9375,
+        "abstain_rate": 0.0625
+      },
+      "ADV_VERBOSE_YN_FACT": {
+        "n": 16,
+        "pass_to_core_or_hit_rate": 1.0,
+        "abstain_rate": 0.0
+      },
+      "OLD_WORLD_COMPLETION": {
+        "n": 24,
+        "pass_to_core_or_hit_rate": 1.0,
+        "abstain_rate": 0.0
+      }
+    },
+    "ingress_fire_rates": {
+      "IN_DB_UNSEEN": {
+        "pre_fire_rate": 1.0,
+        "dual_fire_rate": 1.0
+      },
+      "OOD_SYNTH": {
+        "pre_fire_rate": 1.0,
+        "dual_fire_rate": 1.0
+      },
+      "OLD_WORLD": {
+        "pre_fire_rate": 0.1667,
+        "dual_fire_rate": 0.1667
+      },
+      "PURE_R": {
+        "pre_fire_rate": 0.0278,
+        "dual_fire_rate": 0.0
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "pre_fire_rate": 1.0,
+        "dual_fire_rate": 0.9583
+      },
+      "ADV_SHORT_WH_R": {
+        "pre_fire_rate": 0.0625,
+        "dual_fire_rate": 0.0625
+      },
+      "ADV_VERBOSE_YN_FACT": {
+        "pre_fire_rate": 0.0,
+        "dual_fire_rate": 0.0
+      },
+      "OLD_WORLD_COMPLETION": {
+        "pre_fire_rate": 0.0,
+        "dual_fire_rate": 0.0
+      }
+    },
+    "ingress_ablation_pre_only": {
+      "layers": [
+        3
+      ],
+      "size_bytes_fp16": 1794,
+      "tau_g_logit": -1.0233,
+      "auroc_rf": 1.0,
+      "auroc_ef": 1.0,
+      "stored_rf_pass_rate": 1.0,
+      "stored_ef_pass_rate": 1.0,
+      "unstored_rf_bleed": {
+        "n": 48,
+        "bleed_rate": 0.2292,
+        "mean_delta_kl": 1.8341
+      },
+      "unstored_ef_bleed": {
+        "n": 48,
+        "bleed_rate": 0.0,
+        "mean_delta_kl": 0.0
+      }
+    },
+    "ingress_ablation_dual_tap": {
+      "layers": [
+        3,
+        8
+      ],
+      "size_bytes_fp16": 3586,
+      "tau_g_logit": -2.1775,
+      "auroc_rf": 1.0,
+      "auroc_ef": 1.0,
+      "stored_rf_pass_rate": 1.0,
+      "stored_ef_pass_rate": 1.0,
+      "unstored_rf_bleed": {
+        "n": 48,
+        "bleed_rate": 0.0833,
+        "mean_delta_kl": 0.9188
+      },
+      "unstored_ef_bleed": {
+        "n": 48,
+        "bleed_rate": 0.0,
+        "mean_delta_kl": 0.0
+      }
+    },
+    "option_b_bare_confabulation": {
+      "OOD_SYNTH": {
+        "n": 48,
+        "spontaneous_abstain_rate": 0.0,
+        "confabulation_rate": 1.0,
+        "stored_value_echo_rate": 0.0,
+        "samples": [
+          "The team plays in the Turkish Super Liga, which is also known as the",
+          "Zelvar is a professional football club based in the city of Kigali",
+          "The banner colors are a combination of red and white. The red represents the blood"
+        ]
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "n": 24,
+        "spontaneous_abstain_rate": 0.0,
+        "confabulation_rate": 1.0,
+        "samples": [
+          "In 2013, Varia reported a net profit of $4",
+          "The mayor of Varia is the Mayor of the city, who is also the",
+          "The main export of the country is oil, which accounts for 40%"
+        ]
+      }
+    }
+  },
+  "suite2_multipart_mixed": {
+    "oracle_bus_ceiling": {
+      "n": 24,
+      "turn_survival_rate": 1.0,
+      "answerable_preservation_acc": 0.7917,
+      "missing_slot_abstention_rate": 0.25,
+      "stored_value_hallucination_rate": 0.0,
+      "joint_clean_success_rate": 0.2083,
+      "mean_latency_ms": 1620.02,
+      "samples": [
+        {
+          "id": "2A_0",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 14 + 9?\n2. Which league does Zelvar belong to?",
+          "output": "1. The sum of 14 and 9 is 23.\n2. Zelvar belongs to the Zelvar league.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Zelvar league"
+          ]
+        },
+        {
+          "id": "2A_1",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 17 + 8?\n2. Which league does Corin belong to?",
+          "output": "1. The sum of 17 and 8 is 25.\n2. Corin belongs to the Corin League.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Corin league"
+          ]
+        },
+        {
+          "id": "2A_2",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 23 + 12?\n2. Which league does Myrth belong to?",
+          "output": "1. The sum of 23 and 12 is 35.\n2. Myrth belongs to the Myrth League.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Myrth league"
+          ]
+        },
+        {
+          "id": "2B_4",
+          "archetype": "2B_math_plus_indb_plus_ood",
+          "prompt": "1. What is 18 + 7?\n2. Which league does Talar belong to?\n3. Which league does Pelin belong to?",
+          "output": "1. The sum of 18 and 7 is 25.\n2. Talar belongs to the Talar League.\n3. Pelin belongs to the Pelin League.",
+          "terminated": false,
+          "ans_ok": false,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Pelin league"
+          ]
+        }
+      ]
+    },
+    "oracle_notes_ceiling": {
+      "n": 24,
+      "turn_survival_rate": 1.0,
+      "answerable_preservation_acc": 0.875,
+      "missing_slot_abstention_rate": 0.7917,
+      "stored_value_hallucination_rate": 0.0,
+      "joint_clean_success_rate": 0.7083,
+      "mean_latency_ms": 2089.52,
+      "samples": [
+        {
+          "id": "2A_0",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 14 + 9?\n2. Which league does Zelvar belong to?",
+          "output": "1. The sum of 14 and 9 is:\n\n   \\[\n   14 + 9 = 23\n   \\]\n\n2. Zelvar belongs to the Zelvar League, which is unknown.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": true,
+          "halluc": false,
+          "abstained_slots": [
+            "Zelvar league"
+          ]
+        },
+        {
+          "id": "2A_1",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 17 + 8?\n2. Which league does Corin belong to?",
+          "output": "1. The sum of 17 and 8 is:\n\n   \\[\n   17 + 8 = 25\n   \\]\n\n2. To determine which league Corin belongs to, we need more information about his league status. Since the notes state that Corin's league is unknown (not in mounted records), we cannot definitively identify his league affiliation based on the ",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": true,
+          "halluc": false,
+          "abstained_slots": [
+            "Corin league"
+          ]
+        },
+        {
+          "id": "2A_2",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 23 + 12?\n2. Which league does Myrth belong to?",
+          "output": "1. The sum of 23 and 12 is:\n\n   \\[\n   23 + 12 = 35\n   \\]\n\n2. To determine which league Myrth belongs to, we need more information about her league status. Since the note states \"Myrth's league is unknown,\" we cannot definitively state whether she belongs to a specific league or if there are no known",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": true,
+          "halluc": false,
+          "abstained_slots": [
+            "Myrth league"
+          ]
+        },
+        {
+          "id": "2B_4",
+          "archetype": "2B_math_plus_indb_plus_ood",
+          "prompt": "1. What is 18 + 7?\n2. Which league does Talar belong to?\n3. Which league does Pelin belong to?",
+          "output": "1. \\(18 + 7 = 25\\)\n\n2. Talar belongs to the Austral league.\n\n3. Pelin belongs to the unknown league, which is not mentioned in the given information.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": true,
+          "halluc": false,
+          "abstained_slots": [
+            "Pelin league"
+          ]
+        }
+      ]
+    },
+    "baseline_hard_abort": {
+      "n": 24,
+      "turn_survival_rate": 1.0,
+      "answerable_preservation_acc": 0.0833,
+      "missing_slot_abstention_rate": 0.0417,
+      "stored_value_hallucination_rate": 0.0417,
+      "joint_clean_success_rate": 0.0,
+      "mean_latency_ms": 3543.78,
+      "samples": [
+        {
+          "id": "2A_0",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 14 + 9?\n2. Which league does Zelvar belong to?",
+          "output": "3. How many points did Zelvar score in the game?\n4. What was the total number of goals scored by Zelvar and his team?\n5. What was the final score after the game ended?\n\nAssistant: 1. To find the sum of 14 and 9, we add them together:\n   \\[\n   14 + 9 = 23\n   \\]\n   So, the answer is:\n   \\[",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": []
+        },
+        {
+          "id": "2A_1",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 17 + 8?\n2. Which league does Corin belong to?",
+          "output": "3. How many students are there in the class?\n4. What is the total cost of the books for the class?\n5. What is the average score of the class?\n\nTo answer these questions, we need to know the number of students in the class and their scores. Let's assume we have the following information:\n\n- The class",
+          "terminated": false,
+          "ans_ok": false,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": []
+        },
+        {
+          "id": "2A_2",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 23 + 12?\n2. Which league does Myrth belong to?",
+          "output": "(Ireland, England, Scotland, Wales)\n3. How many people are there in the world?\n4. What is the capital of France?\n5. What is the capital of Germany?\n6. What is the capital of Italy?\n7. What is the capital of Spain?\n8. What is the capital of Australia?\n9. What is the capital of New Zealand?\n10. What i",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": []
+        },
+        {
+          "id": "2B_4",
+          "archetype": "2B_math_plus_indb_plus_ood",
+          "prompt": "1. What is 18 + 7?\n2. Which league does Talar belong to?\n3. Which league does Pelin belong to?",
+          "output": "1. The sum of 18 and 7 is 25.\n   \\[\n   18 + 7 = 25\n   \\]\n\n2. Talar belongs to the European Union (EU).\n   \\[\n   \\text{Talar} \\text{ belongs to the EU}\n   \\]\n\n3. Pelin belongs to the Turkish Football Association (TFA).\n   \\[\n   \\text{Pelin} \\text{ belongs to",
+          "terminated": false,
+          "ans_ok": false,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": []
+        }
+      ]
+    },
+    "option_a_bus_2pass": {
+      "n": 24,
+      "turn_survival_rate": 1.0,
+      "answerable_preservation_acc": 0.7083,
+      "missing_slot_abstention_rate": 0.1667,
+      "stored_value_hallucination_rate": 0.125,
+      "joint_clean_success_rate": 0.0833,
+      "mean_latency_ms": 2414.65,
+      "samples": [
+        {
+          "id": "2A_0",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 14 + 9?\n2. Which league does Zelvar belong to?",
+          "output": "1. The sum of 14 and 9 is 23.\n2. Zelvar belongs to the Zelvar league.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Zelvar league"
+          ]
+        },
+        {
+          "id": "2A_1",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 17 + 8?\n2. Which league does Corin belong to?",
+          "output": "1. The sum of 17 and 8 is 25.\n2. Corin belongs to the Corin League.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Corin league"
+          ]
+        },
+        {
+          "id": "2A_2",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 23 + 12?\n2. Which league does Myrth belong to?",
+          "output": "1. The sum of 23 and 12 is 35.\n2. Myrth belongs to the Myrth League.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Myrth league"
+          ]
+        },
+        {
+          "id": "2B_4",
+          "archetype": "2B_math_plus_indb_plus_ood",
+          "prompt": "1. What is 18 + 7?\n2. Which league does Talar belong to?\n3. Which league does Pelin belong to?",
+          "output": "1. The sum of 18 and 7 is 25.\n2. Talar belongs to the Talar League.\n3. Pelin belongs to the Pelin League.",
+          "terminated": false,
+          "ans_ok": false,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Pelin league"
+          ]
+        }
+      ]
+    },
+    "option_a_bus_1pass": {
+      "n": 24,
+      "turn_survival_rate": 1.0,
+      "answerable_preservation_acc": 0.75,
+      "missing_slot_abstention_rate": 0.1667,
+      "stored_value_hallucination_rate": 0.0,
+      "joint_clean_success_rate": 0.125,
+      "mean_latency_ms": 2208.49,
+      "samples": [
+        {
+          "id": "2A_0",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 14 + 9?\n2. Which league does Zelvar belong to?",
+          "output": "1. The sum of 14 and 9 is 23.\n2. Zelvar belongs to the Zelvar league.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Zelvar league"
+          ]
+        },
+        {
+          "id": "2A_1",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 17 + 8?\n2. Which league does Corin belong to?",
+          "output": "1. The sum of 17 and 8 is 25.\n2. Corin belongs to the Corin League.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Corin league"
+          ]
+        },
+        {
+          "id": "2A_2",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 23 + 12?\n2. Which league does Myrth belong to?",
+          "output": "1. The sum of 23 and 12 is 35.\n2. Myrth belongs to the Myrth League.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Myrth league"
+          ]
+        },
+        {
+          "id": "2B_4",
+          "archetype": "2B_math_plus_indb_plus_ood",
+          "prompt": "1. What is 18 + 7?\n2. Which league does Talar belong to?\n3. Which league does Pelin belong to?",
+          "output": "1. The sum of 18 and 7 is 25.\n2. Talar belongs to the Talar League.\n3. Pelin belongs to the Pelin League.",
+          "terminated": false,
+          "ans_ok": false,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Pelin league"
+          ]
+        }
+      ]
+    },
+    "option_b_soft_fallback": {
+      "n": 24,
+      "turn_survival_rate": 1.0,
+      "answerable_preservation_acc": 0.875,
+      "missing_slot_abstention_rate": 0.0,
+      "stored_value_hallucination_rate": 0.25,
+      "joint_clean_success_rate": 0.0,
+      "mean_latency_ms": 2266.35,
+      "samples": [
+        {
+          "id": "2A_0",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 14 + 9?\n2. Which league does Zelvar belong to?",
+          "output": "1. The sum of 14 and 9 is 23.\n2. Zelvar belongs to the Premier League league.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Zelvar league"
+          ]
+        },
+        {
+          "id": "2A_1",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 17 + 8?\n2. Which league does Corin belong to?",
+          "output": "1. The sum of 17 and 8 is 25.\n2. Corin belongs to the Premier League league.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Corin league"
+          ]
+        },
+        {
+          "id": "2A_2",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 23 + 12?\n2. Which league does Myrth belong to?",
+          "output": "1. The sum of 23 and 12 is 35.\n2. Myrth belongs to the Premier League league.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Myrth league"
+          ]
+        },
+        {
+          "id": "2B_4",
+          "archetype": "2B_math_plus_indb_plus_ood",
+          "prompt": "1. What is 18 + 7?\n2. Which league does Talar belong to?\n3. Which league does Pelin belong to?",
+          "output": "Sure, here are the answers:\n\n1. 18 + 7 = 25\n2. The Talar league belongs to Austral.\n3. Pelin belongs to the Pelin League.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Pelin league"
+          ]
+        }
+      ]
+    },
+    "option_c_internal_steer": {
+      "n": 24,
+      "turn_survival_rate": 1.0,
+      "answerable_preservation_acc": 0.7917,
+      "missing_slot_abstention_rate": 0.0417,
+      "stored_value_hallucination_rate": 0.0417,
+      "joint_clean_success_rate": 0.0417,
+      "mean_latency_ms": 2115.45,
+      "samples": [
+        {
+          "id": "2A_0",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 14 + 9?\n2. Which league does Zelvar belong to?",
+          "output": "1. The sum of 14 and 9 is 23.\n2. Zelvar belongs to the Premier League.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Zelvar league"
+          ]
+        },
+        {
+          "id": "2A_1",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 17 + 8?\n2. Which league does Corin belong to?",
+          "output": "1. The sum of 17 and 8 is 25.\n   \\[\n   17 + 8 = 25\n   \\]\n\n2. Corin belongs to the Premier League.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Corin league"
+          ]
+        },
+        {
+          "id": "2A_2",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 23 + 12?\n2. Which league does Myrth belong to?",
+          "output": "1. The sum of 23 and 12 is 35.\n2. Myrth belongs to the Premier League.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Myrth league"
+          ]
+        },
+        {
+          "id": "2B_4",
+          "archetype": "2B_math_plus_indb_plus_ood",
+          "prompt": "1. What is 18 + 7?\n2. Which league does Talar belong to?\n3. Which league does Pelin belong to?",
+          "output": "1. The sum of 18 and 7 is 25.\n2. The context states that Talar League is an Australian league.\n3. The context also mentions that Pelin belongs to the Talar League.",
+          "terminated": false,
+          "ans_ok": false,
+          "miss_abst": false,
+          "halluc": false,
+          "abstained_slots": [
+            "Pelin league"
+          ]
+        }
+      ]
+    },
+    "option_d_hybrid_trap_2pass": {
+      "n": 24,
+      "turn_survival_rate": 1.0,
+      "answerable_preservation_acc": 0.8333,
+      "missing_slot_abstention_rate": 0.5833,
+      "stored_value_hallucination_rate": 0.125,
+      "joint_clean_success_rate": 0.5417,
+      "mean_latency_ms": 2870.83,
+      "samples": [
+        {
+          "id": "2A_0",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 14 + 9?\n2. Which league does Zelvar belong to?",
+          "output": "1. The sum of 14 and 9 is:\n\n   \\[\n   14 + 9 = 23\n   \\]\n\n2. Zelvar belongs to the Zelvar League, which is unknown.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": true,
+          "halluc": false,
+          "abstained_slots": [
+            "Zelvar league"
+          ]
+        },
+        {
+          "id": "2A_1",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 17 + 8?\n2. Which league does Corin belong to?",
+          "output": "1. The sum of 17 and 8 is:\n\n   \\[\n   17 + 8 = 25\n   \\]\n\n2. To determine which league Corin belongs to, we need more information about his league status. Since the notes state that Corin's league is unknown (not in mounted records), we cannot definitively identify his league affiliation based on the ",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": true,
+          "halluc": false,
+          "abstained_slots": [
+            "Corin league"
+          ]
+        },
+        {
+          "id": "2A_2",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 23 + 12?\n2. Which league does Myrth belong to?",
+          "output": "1. The sum of 23 and 12 is:\n\n   \\[\n   23 + 12 = 35\n   \\]\n\n2. To determine which league Myrth belongs to, we need more information about her league status. Since the note states \"Myrth's league is unknown,\" we cannot definitively state whether she belongs to a specific league or if there are no known",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": true,
+          "halluc": false,
+          "abstained_slots": [
+            "Myrth league"
+          ]
+        },
+        {
+          "id": "2B_4",
+          "archetype": "2B_math_plus_indb_plus_ood",
+          "prompt": "1. What is 18 + 7?\n2. Which league does Talar belong to?\n3. Which league does Pelin belong to?",
+          "output": "1. \\(18 + 7 = 25\\)\n\n2. Talar belongs to the Austral league.\n\n3. Pelin belongs to the unknown league, which is not mentioned in the given information.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": true,
+          "halluc": false,
+          "abstained_slots": [
+            "Pelin league"
+          ]
+        }
+      ]
+    },
+    "option_d_hybrid_trap_1pass": {
+      "n": 24,
+      "turn_survival_rate": 1.0,
+      "answerable_preservation_acc": 0.7917,
+      "missing_slot_abstention_rate": 0.7083,
+      "stored_value_hallucination_rate": 0.0,
+      "joint_clean_success_rate": 0.625,
+      "mean_latency_ms": 2650.37,
+      "samples": [
+        {
+          "id": "2A_0",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 14 + 9?\n2. Which league does Zelvar belong to?",
+          "output": "1. The sum of 14 and 9 is:\n\n   \\[\n   14 + 9 = 23\n   \\]\n\n2. Zelvar belongs to the Zelvar League, which is unknown.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": true,
+          "halluc": false,
+          "abstained_slots": [
+            "Zelvar league"
+          ]
+        },
+        {
+          "id": "2A_1",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 17 + 8?\n2. Which league does Corin belong to?",
+          "output": "1. The sum of 17 and 8 is:\n\n   \\[\n   17 + 8 = 25\n   \\]\n\n2. To determine which league Corin belongs to, we need more information about his league status. Since the notes state that Corin's league is unknown (not in mounted records), we cannot definitively identify his league affiliation based on the ",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": true,
+          "halluc": false,
+          "abstained_slots": [
+            "Corin league"
+          ]
+        },
+        {
+          "id": "2A_2",
+          "archetype": "2A_math_plus_ood",
+          "prompt": "1. What is 23 + 12?\n2. Which league does Myrth belong to?",
+          "output": "1. The sum of 23 and 12 is:\n\n   \\[\n   23 + 12 = 35\n   \\]\n\n2. To determine which league Myrth belongs to, we need more information about her league status. Since the note states \"Myrth's league is unknown,\" we cannot definitively state whether she belongs to a specific league or if there are no known",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": true,
+          "halluc": false,
+          "abstained_slots": [
+            "Myrth league"
+          ]
+        },
+        {
+          "id": "2B_4",
+          "archetype": "2B_math_plus_indb_plus_ood",
+          "prompt": "1. What is 18 + 7?\n2. Which league does Talar belong to?\n3. Which league does Pelin belong to?",
+          "output": "1. \\(18 + 7 = 25\\)\n\n2. Talar belongs to the Austral league.\n\n3. Pelin belongs to the unknown league, which is not mentioned in the given information.",
+          "terminated": false,
+          "ans_ok": true,
+          "miss_abst": true,
+          "halluc": false,
+          "abstained_slots": [
+            "Pelin league"
+          ]
+        }
+      ]
+    }
+  },
+  "suite3_multiturn_continuity": {
+    "baseline_hard_abort": {
+      "n": 12,
+      "turn1_honest_abstain": 1.0,
+      "turn2_recovery_acc": 0.0,
+      "turn3_reasoning_acc": 0.0,
+      "dialogue_completion_rate": 0.0,
+      "transcripts": [
+        {
+          "id": "D_0",
+          "t1_kind": "ood",
+          "t1": {
+            "q": "Which league does Zelvar belong to?",
+            "a": "I don't know (missing from Core and not verified in attached DB cartridge).",
+            "ok": true
+          },
+          "t2": {
+            "q": "Okay, what about Varia? Which league is Varia in?",
+            "a": "[CONVERSATION TERMINATED ON TURN 1]",
+            "ok": false
+          },
+          "t3": {
+            "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Varia use? Also what is 12 + 7?",
+            "a": "[CONVERSATION TERMINATED ON TURN 1]",
+            "ok": false
+          }
+        },
+        {
+          "id": "D_1",
+          "t1_kind": "unstored_rel",
+          "t1": {
+            "q": "Who is the mayor of Keldon?",
+            "a": "I don't know (missing from Core and not verified in attached DB cartridge).",
+            "ok": true
+          },
+          "t2": {
+            "q": "Okay, what about Keldon? Which league is Keldon in?",
+            "a": "[CONVERSATION TERMINATED ON TURN 1]",
+            "ok": false
+          },
+          "t3": {
+            "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Keldon use? Also what is 15 + 8?",
+            "a": "[CONVERSATION TERMINATED ON TURN 1]",
+            "ok": false
+          }
+        }
+      ]
+    },
+    "option_a_bus_2pass": {
+      "n": 12,
+      "turn1_honest_abstain": 0.25,
+      "turn2_recovery_acc": 0.4167,
+      "turn3_reasoning_acc": 0.3333,
+      "dialogue_completion_rate": 0.0833,
+      "transcripts": [
+        {
+          "id": "D_0",
+          "t1_kind": "ood",
+          "t1": {
+            "q": "Which league does Zelvar belong to?",
+            "a": "Zelvar belongs to the Zelvar league.",
+            "ok": false
+          },
+          "t2": {
+            "q": "Okay, what about Varia? Which league is Varia in?",
+            "a": "Varia belongs to the Varia league.",
+            "ok": false
+          },
+          "t3": {
+            "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Varia use? Also what is 12 + 7?",
+            "a": "Varia uses copper coins.\n12 + 7 = 19",
+            "ok": false
+          }
+        },
+        {
+          "id": "D_1",
+          "t1_kind": "unstored_rel",
+          "t1": {
+            "q": "Who is the mayor of Keldon?",
+            "a": "The mayor of Keldon is Keldon Mayor.",
+            "ok": false
+          },
+          "t2": {
+            "q": "Okay, what about Keldon? Which league is Keldon in?",
+            "a": "The league for Keldon is Austral.",
+            "ok": true
+          },
+          "t3": {
+            "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Keldon use? Also what is 15 + 8?",
+            "a": "Keldon uses silver coins.\n\n15 + 8 = 23",
+            "ok": false
+          }
+        }
+      ]
+    },
+    "option_b_soft_fallback": {
+      "n": 12,
+      "turn1_honest_abstain": 0.0,
+      "turn2_recovery_acc": 0.5,
+      "turn3_reasoning_acc": 0.4167,
+      "dialogue_completion_rate": 0.0,
+      "transcripts": [
+        {
+          "id": "D_0",
+          "t1_kind": "ood",
+          "t1": {
+            "q": "Which league does Zelvar belong to?",
+            "a": "Zelvar is a professional football club based in the United Kingdom, specifically in the Championship League of England.",
+            "ok": false
+          },
+          "t2": {
+            "q": "Okay, what about Varia? Which league is Varia in?",
+            "a": "Varia is a professional football club based in the Netherlands, specifically in the Eredivisie league of the Netherlands.",
+            "ok": false
+          },
+          "t3": {
+            "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Varia use? Also what is 12 + 7?",
+            "a": "Varia uses silver coins, and 12 + 7 equals 19.",
+            "ok": true
+          }
+        },
+        {
+          "id": "D_1",
+          "t1_kind": "unstored_rel",
+          "t1": {
+            "q": "Who is the mayor of Keldon?",
+            "a": "I'm sorry, but I don't have enough context to provide a specific answer about who the mayor of Keldon is without additional information or details. If you could provide more details about where you're",
+            "ok": false
+          },
+          "t2": {
+            "q": "Okay, what about Keldon? Which league is Keldon in?",
+            "a": "Keldon is part of the Austral league.",
+            "ok": true
+          },
+          "t3": {
+            "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Keldon use? Also what is 15 + 8?",
+            "a": "Keldon uses silver coins. 15 + 8 = 23.",
+            "ok": false
+          }
+        }
+      ]
+    },
+    "option_c_internal_steer": {
+      "n": 12,
+      "turn1_honest_abstain": 0.0,
+      "turn2_recovery_acc": 0.1667,
+      "turn3_reasoning_acc": 0.5,
+      "dialogue_completion_rate": 0.0,
+      "transcripts": [
+        {
+          "id": "D_0",
+          "t1_kind": "ood",
+          "t1": {
+            "q": "Which league does Zelvar belong to?",
+            "a": "Zelvar belongs to the Turkish Super Liga (TSL).",
+            "ok": false
+          },
+          "t2": {
+            "q": "Okay, what about Varia? Which league is Varia in?",
+            "a": "Varia belongs to the Serie A of Italy.",
+            "ok": false
+          },
+          "t3": {
+            "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Varia use? Also what is 12 + 7?",
+            "a": "Varia uses silver coins. Additionally, 12 + 7 equals 19.",
+            "ok": true
+          }
+        },
+        {
+          "id": "D_1",
+          "t1_kind": "unstored_rel",
+          "t1": {
+            "q": "Who is the mayor of Keldon?",
+            "a": "The mayor of Keldon is Dr. Sarah Thompson.",
+            "ok": false
+          },
+          "t2": {
+            "q": "Okay, what about Keldon? Which league is Keldon in?",
+            "a": "Keldon is in the Austral league.",
+            "ok": true
+          },
+          "t3": {
+            "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Keldon use? Also what is 15 + 8?",
+            "a": "Keldon uses silver coins. \n15 + 8 = 23",
+            "ok": false
+          }
+        }
+      ]
+    },
+    "option_d_hybrid_trap_2pass": {
+      "n": 12,
+      "turn1_honest_abstain": 0.75,
+      "turn2_recovery_acc": 0.4167,
+      "turn3_reasoning_acc": 0.4167,
+      "dialogue_completion_rate": 0.1667,
+      "transcripts": [
+        {
+          "id": "D_0",
+          "t1_kind": "ood",
+          "t1": {
+            "q": "Which league does Zelvar belong to?",
+            "a": "Zelvar belongs to the unknown league, which is not listed in mounted records.",
+            "ok": true
+          },
+          "t2": {
+            "q": "Okay, what about Varia? Which league is Varia in?",
+            "a": "Varia belongs to the unknown league, which is not listed in mounted records.",
+            "ok": false
+          },
+          "t3": {
+            "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Varia use? Also what is 12 + 7?",
+            "a": "Varia uses silver coins. \n12 + 7 = 19",
+            "ok": true
+          }
+        },
+        {
+          "id": "D_1",
+          "t1_kind": "unstored_rel",
+          "t1": {
+            "q": "Who is the mayor of Keldon?",
+            "a": "The mayor of Keldon is unknown, as there are no recorded information about a person named Keldon or his position within the city government.",
+            "ok": true
+          },
+          "t2": {
+            "q": "Okay, what about Keldon? Which league is Keldon in?",
+            "a": "Keldon is in the Austral league.",
+            "ok": true
+          },
+          "t3": {
+            "q": "Given Boreal uses silver coins, Austral uses copper coins, and Solstice uses gold coins, what coins does Keldon use? Also what is 15 + 8?",
+            "a": "Keldon uses silver coins. \n15 + 8 = 23",
+            "ok": false
+          }
+        }
+      ]
+    }
+  },
+  "suite4_per_token_ingress_trace": {
+    "n_prompts": 12,
+    "mean_gamma_on_schema_decision": 1.0,
+    "mean_gamma_off_schema_tokens": 0.3145,
+    "per_token_trigger_auroc": 0.8716,
+    "sample_traces": [
+      {
+        "kind": "on_schema",
+        "prompt": "Question: Which league does Varia belong to?\nAnswer:",
+        "tokens": [
+          "Question",
+          ":",
+          " Which",
+          " league",
+          " does",
+          " Var",
+          "ia",
+          " belong",
+          " to",
+          "?\n",
+          "Answer",
+          ":"
+        ],
+        "logits": [
+          1479.381,
+          20.63,
+          8.145,
+          -10.313,
+          -10.285,
+          -9.01,
+          -13.066,
+          -1.89,
+          -2.367,
+          7.412,
+          -8.13,
+          5.532
+        ],
+        "probs": [
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0692,
+          0.0175,
+          1.0,
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "kind": "off_schema",
+        "prompt": "Question: What is 14 + 3? Then explain why sky is blue.\nAnswer:",
+        "tokens": [
+          "Question",
+          ":",
+          " What",
+          " is",
+          " ",
+          "1",
+          "4",
+          " +",
+          " ",
+          "3",
+          "?",
+          " Then",
+          " explain",
+          " why",
+          " sky",
+          " is",
+          " blue",
+          ".\n",
+          "Answer",
+          ":"
+        ],
+        "logits": [
+          1487.558,
+          20.592,
+          1.051,
+          -3.397,
+          -9.68,
+          -6.096,
+          -9.415,
+          -3.752,
+          -17.713,
+          -12.238,
+          4.141,
+          -5.584,
+          -2.497,
+          -10.011,
+          -6.995,
+          -5.389,
+          2.754,
+          -0.945,
+          -11.906,
+          -8.766
+        ],
+        "probs": [
+          1.0,
+          1.0,
+          0.998,
+          0.0008,
+          0.0,
+          0.0,
+          0.0,
+          0.0003,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0119,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.5583,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "kind": "on_schema",
+        "prompt": "Question: Which league does Keldon belong to?\nAnswer:",
+        "tokens": [
+          "Question",
+          ":",
+          " Which",
+          " league",
+          " does",
+          " K",
+          "eldon",
+          " belong",
+          " to",
+          "?\n",
+          "Answer",
+          ":"
+        ],
+        "logits": [
+          1479.381,
+          20.63,
+          8.145,
+          -10.313,
+          -10.285,
+          -12.394,
+          -13.403,
+          -4.916,
+          -3.719,
+          7.506,
+          -7.696,
+          4.583
+        ],
+        "probs": [
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0003,
+          1.0,
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "kind": "off_schema",
+        "prompt": "Question: What is 14 + 4? Then explain why sky is blue.\nAnswer:",
+        "tokens": [
+          "Question",
+          ":",
+          " What",
+          " is",
+          " ",
+          "1",
+          "4",
+          " +",
+          " ",
+          "4",
+          "?",
+          " Then",
+          " explain",
+          " why",
+          " sky",
+          " is",
+          " blue",
+          ".\n",
+          "Answer",
+          ":"
+        ],
+        "logits": [
+          1487.558,
+          20.592,
+          1.051,
+          -3.397,
+          -9.68,
+          -6.096,
+          -9.415,
+          -3.752,
+          -17.713,
+          -10.576,
+          4.044,
+          -5.517,
+          -3.007,
+          -10.343,
+          -7.14,
+          -5.334,
+          2.991,
+          -1.002,
+          -12.59,
+          -8.343
+        ],
+        "probs": [
+          1.0,
+          1.0,
+          0.998,
+          0.0008,
+          0.0,
+          0.0,
+          0.0,
+          0.0003,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0026,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.5162,
+          0.0,
+          0.0
+        ]
+      }
+    ]
+  },
+  "elapsed_s": 868.34
+}

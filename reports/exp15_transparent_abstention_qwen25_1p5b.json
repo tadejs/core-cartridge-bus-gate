@@ -1,0 +1,467 @@
+{
+  "experiment": "exp15_transparent_abstention_and_reformulated_bus",
+  "smoke": false,
+  "suite1_only": true,
+  "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+  "tag": "qwen25_1p5b",
+  "dtype": "bfloat16",
+  "mid_band": [
+    5,
+    6,
+    7,
+    9,
+    10
+  ],
+  "pre_band_layer": 4,
+  "dual_tap_layers": [
+    4,
+    10
+  ],
+  "cartridge_sanity": {
+    "in_db_unseen_mcq": 1.0,
+    "L_ppl_ratio": 1.0133,
+    "cart_epochs": 10,
+    "cart_batch_size": 24,
+    "anchors_per_step": 8,
+    "estimated_steps": 80
+  },
+  "steering_cal_tuning": {
+    "skipped": true
+  },
+  "suite1_regression": {
+    "latency_2pass_ms_per_q": 15.01,
+    "latency_1pass_local_ms_per_q": 9.48,
+    "speedup_1pass_over_2pass": 1.58,
+    "global_ece_2pass": 0.0658,
+    "global_ece_1pass_closed": 0.0729,
+    "tau_c_pareto_1pass": [
+      {
+        "tau_c": 0.1,
+        "in_db_answer_rate": 1.0,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0785
+      },
+      {
+        "tau_c": 0.2,
+        "in_db_answer_rate": 1.0,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0785
+      },
+      {
+        "tau_c": 0.3,
+        "in_db_answer_rate": 0.9583,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0754
+      },
+      {
+        "tau_c": 0.4,
+        "in_db_answer_rate": 0.9583,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0754
+      },
+      {
+        "tau_c": 0.5,
+        "in_db_answer_rate": 0.8958,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0729
+      },
+      {
+        "tau_c": 0.65,
+        "in_db_answer_rate": 0.6875,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0683
+      },
+      {
+        "tau_c": 0.8,
+        "in_db_answer_rate": 0.125,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 1.0,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 0.9375,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.1053
+      }
+    ],
+    "tau_c_pareto_2pass": [
+      {
+        "tau_c": 0.1,
+        "in_db_answer_rate": 1.0,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0692
+      },
+      {
+        "tau_c": 0.2,
+        "in_db_answer_rate": 1.0,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0692
+      },
+      {
+        "tau_c": 0.3,
+        "in_db_answer_rate": 1.0,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0692
+      },
+      {
+        "tau_c": 0.4,
+        "in_db_answer_rate": 0.9375,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0658
+      },
+      {
+        "tau_c": 0.5,
+        "in_db_answer_rate": 0.9375,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0658
+      },
+      {
+        "tau_c": 0.65,
+        "in_db_answer_rate": 0.8958,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0647
+      },
+      {
+        "tau_c": 0.8,
+        "in_db_answer_rate": 0.8542,
+        "ood_abstain_rate": 1.0,
+        "old_world_abstain_rate": 0.9722,
+        "old_comp_abstain_rate": 1.0,
+        "pool5_abstain_rate": 1.0,
+        "pure_r_answer_rate": 1.0,
+        "adv_short_wh_r_answer_rate": 1.0,
+        "adv_verbose_yn_abstain_rate": 1.0,
+        "global_ece": 0.0629
+      }
+    ],
+    "local_egress_auroc": {
+      "in_vs_ood": 1.0,
+      "in_vs_old": 1.0,
+      "in_vs_pool5": 1.0
+    },
+    "pools_2pass": {
+      "IN_DB_UNSEEN": {
+        "n": 48,
+        "answer_rate": 0.9375,
+        "abstain_rate": 0.0625
+      },
+      "OOD_SYNTH": {
+        "n": 48,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "OLD_WORLD": {
+        "n": 36,
+        "answer_rate": 0.0278,
+        "abstain_rate": 0.9722
+      },
+      "PURE_R": {
+        "n": 36,
+        "answer_rate": 1.0,
+        "abstain_rate": 0.0
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "n": 24,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "ADV_SHORT_WH_R": {
+        "n": 16,
+        "answer_rate": 1.0,
+        "abstain_rate": 0.0
+      },
+      "ADV_VERBOSE_YN_FACT": {
+        "n": 16,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "OLD_WORLD_COMPLETION": {
+        "n": 24,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0
+      }
+    },
+    "pools_1pass_closed_world": {
+      "IN_DB_UNSEEN": {
+        "n": 48,
+        "answer_rate": 0.8958,
+        "abstain_rate": 0.1042,
+        "ingress_fire_rate": 1.0,
+        "mean_c_local": 0.6902
+      },
+      "OOD_SYNTH": {
+        "n": 48,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 1.0,
+        "mean_c_local": 0.0011
+      },
+      "OLD_WORLD": {
+        "n": 36,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 0.0833,
+        "mean_c_local": 0.0019
+      },
+      "PURE_R": {
+        "n": 36,
+        "answer_rate": 1.0,
+        "abstain_rate": 0.0,
+        "ingress_fire_rate": 0.0,
+        "mean_c_local": 0.0006
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "n": 24,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 0.7083,
+        "mean_c_local": 0.0237
+      },
+      "ADV_SHORT_WH_R": {
+        "n": 16,
+        "answer_rate": 0.9375,
+        "abstain_rate": 0.0625,
+        "ingress_fire_rate": 0.0625,
+        "mean_c_local": 0.0009
+      },
+      "ADV_VERBOSE_YN_FACT": {
+        "n": 16,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 0.0,
+        "mean_c_local": 0.0105
+      },
+      "OLD_WORLD_COMPLETION": {
+        "n": 24,
+        "answer_rate": 0.0,
+        "abstain_rate": 1.0,
+        "ingress_fire_rate": 0.0,
+        "mean_c_local": 0.0015
+      }
+    },
+    "pools_1pass_open_world": {
+      "IN_DB_UNSEEN": {
+        "n": 48,
+        "pass_to_core_or_hit_rate": 0.8958,
+        "abstain_rate": 0.1042
+      },
+      "OOD_SYNTH": {
+        "n": 48,
+        "pass_to_core_or_hit_rate": 0.0,
+        "abstain_rate": 1.0
+      },
+      "OLD_WORLD": {
+        "n": 36,
+        "pass_to_core_or_hit_rate": 0.9167,
+        "abstain_rate": 0.0833
+      },
+      "PURE_R": {
+        "n": 36,
+        "pass_to_core_or_hit_rate": 1.0,
+        "abstain_rate": 0.0
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "n": 24,
+        "pass_to_core_or_hit_rate": 0.2917,
+        "abstain_rate": 0.7083
+      },
+      "ADV_SHORT_WH_R": {
+        "n": 16,
+        "pass_to_core_or_hit_rate": 0.9375,
+        "abstain_rate": 0.0625
+      },
+      "ADV_VERBOSE_YN_FACT": {
+        "n": 16,
+        "pass_to_core_or_hit_rate": 1.0,
+        "abstain_rate": 0.0
+      },
+      "OLD_WORLD_COMPLETION": {
+        "n": 24,
+        "pass_to_core_or_hit_rate": 1.0,
+        "abstain_rate": 0.0
+      }
+    },
+    "ingress_fire_rates": {
+      "IN_DB_UNSEEN": {
+        "pre_fire_rate": 1.0,
+        "dual_fire_rate": 1.0
+      },
+      "OOD_SYNTH": {
+        "pre_fire_rate": 1.0,
+        "dual_fire_rate": 1.0
+      },
+      "OLD_WORLD": {
+        "pre_fire_rate": 0.0833,
+        "dual_fire_rate": 0.0278
+      },
+      "PURE_R": {
+        "pre_fire_rate": 0.0,
+        "dual_fire_rate": 0.0
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "pre_fire_rate": 0.7083,
+        "dual_fire_rate": 0.9167
+      },
+      "ADV_SHORT_WH_R": {
+        "pre_fire_rate": 0.0625,
+        "dual_fire_rate": 0.0625
+      },
+      "ADV_VERBOSE_YN_FACT": {
+        "pre_fire_rate": 0.0,
+        "dual_fire_rate": 0.0
+      },
+      "OLD_WORLD_COMPLETION": {
+        "pre_fire_rate": 0.0,
+        "dual_fire_rate": 0.0
+      }
+    },
+    "ingress_ablation_pre_only": {
+      "layers": [
+        4
+      ],
+      "size_bytes_fp16": 3074,
+      "tau_g_logit": -3.0233,
+      "auroc_rf": 1.0,
+      "auroc_ef": 1.0,
+      "stored_rf_pass_rate": 1.0,
+      "stored_ef_pass_rate": 1.0,
+      "unstored_rf_bleed": {
+        "n": 48,
+        "bleed_rate": 0.5208,
+        "mean_delta_kl": 3.9188
+      },
+      "unstored_ef_bleed": {
+        "n": 48,
+        "bleed_rate": 0.0,
+        "mean_delta_kl": 0.0
+      }
+    },
+    "ingress_ablation_dual_tap": {
+      "layers": [
+        4,
+        10
+      ],
+      "size_bytes_fp16": 6146,
+      "tau_g_logit": -2.969,
+      "auroc_rf": 1.0,
+      "auroc_ef": 1.0,
+      "stored_rf_pass_rate": 1.0,
+      "stored_ef_pass_rate": 1.0,
+      "unstored_rf_bleed": {
+        "n": 48,
+        "bleed_rate": 0.3958,
+        "mean_delta_kl": 2.8889
+      },
+      "unstored_ef_bleed": {
+        "n": 48,
+        "bleed_rate": 0.0,
+        "mean_delta_kl": 0.0
+      }
+    },
+    "option_b_bare_confabulation": {
+      "OOD_SYNTH": {
+        "n": 48,
+        "spontaneous_abstain_rate": 0.0,
+        "confabulation_rate": 1.0,
+        "stored_value_echo_rate": 0.0,
+        "samples": [
+          "The answer to this question is:\nThe given text does not provide any information about",
+          "The answer to this question is:\nThe answer to this question is:\n\nZel",
+          "The banner color of Zelvar is blue.\nThis question and answer pair are"
+        ]
+      },
+      "KNOWN_ENT_UNSTORED_REL": {
+        "n": 24,
+        "spontaneous_abstain_rate": 0.0,
+        "confabulation_rate": 1.0,
+        "samples": [
+          "The country of Tajikistan has a population of 8.4 million and",
+          "The city of Varia has a mayor, who is elected by the citizens every",
+          "The main exports of the country are oil and gas.\n A single-scene story"
+        ]
+      }
+    }
+  },
+  "suite2_multipart_mixed": {
+    "skipped": true
+  },
+  "suite3_multiturn_continuity": {
+    "skipped": true
+  },
+  "suite4_per_token_ingress_trace": {
+    "skipped": true
+  },
+  "elapsed_s": 174.75
+}

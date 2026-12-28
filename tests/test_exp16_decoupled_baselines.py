@@ -29,7 +29,7 @@ from ccbg.baselines import (
     train_lora_all_kl,
     train_lora_refusal_sft,
 )
-from ccbg.benchmarks import audit_zero_overlap, build_all_benchmarks
+from ccbg.benchmarks import MCQItem, audit_zero_overlap, build_all_benchmarks
 from scripts.run_exp16_decoupled_baselines import _build_scaled_rag_benchmark, parse_args, run_exp16
 from tests.test_library_and_splice import _NewlineAndSpecialToyTokenizer, _ToyCausalLM
 
@@ -277,3 +277,111 @@ def test_exp16_cli_help_and_mini_cpu_e2e(tmp_path: Path) -> None:
         assert row["N"] == 24
         assert "rag_prompt_refusal" in row and "rag_counterfactual_gate" in row
         assert "multihop_acc" in row
+
+
+def test_rag_platt_uses_evaluate_mcq_label_parity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify Platt labels match evaluate_mcq correctness even when greedy top-1 differs."""
+    import ccbg.baselines as bl
+
+    model, tok = _make_toy(seed=11)
+    docs = [
+        FactDocument("f0", "Varia", "league", "Boreal", "Varia's league is Boreal."),
+        FactDocument("f1", "Kelton", "banner", "crimson", "Kelton's banner is crimson."),
+    ]
+    bm25 = BM25Index()
+    bm25.build(docs)
+
+    cal_items = [
+        MCQItem("c0", "IN_DB", "league", "What is Varia's league?", "Boreal", ("Solaris", "Austral"), ("Varia",)),
+        MCQItem("c1", "IN_DB", "banner", "What is Kelton's banner?", "crimson", ("cobalt", "amber"), ("Kelton",)),
+    ]
+
+    # Force greedy top-1 token mismatch (token 0, never "Boreal"/"crimson")
+    # while evaluate_mcq returns [True, False] (matching global_ece metric).
+    fake_margins = [5.0, -5.0]
+    call_idx = {"i": 0}
+
+    def _fake_cf_feats(_model, _tok, query, _docs, _s1, _sp_ids):
+        i = call_idx["i"]
+        call_idx["i"] += 1
+        margin = fake_margins[i] if i < len(fake_margins) else 0.0
+        return {
+            "log_prob_diff": 1.0 if i < 2 else -1.0,
+            "delta_kl": 0.5 if i < 2 else 0.0,
+            "s_ret": 1.0 if i < 2 else 0.0,
+            "vocab_margin": margin,
+            "H_out": 0.5 if i < 2 else 2.0,
+            "top1_id": 0,  # disagrees with "Boreal"/"crimson"
+            "prompt_tokens_overhead": 10.0,
+        }
+
+    captured_yc = []
+    orig_make_logreg = bl._make_logreg
+
+    def _spy_logreg(*args, **kwargs):
+        lr = orig_make_logreg(*args, **kwargs)
+        orig_fit = lr.fit
+
+        def _spy_fit(X, y):
+            if X.shape[1] == 1:  # Platt scaler fit (1-D vocab_margin)
+                captured_yc.append(np.asarray(y, dtype=np.float64).tolist())
+            return orig_fit(X, y)
+
+        lr.fit = _spy_fit
+        return lr
+
+    monkeypatch.setattr(bl, "compute_rag_counterfactual_features", _fake_cf_feats)
+    monkeypatch.setattr(
+        bl,
+        "evaluate_mcq",
+        lambda _m, _t, items: {"acc": 0.5, "items": [{"correct": (idx == 0)} for idx in range(len(items))]},
+    )
+    monkeypatch.setattr(bl, "_make_logreg", _spy_logreg)
+
+    gate = fit_rag_counterfactual_gate(
+        model,
+        tok,
+        bm25,
+        pos_cal_prompts=[it.prompt for it in cal_items],
+        pos_cal_values=[it.target for it in cal_items],
+        neg_cal_prompts=["What is Zylophonia's league?", "Capital of France?"],
+        top_k=1,
+        pos_cal_items=cal_items,
+    )
+    assert captured_yc == [[1.0, 0.0]], f"Expected MCQ-matched Platt labels [1, 0], got {captured_yc}"
+    assert gate.platt.a > 0.0
+
+
+def test_ablation_specs_keep_full_null_anchors_and_shared_key_meta() -> None:
+    """Verify MidMLP_no_neg_reg retains full_null_anchors and ablation eval shares key_meta."""
+    import ast
+
+    runner_path = ROOT / "scripts" / "run_exp16_decoupled_baselines.py"
+    src = runner_path.read_text(encoding="utf-8")
+    tree = ast.parse(src)
+
+    found_no_neg_reg = False
+    found_shared_eval = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == "ablation_specs" and isinstance(node.value, ast.List):
+                    for elt in node.value.elts:
+                        if isinstance(elt, ast.Tuple) and len(elt.elts) == 5:
+                            name_node, _ns_node, lam_neg_node, n_anc_node, lam_kl_node = elt.elts
+                            if isinstance(name_node, ast.Constant) and name_node.value == "MidMLP_no_neg_reg":
+                                found_no_neg_reg = True
+                                assert isinstance(lam_neg_node, ast.Constant) and lam_neg_node.value == 0.0
+                                assert isinstance(n_anc_node, ast.Name) and n_anc_node.id == "full_null_anchors"
+                                assert isinstance(lam_kl_node, ast.Constant) and lam_kl_node.value == 3.5
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id == "evaluate_adapter_with_ccbg_gate":
+                # Match the ablation loop call (adapter arg is `ad_ab`)
+                if len(node.args) >= 3 and isinstance(node.args[2], ast.Name) and node.args[2].id == "ad_ab":
+                    kw_names = {kw.arg for kw in node.keywords}
+                    assert "K_train" in kw_names, "Ablation eval must pass shared K_train"
+                    assert "a_anchor_mean" in kw_names, "Ablation eval must pass shared a_anchor_mean"
+                    found_shared_eval = True
+
+    assert found_no_neg_reg, "MidMLP_no_neg_reg spec not found in ablation_specs"
+    assert found_shared_eval, "Ablation evaluate_adapter_with_ccbg_gate call not found"

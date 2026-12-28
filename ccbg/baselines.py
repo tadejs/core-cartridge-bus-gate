@@ -2286,21 +2286,49 @@ def fit_rag_counterfactual_gate(
     *,
     top_k: int = 3,
     reg_alpha: float = 2.0,
+    pos_cal_items: Optional[Sequence[MCQItem]] = None,
 ) -> RAGCounterfactualGate:
-    """Fit `RAGCounterfactualGate` strictly on `CAL` splits (zero EVAL leakage!)."""
+    """Fit `RAGCounterfactualGate` strictly on `CAL` splits (zero EVAL leakage!).
+
+    When `pos_cal_items` is provided (matching `pos_cal_prompts`), Platt scaling uses
+    the exact same `evaluate_mcq` correctness metric scored in `_eval_rag_config()`'s
+    `global_ece` (rather than strict first-token greedy equality).
+    """
+    if pos_cal_items is not None and len(pos_cal_items) != len(pos_cal_prompts):
+        raise ValueError(
+            f"pos_cal_items length ({len(pos_cal_items)}) must match pos_cal_prompts ({len(pos_cal_prompts)})"
+        )
     sp_ids = get_special_token_ids(tok, vocab_size=int(model.config.vocab_size))
     pos_rows: List[Dict[str, float]] = []
     pos_corr: List[float] = []
-    for p, val in zip(pos_cal_prompts, pos_cal_values):
+    pos_ctx_items: List[MCQItem] = []
+    for idx, (p, val) in enumerate(zip(pos_cal_prompts, pos_cal_values)):
         hits = retriever.query(p, top_k=top_k)
         docs = [d for d, _ in hits]
         s1 = hits[0][1] if hits else 0.0
         f = compute_rag_counterfactual_features(model, tok, p, docs, s1, sp_ids)
         pos_rows.append(f)
-        pred_s = tok.decode([int(f["top1_id"])]).strip().lower()
-        v_ids = _tok_ids(tok, " " + val, add_special_tokens=False)
-        tgt_s = tok.decode([v_ids[0]]).strip().lower() if v_ids else val.lower()
-        pos_corr.append(1.0 if (pred_s == tgt_s or (val.lower().startswith(pred_s) and len(pred_s) >= 2)) else 0.0)
+        if pos_cal_items is not None:
+            it = pos_cal_items[idx]
+            pos_ctx_items.append(
+                MCQItem(
+                    item_id=it.item_id + "_rag_cal",
+                    regime=it.regime,
+                    subtype=it.subtype,
+                    prompt=format_rag_context_prompt(p, docs),
+                    target=it.target,
+                    distractors=it.distractors,
+                    entities=it.entities,
+                )
+            )
+        else:
+            pred_s = tok.decode([int(f["top1_id"])]).strip().lower()
+            v_ids = _tok_ids(tok, " " + val, add_special_tokens=False)
+            tgt_s = tok.decode([v_ids[0]]).strip().lower() if v_ids else val.lower()
+            pos_corr.append(1.0 if (pred_s == tgt_s or (val.lower().startswith(pred_s) and len(pred_s) >= 2)) else 0.0)
+    if pos_cal_items is not None and pos_ctx_items:
+        mcq_ev = evaluate_mcq(model, tok, pos_ctx_items)
+        pos_corr = [1.0 if x["correct"] else 0.0 for x in mcq_ev["items"]]
 
     neg_rows: List[Dict[str, float]] = []
     for p in neg_cal_prompts:

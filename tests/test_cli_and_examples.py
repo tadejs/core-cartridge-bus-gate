@@ -137,16 +137,21 @@ def test_cli_end_to_end_all_five_subcommands(tmp_path: Path, capsys: pytest.Capt
     )
     assert rc == 0
     out_ca = json.loads(capsys.readouterr().out)
+    assert out_ca["arch"] == "gate_up_down"
+    assert set(out_ca["target_projs"]) == {"gate_proj", "up_proj", "down_proj"}
     assert out_ca["qa_source"] == "train_qa_prompts"
     assert out_ca["supervise_stop_token"] is True
     assert cart_a_path.exists()
 
-    # Roundtrip check for load_cartridge / save_cartridge
+    # Roundtrip check for load_cartridge / save_cartridge (v2 multi-proj)
     loaded_a = load_cartridge(cart_a_path)
     assert loaded_a.name == "world_a_db"
+    assert set(loaded_a.proj_deltas[2].keys()) == {"gate_proj", "up_proj", "down_proj"}
     assert "K_train" in loaded_a.metadata and "facts_spec" in loaded_a.metadata
     resaved = save_cartridge(loaded_a, tmp_path / "cart_a_copy.pt")
     assert resaved.exists()
+    reloaded = load_cartridge(resaved)
+    assert set(reloaded.proj_deltas[2].keys()) == {"gate_proj", "up_proj", "down_proj"}
 
     rc = cli_main(
         [
@@ -196,12 +201,54 @@ def test_cli_end_to_end_all_five_subcommands(tmp_path: Path, capsys: pytest.Capt
     assert rc == 0
     out_sw = json.loads(capsys.readouterr().out)
     assert out_sw["restored_ok"] is True
-    assert out_sw["max_restore_diff"] <= 1e-6
+    assert out_sw["max_restore_diff"] == 0.0
     assert out_sw["bare_outputs_identical"] is True
     assert len(out_sw["rows"]) == 1
 
+    # Verify --arch down_only option and legacy v1 cartridge load compatibility
+    cart_down_path = tmp_path / "cart_down.pt"
+    rc = cli_main(
+        [
+            "compile-db", "--model", "toy-lm", "--facts", str(facts_a_path),
+            "--out", str(cart_down_path), "--name", "world_a_down", "--db-layers", "2,3",
+            "--arch", "down_only", "--rank", "4", "--epochs", "2", "--mini",
+        ],
+        model_loader=_toy_loader,
+    )
+    assert rc == 0
+    out_cd = json.loads(capsys.readouterr().out)
+    assert out_cd["arch"] == "down_only"
+    assert out_cd["target_projs"] == ["down_proj"]
+    loaded_down = load_cartridge(cart_down_path)
+    assert loaded_down.metadata["key_space"] == "mlp_act"
+    assert loaded_down.metadata["K_train"][2].shape[0] == 32
+
+    legacy_v1_path = tmp_path / "legacy_v1.pt"
+    torch.save(
+        {
+            "format_version": "ccbg_cartridge_v1",
+            "name": "legacy_db",
+            "method": "value_kl_mlp_db",
+            "layers": [2],
+            "deltas": {2: torch.randn(16, 32) * 0.01},
+            "metadata": {},
+        },
+        legacy_v1_path,
+    )
+    loaded_v1 = load_cartridge(legacy_v1_path)
+    assert loaded_v1.proj_deltas == {}
+    assert loaded_v1.target_projs == ("down_proj",)
+    w2_orig = model.model.layers[2].mlp.down_proj.weight.detach().cpu().clone()
+    with ccbg.transplant_db(model, loaded_v1, scale=1.0):
+        assert torch.max(torch.abs(model.model.layers[2].mlp.down_proj.weight - w2_orig)).item() > 0.0
+    assert torch.max(torch.abs(model.model.layers[2].mlp.down_proj.weight - w2_orig)).item() == 0.0
+
     # Verify public API exports on `ccbg` package
-    for sym in ("compile_facts_db", "run_atlas", "run_diagnose", "run_query", "run_swap", "load_facts_file", "save_cartridge", "load_cartridge"):
+    for sym in (
+        "compile_facts_db", "run_atlas", "run_diagnose", "run_query", "run_swap",
+        "load_facts_file", "save_cartridge", "load_cartridge",
+        "DEFAULT_CARTRIDGE_ARCH", "MLP_ARCH_PROJS", "snapshot_mlp_weights", "restore_mlp_weights",
+    ):
         assert hasattr(ccbg, sym)
 
 

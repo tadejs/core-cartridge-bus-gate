@@ -22,8 +22,9 @@ Text operators:
 from __future__ import annotations
 
 import copy
+import math
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -48,6 +49,14 @@ from .hooks import (
 # Weight snapshot / restore utilities (zero-copy-overhead cloning for sweeps)
 # ---------------------------------------------------------------------------
 
+MLP_ARCH_PROJS: Dict[str, Tuple[str, ...]] = {
+    "down_only": ("down_proj",),
+    "up_down": ("up_proj", "down_proj"),
+    "gate_up_down": ("gate_proj", "up_proj", "down_proj"),
+}
+DEFAULT_CARTRIDGE_ARCH: str = "gate_up_down"
+
+
 def snapshot_mlp_down_weights(model: Any, layers: Optional[Sequence[int]] = None) -> Dict[int, torch.Tensor]:
     all_layers = get_transformer_layers(model)
     idxs = list(range(len(all_layers))) if layers is None else list(layers)
@@ -59,6 +68,35 @@ def restore_mlp_down_weights(model: Any, snap: Dict[int, torch.Tensor]) -> None:
     with torch.no_grad():
         for li, w in snap.items():
             all_layers[li].mlp.down_proj.weight.copy_(w)
+
+
+def snapshot_mlp_weights(
+    model: Any,
+    layers: Optional[Sequence[int]] = None,
+    projs: Sequence[str] = ("gate_proj", "up_proj", "down_proj"),
+) -> Dict[int, Dict[str, torch.Tensor]]:
+    all_layers = get_transformer_layers(model)
+    idxs = list(range(len(all_layers))) if layers is None else list(layers)
+    out: Dict[int, Dict[str, torch.Tensor]] = {}
+    for li in idxs:
+        mlp = all_layers[li].mlp
+        pmap: Dict[str, torch.Tensor] = {}
+        for pr in projs:
+            mod = getattr(mlp, pr, None)
+            if mod is not None and hasattr(mod, "weight"):
+                pmap[pr] = mod.weight.detach().cpu().clone()
+        out[li] = pmap
+    return out
+
+
+def restore_mlp_weights(model: Any, snap: Dict[int, Dict[str, torch.Tensor]]) -> None:
+    all_layers = get_transformer_layers(model)
+    with torch.no_grad():
+        for li, pmap in snap.items():
+            mlp = all_layers[li].mlp
+            for pr, w in pmap.items():
+                mod = getattr(mlp, pr)
+                mod.weight.copy_(w.to(mod.weight.device, dtype=mod.weight.dtype))
 
 
 # ---------------------------------------------------------------------------
@@ -315,25 +353,50 @@ class DBCartridge:
     layers: List[int]
     deltas: Dict[int, torch.Tensor]  # delta W_down per layer (d, d_ff)
     metadata: Dict[str, Any]
+    proj_deltas: Dict[int, Dict[str, torch.Tensor]] = field(default_factory=dict)
+
+    def iter_proj_deltas(self) -> Iterator[Tuple[int, str, torch.Tensor]]:
+        """Yield (layer_idx, proj_name, delta_tensor) across all modified MLP projections."""
+        if self.proj_deltas:
+            for li in sorted(self.proj_deltas.keys()):
+                pmap = self.proj_deltas[li]
+                for pr, delta in pmap.items():
+                    yield int(li), str(pr), delta
+        else:
+            for li in sorted(self.deltas.keys()):
+                yield int(li), "down_proj", self.deltas[li]
+
+    @property
+    def target_projs(self) -> Tuple[str, ...]:
+        if not self.proj_deltas:
+            return ("down_proj",)
+        seen: List[str] = []
+        for li in sorted(self.proj_deltas.keys()):
+            for pr in self.proj_deltas[li].keys():
+                if pr not in seen:
+                    seen.append(str(pr))
+        return tuple(seen) if seen else ("down_proj",)
 
 
 @contextmanager
 def transplant_db(model: Any, cartridge: DBCartridge, *, scale: float = 1.0) -> Iterator[None]:
     """Reversible operator attaching a parametric DB cartridge onto a frozen Core."""
     all_layers = get_transformer_layers(model)
-    applied: List[Tuple[int, torch.Tensor]] = []
+    backups: List[Tuple[int, str, torch.Tensor]] = []
     try:
         with torch.no_grad():
-            for li, delta in cartridge.deltas.items():
-                w = all_layers[li].mlp.down_proj.weight
+            for li, pr, delta in cartridge.iter_proj_deltas():
+                w = getattr(all_layers[li].mlp, pr).weight
+                orig_cpu = w.detach().cpu().clone()
+                backups.append((li, pr, orig_cpu))
                 dw = (float(scale) * delta).to(w.device, dtype=w.dtype)
                 w.add_(dw)
-                applied.append((li, dw))
         yield
     finally:
         with torch.no_grad():
-            for li, dw in applied:
-                all_layers[li].mlp.down_proj.weight.sub_(dw)
+            for li, pr, orig_cpu in backups:
+                w = getattr(all_layers[li].mlp, pr).weight
+                w.copy_(orig_cpu.to(w.device, dtype=w.dtype))
 
 
 def _find_token_span(full_ids: List[int], sub_ids: List[int]) -> Optional[Tuple[int, int]]:
@@ -672,6 +735,7 @@ def build_value_masked_kl_mlp_db(
     core_nullspace_proj: bool = False,
     core_nullspace_k: int = 16,
     name: str = "value_kl_mlp_db",
+    arch: str = DEFAULT_CARTRIDGE_ARCH,
     rank: int = 16,
     epochs: int = 14,
     lr: float = 2.5e-3,
@@ -680,32 +744,58 @@ def build_value_masked_kl_mlp_db(
     batch_size: int = 24,
     seed: int = 7,
 ) -> DBCartridge:
-    """Value-only masked, KL-anchored low-rank down_proj DB cartridge on `db_layers`.
+    """Value-only masked, KL-anchored low-rank MLP DB cartridge on `db_layers`.
 
-    Upgraded BLB v3 implementation:
+    Upgraded BLB v3 + exp15 implementation:
+      - Defaults to `arch="gate_up_down"` (`gate_proj + up_proj + down_proj`, 0% attention touched),
+        with `"up_down"` and `"down_only"` selectable for ablations and legacy parity.
+      - Uses pre-MLP residual `K_train` (`mlp_u`, dim `d`) whenever key projections are adapted
+        (`up_down`/`gate_up_down`), and `mlp_act` (dim `d_ff`) for `down_only`.
       - Preserves the final decision token (`a_ids[:, -max_anchor_tokens:]`, fixing the
         48-token left-truncation bug).
       - Anchors KL across `anchor_texts` + `null_anchor_texts` (`anchors_per_step=8` batched).
-      - Optional direct L2 penalty `null_act_weight * ||Delta W_down a(x_null)||_2^2` on
+      - Optional direct L2 penalty `null_act_weight * ||Delta W a(x_null)||_2^2` on
         template-matched `CAL_NULL` and known-entity unstored-relation prompts.
       - Trains QA paraphrases STRICTLY on `fact.train_qa_prompts` (NEVER `fact.eval_prompt`!).
       - Optionally supervises trailing stop token (`\\n`) immediately after `fact.value` so
         greedy generation terminates cleanly without rambling.
-      - Stores compile-time training-entity key vectors `K_train[li]` `(d_ff, N_facts)` and
-        anchor activation mean `a_anchor_mean[li]` `(d_ff,)` inside `DBCartridge.metadata`.
+      - Stores compile-time training-entity key vectors `K_train[li]` `(key_dim, N_facts)` and
+        anchor activation mean `a_anchor_mean[li]` `(key_dim,)` inside `DBCartridge.metadata`.
       - Optional `core_nullspace_proj` orthogonalizes the cartridge against `core_acts`.
     """
+    if arch not in MLP_ARCH_PROJS:
+        raise ValueError(f"Unknown cartridge arch {arch!r}; expected one of {tuple(MLP_ARCH_PROJS.keys())}")
+    projs = MLP_ARCH_PROJS[arch]
+    key_space = "mlp_act" if arch == "down_only" else "mlp_u"
+
     layers_sorted = sorted(db_layers)
     all_layers = get_transformer_layers(model)
+    for li in layers_sorted:
+        mlp_mod = all_layers[li].mlp
+        for pr in projs:
+            if not hasattr(mlp_mod, pr):
+                raise ValueError(
+                    f"Layer {li} MLP ({type(mlp_mod).__name__}) missing projection {pr!r} required by arch={arch!r}."
+                )
+
     dev = get_model_device(model)
     d = int(model.config.hidden_size)
     d_ff = int(model.config.intermediate_size)
+    key_dim = d_ff if key_space == "mlp_act" else d
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
 
-    # 1. Capture compile-time K_train[li] (d_ff, N_facts) and a_anchor_mean[li] (d_ff,) on M_core
+    # 1. Capture compile-time K_train[li] (key_dim, N_facts) and a_anchor_mean[li] (key_dim,) on M_core
     k_lists: Dict[int, List[torch.Tensor]] = {li: [] for li in layers_sorted}
+    use_act = key_space == "mlp_act"
+    use_u = key_space == "mlp_u"
     with torch.no_grad():
-        cache_k = ActivationCache(model, layers=layers_sorted, capture_mlp_act=True, token_slice="all")
+        cache_k = ActivationCache(
+            model,
+            layers=layers_sorted,
+            capture_mlp_act=use_act,
+            capture_mlp_u=use_u,
+            token_slice="all",
+        )
         with cache_k:
             for fact in atomic_facts:
                 canon = _canonical_fact_prompt(fact)
@@ -714,18 +804,24 @@ def build_value_masked_kl_mlp_db(
                 cache_k.clear()
                 _ = model(input_ids=torch.tensor([c_ids], dtype=torch.long, device=dev))
                 for li in layers_sorted:
-                    k_lists[li].append(cache_k.data["mlp_act"][li][0, ent_pos, :].detach().float().cpu())
+                    k_lists[li].append(cache_k.data[key_space][li][0, ent_pos, :].detach().float().cpu())
 
         K_train: Dict[int, torch.Tensor] = {
-            li: torch.stack(k_lists[li], dim=1) if k_lists[li] else torch.zeros((d_ff, 0), dtype=torch.float32)
+            li: torch.stack(k_lists[li], dim=1) if k_lists[li] else torch.zeros((key_dim, 0), dtype=torch.float32)
             for li in layers_sorted
         }
 
         all_anchor_prompts = list(anchor_texts) + (list(null_anchor_texts) if null_anchor_texts else [])
-        a_sum: Dict[int, torch.Tensor] = {li: torch.zeros((d_ff,), dtype=torch.float64) for li in layers_sorted}
+        a_sum: Dict[int, torch.Tensor] = {li: torch.zeros((key_dim,), dtype=torch.float64) for li in layers_sorted}
         a_cnt: Dict[int, int] = {li: 0 for li in layers_sorted}
         if all_anchor_prompts:
-            cache_a = ActivationCache(model, layers=layers_sorted, capture_mlp_act=True, token_slice="all")
+            cache_a = ActivationCache(
+                model,
+                layers=layers_sorted,
+                capture_mlp_act=use_act,
+                capture_mlp_u=use_u,
+                token_slice="all",
+            )
             with cache_a:
                 for txt in all_anchor_prompts:
                     a_ids = tokenizer.encode(txt, return_tensors="pt", add_special_tokens=True).to(dev)
@@ -734,7 +830,7 @@ def build_value_masked_kl_mlp_db(
                     cache_a.clear()
                     _ = model(input_ids=a_ids)
                     for li in layers_sorted:
-                        t_act = cache_a.data["mlp_act"][li].reshape(-1, d_ff).double()
+                        t_act = cache_a.data[key_space][li].reshape(-1, key_dim).double()
                         a_sum[li] += t_act.sum(dim=0).cpu()
                         a_cnt[li] += int(t_act.shape[0])
         a_anchor_mean: Dict[int, torch.Tensor] = {
@@ -818,46 +914,55 @@ def build_value_masked_kl_mlp_db(
             logits = model(input_ids=a_ids).logits[:, -1, :].float().detach()
             anchors.append((a_ids[0].cpu().tolist(), F.softmax(logits, dim=-1).squeeze(0).cpu()))
 
-    # 5. Low-rank trainable adapters B @ A strictly on db_layers down_proj (per-layer device safe)
+    # 5. Low-rank trainable adapters B @ A strictly on db_layers MLP projections (0% attention touched)
     torch.manual_seed(seed)
+    adapter_scale = math.sqrt(16.0 / float(rank)) / math.sqrt(float(len(projs)))
     params: List[torch.Tensor] = []
-    adapters: Dict[int, Tuple[torch.nn.Parameter, torch.nn.Parameter]] = {}
+    adapters: Dict[Tuple[int, str], Tuple[torch.nn.Parameter, torch.nn.Parameter]] = {}
     for li in layers_sorted:
-        layer_dev = all_layers[li].mlp.down_proj.weight.device
-        A = torch.nn.Parameter((torch.randn(rank, d_ff) * (1.0 / np.sqrt(d_ff))).to(layer_dev))
-        B = torch.nn.Parameter(torch.zeros(d, rank, device=layer_dev))
-        adapters[li] = (A, B)
-        params.extend([A, B])
+        for pr in projs:
+            mod = getattr(all_layers[li].mlp, pr)
+            layer_dev = mod.weight.device
+            d_out, d_in = int(mod.weight.shape[0]), int(mod.weight.shape[1])
+            A = torch.nn.Parameter((torch.randn(rank, d_in) * (1.0 / math.sqrt(d_in))).to(layer_dev))
+            B = torch.nn.Parameter(torch.zeros(d_out, rank, device=layer_dev))
+            adapters[(li, pr)] = (A, B)
+            params.extend([A, B])
 
     record_null_deltas = False
-    null_delta_buf: Dict[int, torch.Tensor] = {}
+    null_delta_buf: Dict[Tuple[int, str], torch.Tensor] = {}
     handles = []
     for li in layers_sorted:
-        A, B = adapters[li]
-        b_in = core_basis_in.get(li)
-        b_out = core_basis_out.get(li)
+        for pr in projs:
+            mod = getattr(all_layers[li].mlp, pr)
+            A, B = adapters[(li, pr)]
+            b_in = core_basis_in.get(li) if pr == "down_proj" else None
+            b_out = core_basis_out.get(li) if pr == "down_proj" else None
+            if pr != "down_proj" and li in core_basis_out and core_basis_out[li].shape[0] == int(mod.weight.shape[1]):
+                b_in = core_basis_out[li]
 
-        def _hook(
-            _m: Any,
-            inp: Tuple[Any, ...],
-            out: torch.Tensor,
-            idx: int = li,
-            A_p: torch.nn.Parameter = A,
-            B_p: torch.nn.Parameter = B,
-            P_in: Optional[torch.Tensor] = b_in,
-            P_out: Optional[torch.Tensor] = b_out,
-        ) -> torch.Tensor:
-            x = inp[0].float()
-            if P_in is not None:
-                x = x - (x @ P_in) @ P_in.T
-            delta = (x @ A_p.T) @ B_p.T
-            if P_out is not None:
-                delta = delta - (delta @ P_out) @ P_out.T
-            if record_null_deltas:
-                null_delta_buf[idx] = delta
-            return out + delta.to(out.dtype)
+            def _hook(
+                _m: Any,
+                inp: Tuple[Any, ...],
+                out: torch.Tensor,
+                key: Tuple[int, str] = (li, pr),
+                A_p: torch.nn.Parameter = A,
+                B_p: torch.nn.Parameter = B,
+                P_in: Optional[torch.Tensor] = b_in,
+                P_out: Optional[torch.Tensor] = b_out,
+                sc: float = adapter_scale,
+            ) -> torch.Tensor:
+                x = inp[0].float()
+                if P_in is not None:
+                    x = x - (x @ P_in) @ P_in.T
+                delta = ((x @ A_p.T) @ B_p.T) * sc
+                if P_out is not None:
+                    delta = delta - (delta @ P_out) @ P_out.T
+                if record_null_deltas:
+                    null_delta_buf[key] = delta
+                return out + delta.to(out.dtype)
 
-        handles.append(all_layers[li].mlp.down_proj.register_forward_hook(_hook))
+            handles.append(mod.register_forward_hook(_hook))
 
     def _pad_left(seqs: Sequence[Sequence[int]]) -> Tuple[torch.Tensor, torch.Tensor]:
         mlen = max(len(s) for s in seqs)
@@ -945,10 +1050,10 @@ def build_value_masked_kl_mlp_db(
 
                     if need_null_l2:
                         null_l2 = torch.tensor(0.0, device=aux_loss.device)
-                        for li in layers_sorted:
-                            d_last = null_delta_buf[li][null_mask_pos, -1, :]
+                        for key, d_val in null_delta_buf.items():
+                            d_last = d_val[null_mask_pos, -1, :]
                             null_l2 = null_l2 + (d_last ** 2).sum(dim=-1).mean().to(aux_loss.device)
-                        null_l2 = null_l2 / max(1, len(layers_sorted))
+                        null_l2 = null_l2 / max(1, len(null_delta_buf))
                         aux_loss = aux_loss + float(null_act_weight) * null_l2
 
                     aux_loss.backward()
@@ -967,23 +1072,32 @@ def build_value_masked_kl_mlp_db(
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    deltas: Dict[int, torch.Tensor] = {}
-    for li, (A, B) in adapters.items():
-        dw = (B.detach().float() @ A.detach().float()).cpu()
-        if li in core_basis_in:
-            P_in = core_basis_in[li].cpu()
-            dw = dw - (dw @ P_in) @ P_in.T
-        if li in core_basis_out:
-            P_out = core_basis_out[li].cpu()
-            dw = dw - P_out @ (P_out.T @ dw)
-        deltas[li] = dw
+    proj_deltas: Dict[int, Dict[str, torch.Tensor]] = {li: {} for li in layers_sorted}
+    for (li, pr), (A, B) in adapters.items():
+        dw = ((B.detach().float() @ A.detach().float()) * adapter_scale).cpu()
+        if pr == "down_proj":
+            if li in core_basis_in:
+                P_in = core_basis_in[li].cpu()
+                dw = dw - (dw @ P_in) @ P_in.T
+            if li in core_basis_out:
+                P_out = core_basis_out[li].cpu()
+                dw = dw - P_out @ (P_out.T @ dw)
+        proj_deltas[li][pr] = dw
+    deltas: Dict[int, torch.Tensor] = {li: proj_deltas[li]["down_proj"] for li in layers_sorted}
+    n_params_lowrank = int(sum(A.numel() + B.numel() for A, B in adapters.values()))
 
     return DBCartridge(
         name=name,
         method="value_kl_mlp_db",
         layers=layers_sorted,
         deltas=deltas,
+        proj_deltas=proj_deltas,
         metadata={
+            "arch": arch,
+            "target_projs": list(projs),
+            "key_space": key_space,
+            "adapter_scale": float(adapter_scale),
+            "n_params_lowrank": n_params_lowrank,
             "rank": rank,
             "epochs": epochs,
             "lr": lr,

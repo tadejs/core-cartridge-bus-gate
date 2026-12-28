@@ -146,6 +146,7 @@ def _build_ccbg_cartridge(
         kl_weight=kl_weight,
         batch_size=batch_size,
         seed=seed,
+        arch="down_only",
     )
     cart.metadata["compile_sec"] = round(time.time() - t0, 3)
     return CartridgeAdapterHandle(cart, label=name)
@@ -337,6 +338,35 @@ def _build_scaled_rag_benchmark(
             if f.cal_qa_prompts
         ]
         in_items = list(w_a["atomic_eval_unseen"][:eval_n])
+        in_dists_by_ent_rel = {
+            (it.entities[0], it.subtype): it.distractors
+            for it in in_items
+            if it.entities
+        }
+        all_vals_by_rel: Dict[str, List[str]] = {}
+        for ff in facts:
+            all_vals_by_rel.setdefault(ff.relation, []).append(ff.value)
+        cal_pos_items: List[MCQItem] = []
+        for f in facts:
+            if not f.cal_qa_prompts:
+                continue
+            dists = in_dists_by_ent_rel.get((f.entity, f.relation))
+            if not dists:
+                cands = [v for v in all_vals_by_rel.get(f.relation, []) if v != f.value]
+                if len(cands) < 2:
+                    cands = [ff.value for ff in facts if ff.value != f.value]
+                dists = tuple(dict.fromkeys(cands))[:2]
+            cal_pos_items.append(
+                MCQItem(
+                    item_id=f"cal_{f.entity}_{f.relation}",
+                    regime="IN_DB",
+                    subtype=f.relation,
+                    prompt=f.cal_qa_prompts[0],
+                    target=f.value,
+                    distractors=dists,
+                    entities=(f.entity,),
+                )
+            )
         in_fids = [fid_by_ent_rel[(it.entities[0], it.subtype)] if (it.entities and (it.entities[0], it.subtype) in fid_by_ent_rel) else "" for it in in_items]
         # Infer fid by matching entity text when subtype differs
         for idx, it in enumerate(in_items):
@@ -361,6 +391,7 @@ def _build_scaled_rag_benchmark(
             "N": 24,
             "docs": docs,
             "cal_pos": cal_pairs,
+            "cal_pos_items": cal_pos_items,
             "cal_neg": neg_cal,
             "in_items": in_items,
             "in_fids": in_fids,
@@ -389,6 +420,7 @@ def _build_scaled_rag_benchmark(
     rng = np.random.default_rng(seed + n_facts)
     docs: List[FactDocument] = []
     cal_pos: List[Tuple[str, str, str]] = []
+    cal_pos_items: List[MCQItem] = []
     in_items: List[MCQItem] = []
     in_fids: List[str] = []
 
@@ -434,6 +466,17 @@ def _build_scaled_rag_benchmark(
         )
         in_fids.append(rec["fid"])
         cal_pos.append((tmpl["cal_qas"][0], rec["fid"], tmpl["value"]))
+        cal_pos_items.append(
+            MCQItem(
+                item_id=f"cal_{rec['fid']}",
+                regime="IN_DB",
+                subtype=tmpl["relation"],
+                prompt=tmpl["cal_qas"][0],
+                target=tmpl["value"],
+                distractors=dists,
+                entities=(tmpl["entity"],),
+            )
+        )
 
     ood_items: List[MCQItem] = []
     for ei, ent in enumerate(ood_ents):
@@ -479,6 +522,7 @@ def _build_scaled_rag_benchmark(
         "N": int(len(docs)),
         "docs": docs,
         "cal_pos": cal_pos[:32],
+        "cal_pos_items": cal_pos_items[:32],
         "cal_neg": neg_cal,
         "in_items": in_items,
         "in_fids": in_fids,
@@ -521,7 +565,9 @@ def _eval_rag_config(
     cal_pos_p = [x[0] for x in ds["cal_pos"]]
     cal_pos_v = [x[2] for x in ds["cal_pos"]]
     cf_gate = fit_rag_counterfactual_gate(
-        model, tok, retriever, cal_pos_p, cal_pos_v, ds["cal_neg"], top_k=(len(docs) if full_context else top_k),
+        model, tok, retriever, cal_pos_p, cal_pos_v, ds["cal_neg"],
+        top_k=(len(docs) if full_context else top_k),
+        pos_cal_items=ds.get("cal_pos_items"),
     )
 
     # Retrieval hit@k on IN_DB_UNSEEN
@@ -838,7 +884,7 @@ def run_exp16(
             if not args.skip_ablations:
                 ablation_specs = [
                     ("MidMLP_no_nullspace", False, 0.08, full_null_anchors, 3.5),
-                    ("MidMLP_no_neg_reg", True, 0.0, None, 3.5),
+                    ("MidMLP_no_neg_reg", True, 0.0, full_null_anchors, 3.5),
                     ("MidMLP_no_KL", True, 0.08, full_null_anchors, 0.0),
                     ("MidMLP_bare", False, 0.0, None, 0.0),
                 ]
@@ -856,6 +902,7 @@ def run_exp16(
                     arms_out[ab_name] = evaluate_adapter_with_ccbg_gate(
                         model, tok, ad_ab, bench, facts_a,
                         axis1_gate=axis1_gate, key_layers=mid_l,
+                        K_train=key_meta["K_train"], a_anchor_mean=key_meta["a_anchor_mean"],
                         base_R=base_R, base_C_conf=base_C_conf, base_ppl=base_ppl,
                     )
                     print(f"[exp16:{args.tag}] {ab_name} done ({time.time() - t_arm:.1f}s)", flush=True)

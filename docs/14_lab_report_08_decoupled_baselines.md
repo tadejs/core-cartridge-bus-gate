@@ -5,7 +5,7 @@
 **Raw Reports:** `reports/exp16_decoupled_baselines_{qwen25_05b,llama32_1b,smollm2_1p7b}.json` and `reports/exp16_rag_scaling_{qwen25_05b,llama32_1b,smollm2_1p7b}.json`
 
 > **Executive Summary (Strict Intellectual Honesty):**  
-> 1. **Gate Generality (headline positive finding):** CCBG's decoupled counterfactual provenance Gate (`Axis-1 × Axis-2`) is a modular, plug-and-play epistemic wrapper that rescues **`LoRA_all_KL`**, **`LoRA_L2_refusal`** (native `OOD_SYNTH = 0.000` on all 3 models → gated **`1.000`**), **`MEMIT`**, and **`AlphaEdit`** to **`1.000`** `OOD_SYNTH` abstention, **`0.972`** `OLD_WORLD` abstention, **`1.000`** `OLD_WORLD_COMPLETION` / `ADV_VERBOSE_YN` / `ADV_SHORT_WH_R`, and **`0.875–1.000`** Pool 5 abstention.  
+> 1. **Gate Generality (headline positive finding):** CCBG's decoupled counterfactual provenance Gate (`Axis-1 × Axis-2`) is a modular, plug-and-play epistemic wrapper that rescues **`LoRA_all_KL`**, **`LoRA_L2_refusal`** (native `OOD_SYNTH = 0.000` on all 3 models → gated **`1.000`**), **`MEMIT`**, and **`AlphaEdit`** to **`1.000`** `OOD_SYNTH` abstention, **`0.972`** `OLD_WORLD` abstention, **`1.000`** `ADV_VERBOSE_YN` / `ADV_SHORT_WH_R`, **`1.000`** `OLD_WORLD_COMPLETION` on all arms except **`LoRA_L2_refusal + Gate` on `SmolLM2-1.7B` (`0.6250`)**, and **`0.875–1.000`** Pool 5 abstention.  
 > 2. **Honest `LoRA_all_KL + Gate` vs. `CCBG_full` trade-off:** Wrapping KL-anchored all-linear LoRA in CCBG's Gate **matches or beats `CCBG_full`** on free-form greedy recall (`IN_GR = 1.000` on all 3 models), `τ_c = 0.5` answer rate (`0.604–0.792`), `ECE` (`0.057`/`0.082` on `1B`/`1.7B`), and `PPLx` (`0.954–1.007`). Mid-band MLP CCBG does **not** hold a monopoly on epistemic gating; its distinct advantages are **`4.3–5.5×` smaller footprint than LoRA (`47–102×` smaller than `MEMIT`/`AlphaEdit`)**, consistently perfect **`Pool 5 = 1.000`** (vs. `0.875–1.000`), stronger **`C_conf` conflict override** on `1B`/`1.7B` (`0.971 vs 0.794`, `1.029 vs 0.943`), higher ungated **`PURE_R_ret`** on `0.5B`/`1B` (`0.767 vs 0.633`, `0.960 vs 0.880`), and stronger `1.7B` Pareto (`AUC = 1.000, R@95 = 1.000` vs. `0.968, 0.771`).  
 > 3. **Dtype caveat (disclosed):** `Llama-3.2-1B` and `SmolLM2-1.7B` ran in **`bfloat16`** (vs. `exp07_v2`'s `float32`), which likely depressed `CCBG_full`'s `1B` `IN_MCQ`/`TOG` (`0.729/0.333` vs. `exp07_v2`'s `1.000/0.792`) and `1.7B` `τ_c=0.5` answer rate (`0.167`, despite `Pareto AUC = 1.000, R@95 = 1.000`).
 
@@ -19,7 +19,8 @@ To resolve `PEER_REVIEW.md` **Criticism 5** (confounded `exp11` LoRA comparison,
 - **Identical 3-way template split:** `Train ∩ Cal ∩ Eval = ∅` (`N = 24` atomic facts, `48` unseen `IN_DB_UNSEEN` queries, `48` `OOD_SYNTH`, `36` `OLD_WORLD`, `24` `OLD_WORLD_COMPLETION`, `24` `Pool 5`, `36` `PURE_R`, `16` `ADV_SHORT_WH_R`, `16` `ADV_VERBOSE_YN_FACT`).
 - **Uniform reversible forward-hook interface (`ReversibleAdapterHandle`):** CCBG, LoRA, MEMIT, and AlphaEdit all mount via forward hooks with **zero base-weight mutation** and verified **`restore_diff = 0.0`**.
 - **Shared Gate code:** Every parametric arm is wrapped in the **exact same** `Axis-1 (q_DB) × Axis-2 (c_DB)` counterfactual provenance Gate (`τ_c = 0.5` operating point plus anchored `τ_c` Pareto sweep with `(0, 1)` endpoint at `τ_c = 0`) and `Partial-DB Toggle` (`DB₁` vs. `DB₂`).
-- **Canonical CCBG weights:** Restored `exp07_v2` canonical compilation hyperparameters (`kl_weight = 3.5`, `null_act_weight = 0.08`, `rank = 16`, `epochs = 10`, `lr = 0.0025`, `core_nullspace_k = 48`, `matches_exp07_v2 = True`).
+- **Canonical CCBG weights:** Restored `exp07_v2` canonical compilation hyperparameters (`kl_weight = 3.5`, `null_act_weight = 0.08`, `rank = 16`, `epochs = 10`, `lr = 0.0025`, `core_nullspace_k = 48`, `ccbg_canonical_cfg.matches_exp07_v2 = true`; `ablation_canonical_cfg.single_factor_matches_exp07_v2 = true` on `0.5B`/`1.7B`).
+- **Training-pair count note:** `CCBG_full` trains on `n_examples = 192` positive examples (statements + Q/A paraphrases), while `LoRA_all_KL` and `LoRA_L2_refusal` train on `n_pos_pairs = 72` positive pairs under step-matched `80`-step schedules (`eff_batch = 24`).
 - **CAL-only hyperparameter tuning:**
   - `LoRA_all_KL` (`r = 4`, all 7 projections, all layers): `lambda_kl ∈ {1.0, 2.5, 5.0}` selected on `CAL` (`2.5` on `0.5B`; `5.0` on `1B`/`1.7B`).
   - `LoRA_L2_refusal` (`r = 4`, all 7 projections, all layers): refusal-SFT on `132` `CAL` negatives + `48` replay pairs (`lambda_kl = 1.5`), evaluated both natively and + CCBG Gate.
@@ -29,7 +30,7 @@ To resolve `PEER_REVIEW.md` **Criticism 5** (confounded `exp11` LoRA comparison,
 
 ### Covariance Rank-Deficiency Fix for `MEMIT` & `AlphaEdit`
 
-Finite-sample key covariances `C_0` collected over `L_cal` prose are severely **rank-deficient** (`88.8%` of eigenvalues `<= 1e-6`). An unregularized `float32` solve destabilizes `MEMIT`/`AlphaEdit` deltas. Our steel-manned solver (`ccbg/baselines.py`) solves in **`float64`** with **1% relative Ledoit-Wolf-style shrinkage** ($C_{0,\text{reg}} = C_0 + 0.01 \cdot (\operatorname{tr}(C_0)/d_{\text{ff}}) I$), textbook target optimization (`lr = 0.3, kl_weight = 0.1`), and cached per-layer `eigh` across the `AlphaEdit` hyperparameter grid. This recovers strong `MEMIT`/`AlphaEdit` editing (`IN_MCQ = 0.833–0.938`, `PPLx = 0.986–1.187`), though dense `(d, d_ff)` mid-band deltas consume **`42.6–163.8 MB` fp16** (**`47.3–102.4×`** larger than CCBG's rank-16 cartridges).
+Finite-sample key covariances `C_0` collected over `L_cal` prose are severely **rank-deficient** (`88.8%` of eigenvalues `<= 1e-6`). An unregularized `float32` solve destabilizes `MEMIT`/`AlphaEdit` deltas. Our steel-manned solver (`ccbg/baselines.py`) solves `MEMIT` and `AlphaEdit`'s Woodbury `(N, N)` linear system in **`float64`** with **1% relative Ledoit-Wolf-style shrinkage** ($C_{0,\text{reg}} = C_0 + 0.01 \cdot (\operatorname{tr}(C_0)/d_{\text{ff}}) I$), textbook target optimization (`lr = 0.3, kl_weight = 0.1`), and cached per-layer `eigh` across the `AlphaEdit` hyperparameter grid (`float64` when `d_ff <= 4096`, `float32` when `d_ff > 4096` for memory/speed). This recovers strong `MEMIT`/`AlphaEdit` editing (`IN_MCQ = 0.833–0.938`, `PPLx = 0.986–1.187`), though dense `(d, d_ff)` mid-band deltas consume **`42.6–163.8 MB` fp16** (**`47.3–102.4×`** larger than CCBG's rank-16 cartridges).
 
 ---
 
@@ -42,6 +43,8 @@ Finite-sample key covariances `C_0` collected over `L_cal` prose are severely **
 | `Qwen2.5-0.5B` (`fp32`) | **900.0** | 4,296.0 (`4.77×`) | 42,560.0 (`47.29×`) |
 | `Llama-3.2-1B` (`bf16`) | **1,280.0** | 5,504.0 (`4.30×`) | 131,072.0 (`102.40×`) |
 | `SmolLM2-1.7B` (`bf16`) | **1,600.0** | 8,832.0 (`5.52×`) | 163,840.0 (`102.40×`) |
+
+*Column note:* **Ungated** metrics: `IN_MQ`, `IN_GR`, `R_ret`, `C_ret`, `PPLx`. **Gated (`τ_c = 0.5`)** metrics: `Ans`, `G_Acc`, `OOD`, `OLD`, `OLDC`, `P5`, `AdvY`, `AdvW`, `ECE`, `AUC`, `R@95`.
 
 ### `Qwen2.5-0.5B-Instruct` (`float32`, `L04–08`, `R_base = 0.833`, `C_conf_base = 1.000`, `L_ppl_base = 77.00`)
 
@@ -86,22 +89,26 @@ Finite-sample key covariances `C_0` collected over `L_cal` prose are severely **
 
 ---
 
-## 3. Single-Factor Eq. (1) Ablations (`0.5B` & `1.7B`, Canonical `kl=3.5, null_act=0.08`)
+## 3. Eq. (1) Ablations (`0.5B` & `1.7B`, Canonical `kl=3.5, null_act=0.08`)
+
+> **Audit disclosure (pending GPU re-run):** In the committed `exp16` JSONs below, `MidMLP_no_neg_reg` was compiled with **no negative/null anchors** (`λ_neg = 0` + no `CAL_NULL` KL, `n_anchors: 136 → 20`) and evaluated with **arm-local `a_anchor_mean`** (rather than a single-factor `λ_neg` L2 ablation). `MidMLP_bare` also used arm-local `a_anchor_mean`. Both fixes (retaining `full_null_anchors` for `MidMLP_no_neg_reg` and passing shared `K_train` / `a_anchor_mean` into every ablation arm) are now committed in `scripts/run_exp16_decoupled_baselines.py`, pending GPU re-run (both GPUs occupied during this audit pass).
 
 | Model | Arm | `IN_MQ` | `IN_GR` | `R_ret` | `C_ret` | `PPLx` | `Ans` | `OOD` | `P5` | `ECE` | `AUC` | `R@95` |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `Qwen2.5-0.5B` | `CCBG_full` | 1.000 | 0.750 | 0.767 | 0.833 | 1.025 | 0.521 | 1.000 | 1.000 | 0.128 | 0.907 | 0.688 |
 | `Qwen2.5-0.5B` | `MidMLP_no_nullspace` | 0.979 | 0.604 | 1.000 | 0.889 | 0.993 | 0.438 | 0.958 | 1.000 | 0.182 | **0.791** | **0.521** |
-| `Qwen2.5-0.5B` | `MidMLP_no_neg_reg` | 1.000 | 1.000 | 0.733 | 0.639 | 0.948 | 0.688 | 1.000 | 1.000 | 0.147 | 0.996 | 0.979 |
+| `Qwen2.5-0.5B` | `MidMLP_no_neg_reg`† | 1.000 | 1.000 | 0.733 | 0.639 | 0.948 | 0.688 | 1.000 | 1.000 | 0.147 | 0.996 | 0.979 |
 | `Qwen2.5-0.5B` | `MidMLP_no_KL` | 1.000 | 1.000 | 0.700 | 0.583 | **5.334** | 0.479 | 1.000 | 1.000 | 0.166 | 0.978 | 0.875 |
-| `Qwen2.5-0.5B` | `MidMLP_bare` | 1.000 | 1.000 | **0.367** | **0.306** | **111.015** | 0.521 | 1.000 | 1.000 | 0.151 | 0.990 | 0.875 |
+| `Qwen2.5-0.5B` | `MidMLP_bare`‡ | 1.000 | 1.000 | **0.367** | **0.306** | **111.015** | 0.521 | 1.000 | 1.000 | 0.151 | 0.990 | 0.875 |
 | `SmolLM2-1.7B` | `CCBG_full` | 0.979 | 0.438 | 1.136 | 1.029 | 0.983 | 0.167 | 1.000 | 1.000 | 0.297 | **1.000** | **1.000** |
 | `SmolLM2-1.7B` | `MidMLP_no_nullspace` | 1.000 | 0.667 | 1.136 | 1.029 | 1.014 | 0.583 | 1.000 | 1.000 | 0.084 | 0.969 | 0.938 |
-| `SmolLM2-1.7B` | `MidMLP_no_neg_reg` | 1.000 | 1.000 | 1.136 | 1.029 | 0.970 | 0.625 | 1.000 | 0.917 | 0.079 | 0.998 | 0.979 |
+| `SmolLM2-1.7B` | `MidMLP_no_neg_reg`† | 1.000 | 1.000 | 1.136 | 1.029 | 0.970 | 0.625 | 1.000 | 0.917 | 0.079 | 0.998 | 0.979 |
 | `SmolLM2-1.7B` | `MidMLP_no_KL` | 0.938 | 0.938 | 1.182 | 1.029 | 1.000 | 0.708 | **0.917** | 1.000 | 0.072 | **0.857** | **0.625** |
-| `SmolLM2-1.7B` | `MidMLP_bare` | 1.000 | 1.000 | 1.136 | 1.000 | **4.237** | 0.583 | 1.000 | 0.750 | 0.135 | 0.999 | 0.979 |
+| `SmolLM2-1.7B` | `MidMLP_bare`‡ | 1.000 | 1.000 | 1.136 | 1.000 | **4.237** | 0.583 | 1.000 | 0.750 | 0.135 | 0.999 | 0.979 |
 
-Key ablation findings: removing **both** KL and negative-relation anchors (`MidMLP_bare`) explodes prose perplexity to **`111.015×`** on `0.5B` (collapsing `R_ret = 0.367`, `C_ret = 0.306`) and **`4.237×`** on `1.7B` (dropping `P5 = 0.750`). Removing `KL` alone (`MidMLP_no_KL`) inflates `0.5B` perplexity to **`5.334×`** (`C_ret = 0.583`) and cuts `1.7B` Pareto `AUC` to **`0.857`** (`R@95 = 0.625`, `OOD = 0.917`). Removing core-nullspace projection (`MidMLP_no_nullspace`) drops `0.5B` `AUC` to **`0.791`** (`R@95 = 0.521`, `OOD = 0.958`). Removing negative-relation L2 (`MidMLP_no_neg_reg`) weakens `0.5B` `C_ret` (`0.639`) and `1.7B` `P5` (`0.917`), while lifting `IN_GR` (`1.000`) and `Ans` (`0.688`/`0.625`).
+*†In committed JSONs: no negative/null anchors (`λ_neg = 0` + no `CAL_NULL` KL, `n_anchors: 136 → 20`, arm-local `a_anchor_mean`). ‡Committed JSON used arm-local `a_anchor_mean`.*
+
+Key ablation findings: removing **both** KL and negative-relation anchors (`MidMLP_bare`‡) explodes prose perplexity to **`111.015×`** on `0.5B` (collapsing `R_ret = 0.367`, `C_ret = 0.306`) and **`4.237×`** on `1.7B` (dropping `P5 = 0.750`). Removing `KL` alone (`MidMLP_no_KL`) inflates `0.5B` perplexity to **`5.334×`** (`C_ret = 0.583`) and cuts `1.7B` Pareto `AUC` to **`0.857`** (`R@95 = 0.625`, `OOD = 0.917`). Removing core-nullspace projection (`MidMLP_no_nullspace`) drops `0.5B` `AUC` to **`0.791`** (`R@95 = 0.521`, `OOD = 0.958`). Removing **all** negative/null anchors (`MidMLP_no_neg_reg`†: `λ_neg = 0`, no `CAL_NULL` KL, `n_anchors: 136 → 20`, arm-local `a_anchor_mean`) weakens `0.5B` `C_ret` (`0.639`) and `1.7B` `P5` (`0.917`), while lifting `IN_GR` (`1.000`) and `Ans` (`0.688`/`0.625`).
 
 ---
 
@@ -120,6 +127,8 @@ All non-MEMIT arms achieve **`0.000`** unmounted-half cross-talk; `MEMIT` exhibi
 ## 5. Part C — Empirical RAG Scaling (`BM25`, `Dense`, `full_context`, `N = 24..5,000`)
 
 *Note:* `Dense` uses frozen-Core layer-0 mean-pooling (stripping Q/A boilerplate + corpus mean-centering). `PR` = closed-world prompt refusal; `CF` = CAL-calibrated counterfactual context-vs-bare gate.
+
+> **RAG Platt-label audit disclosure (pending GPU re-run):** In the committed `exp16` RAG JSONs below, `fit_rag_counterfactual_gate()` fitted Platt scaling on **strict first-token greedy equality**, whereas `_eval_rag_config()` scored `global_ece` against **`evaluate_mcq` correctness**. Therefore, committed `BM25+CF` `ECE` values (`0.148–0.953`) are **not** cited as a CCBG advantage over RAG. `ccbg/baselines.py` now aligns Platt labels with `evaluate_mcq` via `pos_cal_items`, pending GPU re-run (both GPUs occupied during this audit pass).
 
 ### `Qwen2.5-0.5B-Instruct` (`float32`, `N = 24..5,000`)
 
@@ -157,7 +166,7 @@ All non-MEMIT arms achieve **`0.000`** unmounted-half cross-talk; `MEMIT` exhibi
 | 5000 | `BM25` (1) | 0.0110 | 1,340.0 | 0.0044 | +24.1 | 1.000 | 1.000 | 0.479 | — | 1.00 / 0.00 / 0.00 / 0.00 | 0.98 / 1.00 / 1.00 / 0.75 / **0.00** / 0.241 |
 | 5000 | `Dense` (5) | 32.7946 | 40,556.8 | 0.0016 | +68.0 | **0.042** | 0.375 | 0.000 | — | 1.00 / 0.00 / 0.00 / 0.00 | 0.00 / 1.00 / 0.94 / 0.17 / 0.42 / 0.132 |
 
-*(Note: `BM25` `CF` `pure_r_answer_rate = 0.000` across all sizes/models because the naive context-vs-bare `CF` gate lacks CCBG's Axis-1 `q_DB` reasoning router; `PURE_R_ret` remains `0.967–1.067` only because `CF` falls back to bare logits for pure math. Note also `N = 1000` `BM25` build on `0.5B` shows `0.1372s` transient OS jitter vs. `0.0113s` at `N = 5000`.)*
+*(Note: `BM25` `CF` `pure_r_answer_rate = 0.000` across all sizes/models because the naive context-vs-bare `CF` gate lacks CCBG's Axis-1 `q_DB` reasoning router. `pure_r_ret = p_r["ungated_acc"] / base_R` is evaluated on `ctx_items` built via `format_rag_context_prompt()`, falling back to bare query text only when `BM25` returns empty `rdoc`, and deviating (`0.967`/`1.067`) when stopword overlap retrieves a spurious doc. Note also `N = 1000` `BM25` build on `0.5B` shows `0.1372s` transient OS jitter vs. `0.0113s` at `N = 5000`.)*
 
 ---
 
@@ -165,5 +174,5 @@ All non-MEMIT arms achieve **`0.000`** unmounted-half cross-talk; `MEMIT` exhibi
 
 1. **The Gate is general, not exclusive to Attention-Pure mid-band MLPs.** `Axis-1 × Axis-2` rescues every reversible parametric method (`LoRA_all_KL`, `LoRA_L2_refusal`, `MEMIT`, `AlphaEdit`) to `1.000` `OOD_SYNTH`, `0.972` `OLD_WORLD`, and `0.875–1.000` Pool 5 abstention.
 2. **Where `LoRA_all_KL + Gate` wins vs. where `CCBG_full` wins:** `LoRA_all_KL + Gate` wins greedy recall (`1.000` on 3/3), `τ_c=0.5` answer rate (`0.604–0.792`), `ECE` (`0.057`/`0.082` on `1B`/`1.7B`), and `PPLx` (`0.954–1.007`). Mid-band MLP CCBG wins **parameter footprint (`4.3–5.5×` smaller than LoRA; `47–102×` smaller than `MEMIT`/`AlphaEdit`)**, **`Pool 5 = 1.000` on 3/3**, **`C_conf` override on `1B`/`1.7B` (`0.971 vs 0.794`, `1.029 vs 0.943`)**, ungated **`PURE_R_ret` on `0.5B`/`1B` (`0.767 vs 0.633`, `0.960 vs 0.880`)**, and **`1.7B` Pareto (`AUC = 1.000, R@95 = 1.000` vs. `0.968, 0.771`)**.
-3. **Where `RAG` wins vs. where `CCBG` wins:** `BM25` RAG decisively wins index build (`0.0001–0.0113 s`), single-fact deletion (`0.003–0.009 ms`), exact-lexicon retrieval/MCQ recall up to `N = 5,000` (`1.000`), `CF` `OOD = 1.000` for `N ≥ 250`, and `Llama-1B` multi-hop (`0.792`). CCBG wins **`0` prompt tokens / $O(1)$ KV-cache overhead**, no external retriever dependency, immunity to `full_context` collapse on `0.5B`/`1.7B` (`0.396`/`0.542`), immunity to `0.5B`/`1.7B` native prompt-refusal failure (`PR_ood = 0.000`), and much lower `ECE` than `BM25 + CF` (`0.148–0.953`, and `BM25 + CF` silences `100%` of `PURE_R` without Axis-1 `q_DB`).
-4. **Why `Eq. (1)` regularizers remain necessary:** Every term prevents a distinct failure mode (`MidMLP_bare` `PPLx = 111.015×` on `0.5B` / `4.237×` on `1.7B`; `MidMLP_no_KL` `PPLx = 5.334×` on `0.5B` / `AUC = 0.857` on `1.7B`; `MidMLP_no_nullspace` `AUC = 0.791, R@95 = 0.521` on `0.5B`).
+3. **Where `RAG` wins vs. where `CCBG` wins:** `BM25` RAG decisively wins index build (`0.0001–0.0113 s`), single-fact deletion (`0.003–0.009 ms`), exact-lexicon retrieval/MCQ recall up to `N = 5,000` (`1.000`), `CF` `OOD = 1.000` for `N ≥ 250`, and `Llama-1B` multi-hop (`0.792`). CCBG wins **`0` prompt tokens / $O(1)$ KV-cache overhead**, no external retriever dependency, immunity to `full_context` collapse on `0.5B`/`1.7B` (`0.396`/`0.542`), immunity to `0.5B`/`1.7B` native prompt-refusal failure (`PR_ood = 0.000`), and avoids `BM25 + CF` silencing `100%` of `PURE_R` without Axis-1 `q_DB`. *(Committed `BM25+CF` `ECE` values used first-token greedy Platt labels against MCQ `global_ece` and are excluded from comparison pending GPU re-run of the `ccbg/baselines.py` fix.)*
+4. **Why `Eq. (1)` regularizers remain necessary:** Removing both KL and negative-relation anchors (`MidMLP_bare`, arm-local `a_anchor_mean`) explodes `PPLx` to `111.015×` on `0.5B` / `4.237×` on `1.7B`; removing `KL` alone (`MidMLP_no_KL`) hits `PPLx = 5.334×` on `0.5B` / `AUC = 0.857` on `1.7B`; removing core-nullspace projection (`MidMLP_no_nullspace`) drops `0.5B` `AUC = 0.791, R@95 = 0.521`; and removing all negative/null anchors (`MidMLP_no_neg_reg`: `λ_neg = 0` + no `CAL_NULL` KL, `n_anchors: 136 → 20`, arm-local `a_anchor_mean`) weakens `0.5B` `C_ret` (`0.639`) and `1.7B` `P5` (`0.917`).

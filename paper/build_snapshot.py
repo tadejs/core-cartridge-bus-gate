@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build a single audited metrics snapshot for the CCBG scientific paper.
 
-Reads raw verified JSON reports from the primary repo's reports/ directory
-(including untracked exp10-exp14 runs) and writes paper/data/paper_metrics_snapshot.json
-inside the paper worktree without mutating any source files.
+Reads raw verified JSON reports from this repo's reports/ directory
+(including exp10-exp15 runs) and writes paper/data/paper_metrics_snapshot.json
+without mutating any source files.
 """
 
 from __future__ import annotations
@@ -12,8 +12,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-REPORTS_DIR = Path("/home/tadej/workspace/reasoning-core/reports")
-SITE_METRICS = Path("/home/tadej/workspace/reasoning-core/site/data/metrics.json")
+WORKTREE_ROOT = Path(__file__).resolve().parent.parent
+REPORTS_DIR = WORKTREE_ROOT / "reports"
+SITE_METRICS = WORKTREE_ROOT / "site" / "data" / "metrics.json"
 OUT_PATH = Path(__file__).resolve().parent / "data" / "paper_metrics_snapshot.json"
 
 
@@ -392,6 +393,46 @@ def build_exp14() -> dict[str, Any]:
     return out
 
 
+def build_exp15() -> dict[str, Any]:
+    out = {}
+    tags = ("qwen25_05b", "llama32_1b", "qwen25_1p5b", "smollm2_1p7b", "qwen25_3b", "llama31_8b")
+    for tag in tags:
+        p = REPORTS_DIR / f"exp15_transparent_abstention_{tag}.json"
+        if not p.exists():
+            continue
+        d = load_json(p)
+        s2 = d.get("suite2_multipart_mixed") or {}
+        s3 = d.get("suite3_multiturn_continuity") or {}
+        slim_s2 = {
+            mode: {k: v for k, v in vals.items() if k not in {"transcripts", "samples"}}
+            for mode, vals in s2.items()
+            if isinstance(vals, dict)
+        }
+        slim_s3 = {
+            mode: {k: v for k, v in vals.items() if k not in {"transcripts", "samples"}}
+            for mode, vals in s3.items()
+            if isinstance(vals, dict)
+        }
+        s4 = d.get("suite4_per_token_ingress_trace") or {}
+        slim_s4 = {k: v for k, v in s4.items() if k != "sample_traces"} if isinstance(s4, dict) else {}
+        out[tag] = {
+            "model_id": d.get("model_id"),
+            "dtype": d.get("dtype"),
+            "suite1_only": d.get("suite1_only", False),
+            "mid_band": d.get("mid_band"),
+            "pre_band_layer": d.get("pre_band_layer"),
+            "dual_tap_layers": d.get("dual_tap_layers"),
+            "elapsed_s": d.get("elapsed_s"),
+            "cartridge_sanity": d.get("cartridge_sanity"),
+            "steering_cal_tuning": d.get("steering_cal_tuning"),
+            "suite1_regression": d.get("suite1_regression"),
+            "suite2_multipart_mixed": slim_s2,
+            "suite3_multiturn_continuity": slim_s3,
+            "suite4_per_token_ingress_trace": slim_s4,
+        }
+    return out
+
+
 def build_exp16() -> dict[str, Any]:
     adapters: dict[str, Any] = {}
     for p in sorted(REPORTS_DIR.glob("exp16_decoupled_baselines_*.json")):
@@ -420,9 +461,9 @@ def main() -> None:
         "meta": {
             "title": "Core–Cartridge–Bus–Gate (CCBG): Reversible, Provenance-Gated Parametric Memory for Language Models",
             "snapshot_date": "2026-12-28",
-            "source_commit": "5134089",
+            "source_commit": "exp16+main(7666926)",
             "source_reports_dir": str(REPORTS_DIR),
-            "note": "Includes tracked reports plus exp10-exp14 and exp16 decoupled-baseline & RAG-scaling JSON runs.",
+            "note": "Includes tracked reports plus verified exp10-exp15 (6/6 Colab L4 bfloat16 Track 6 exp15) and exp16 decoupled-baseline & RAG-scaling JSON runs.",
         },
         "exp01": build_exp01(),
         "exp02": build_exp02(),
@@ -436,6 +477,7 @@ def main() -> None:
         "exp12": build_exp12(),
         "exp13": build_exp13(),
         "exp14": build_exp14(),
+        "exp15": build_exp15(),
         "exp16": build_exp16(),
         "redteam_falsification": build_redteam(),
     }
@@ -443,7 +485,7 @@ def main() -> None:
     with OUT_PATH.open("w", encoding="utf-8") as f:
         json.dump(snapshot, f, indent=2)
     print(f"Wrote {OUT_PATH} ({OUT_PATH.stat().st_size:,} bytes)")
-    for k in ["exp01", "exp02", "exp05", "exp06_v2", "exp07_v2", "exp08", "exp09", "exp10", "exp11", "exp12", "exp13", "exp14", "exp16", "redteam_falsification"]:
+    for k in ["exp01", "exp02", "exp05", "exp06_v2", "exp07_v2", "exp08", "exp09", "exp10", "exp11", "exp12", "exp13", "exp14", "exp15", "exp16", "redteam_falsification"]:
         v = snapshot[k]
         print(f"  {k:22s}: {list(v.keys()) if isinstance(v, dict) else type(v).__name__}")
 
