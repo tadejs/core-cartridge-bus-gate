@@ -1335,7 +1335,11 @@ def run_transparent_turn(
 
     # Mode 0: Legacy short-circuit baseline
     if mode == "baseline_hard_abort":
-        res = query_with_uncertainty(spliced, tok, prompt, cot_bus="auto", max_new_tokens=max_new_tokens)
+        res = query_with_uncertainty(
+            spliced, tok, prompt, cot_bus="auto",
+            max_new_tokens=max_new_tokens,
+            use_chat_template=use_chat_template,
+        )
         abstained = bool(res.get("abstained", False))
         br = BusReadResult(
             status="MISS" if abstained else ("HIT" if res.get("q_DB", 0.0) >= spliced.tau_q else "BYPASS"),
