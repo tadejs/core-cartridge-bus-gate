@@ -1,6 +1,6 @@
 # Future Research Directions (Spun Out from CCBG)
 
-This memo captures two standalone research directions that emerged during the **Core–Cartridge–Bus–Gate (CCBG)** workstream but are independent of cartridge compilation, two-pass Bus handoff, and the runtime Gate. Separating them keeps the main CCBG specification focused while preserving the seed results, exact file pointers, and concrete next experiments.
+This memo captures standalone research directions that emerged during the **Core–Cartridge–Bus–Gate (CCBG)** workstream—either independent of the core runtime or identified as open scaling/composition questions requiring dedicated follow-up experiments. Separating them keeps the main CCBG specification focused while preserving the seed results, exact file pointers, and concrete next experiments.
 
 ---
 
@@ -66,3 +66,48 @@ The `Pullback` / `Local-L2` / `Loudness` channel scoring laws, contrastive carvi
    - Catching **corrupted LoRA merges** or unintended attention drift
    - Detecting **MoE router collapse** or **silent GPU bit-flips / numerical overflow** (`fp16` vs. `bf16`)
    - Cross-referencing with upstream terminology from Shonu Sengupta (`ParkingSoman/Cale_Experimentation`, 2026)
+
+---
+
+## 3. Cartridge Capacity Ceiling: Under-Training vs. Entity-Key Collision (`exp15` Follow-Up)
+
+### Provenance & Motivation
+In `exp15` (`scale64k`, `Qwen2.5-0.5B-Instruct`, `bfloat16` on L4), `gate_up_down` decisively beat `up_down` and `down_only` iso-parameter at `N = 3,072` (`0.686` vs. `0.568` vs. `0.211`), but recall dropped sharply at `N = 16K–64K` (`0.299` at `4×/16K`, `0.253` at `16×/32K`, `0.065` at `16×/64K`). Before concluding that `~3K` facts is a hard *parametric capacity* ceiling, our diagnostics point primarily to **under-training** plus **key-collision saturation** and **layer-band interference**.
+
+### Verified Seed Results
+- Reports: [exp15_mlp_key_scaling_qwen25_05b.json](file:///home/tadej/workspace/reasoning-core-exp15-mlp-keys/reports/exp15_mlp_key_scaling_qwen25_05b.json), [exp10_v2_cartridge_capacity_qwen25_05b.json](file:///home/tadej/workspace/reasoning-core-exp15-mlp-keys/reports/exp10_v2_cartridge_capacity_qwen25_05b.json)
+- **Under-training signal (`exp10_v2` vs. `exp15`):**
+  - `exp10_v2` `down_only r=4, 5L` (`N = 1,536`, `75.0 params/fact`, `24 ep`, `bs = 48`, **`2.00 steps/fact`**) hit **`0.926` open recall** (`ce_end = 0.013`, **`0.0988 bpp`**).
+  - `exp15` `gate_up_down r=48, 10L` (`N = 32,768`, **`253.1 params/fact`**, `5 ep`, `bs = 128`, **`0.08 steps/fact`** — `25×` fewer updates/fact, `scale = 0.333`) stalled at `0.253` (`ce_end = 2.659`, **`0.0080 bpp`** — `12×` below `exp10_v2` and `60–500×` below Tan et al.’s `2.0–3.4 bpp` LoRA ceiling).
+- **Error taxonomy is `same_rel_ent_collision` (`62.7%–93.1%`):** Cross-relation bleed (`same_ent_other_rel_bleed`) stays `0.000–0.001` and `non_cartridge_drift` falls to `0.001–0.061`. The adapter learns the relation value space quickly (`ce ≈ 8.0 → 2.8–3.1`) then stalls separating `8K–32K` nonce `CVCVCVC` entities inside `d = 896` (`cos_ood = 0.733`).
+- **Safe-band vs. deeper-layer trade-off (`mid5` vs. `mid10`):**
+  - Rank remained unsaturated (`effective_rank / rank = 0.67–0.88`).
+  - Within `mid5 = [4..8]` at `N = 16,384` (same `ep/bs/steps`), `1× (r=6)` → `4× (r=24)` lifted recall **`0.021 → 0.299` (`14×`)** at `ppl_u = 0.983×`, `core_88 = 0.920`.
+  - Expanding `mid5` → `mid10 = [4..13]` halved the `K_train` cosine separation gap (`0.186 → 0.096–0.122`), raised `ppl_u` to `1.165–1.238×`, and dropped `core_88` from `0.973 → 0.800–0.813` (`R_eval: 0.75 → 0.50`).
+
+### Proposed Next Experiments
+1. **Epoch / LR / `scale` control on `mid5`:** Re-run `gate_up_down` at `N = 3,072` (`r = 6, 24`, `L04–08`) and `N = 16,384` (`r = 24`, `L04–08`) with `20–24 ep` (matching `exp10_v2`’s update budget per fact) and LR swept for `scale = sqrt(16/r) / sqrt(3)`. Separates under-training from true geometric capacity.
+2. **Higher rank / full-rank strictly inside `mid5`:** Test whether scaling parameters *inside* `L04–08` avoids the `ppl_u` / `R_eval` Core tax observed on `L09–13`.
+3. **Model-width scaling (`d = 896 → 2048 → 4096`):** Measure `same_rel_ent_collision` and `cos_ood` at fixed `N = 3K–16K` across `Qwen2.5-0.5B → 1.5B/3B → Llama-3.1-8B` to quantify how much of the collision floor is tiny residual width (`d = 896`).
+4. **Sparse key-addressing vs. dense superposition:** Compare dense low-rank deltas against sparse/MoE-style routing for large KBs (`N ≥ 16K`).
+
+---
+
+## 4. Multi-Cartridge Composition & Sharded Routing
+
+### Provenance & Motivation
+CCBG currently proves **Cartridge × Reasoning Rule** composition (one mounted cartridge composing zero-shot with unseen in-context rules via the 2-Pass Bus: `exp03d`, `exp07_v2`, `exp12`, `exp15` transparent bus). However, **Cartridge × Cartridge** composition — mounting ≥2 independently compiled cartridges simultaneously (`W + ΔW_A + ΔW_B`) or executing a 2-hop lookup across two separate cartridges — is **untested** (see [PEER_REVIEW.md](file:///home/tadej/workspace/reasoning-core-exp15-mlp-keys/paper/PEER_REVIEW.md#L104)). `Partial-DB Toggle` only mounts `DB_1` and `DB_2` sequentially one at a time.
+
+### Working Hypotheses
+- **Disjoint-schema cartridges** (e.g., `league` in Cartridge A, `founder` in Cartridge B): additive mounting *with per-cartridge `g_rel` gating* should largely coexist, since only one cartridge activates per query.
+- **Same-schema sharded cartridges** (e.g., 2–16 regional shards all storing `league`/`banner` for disjoint entity sets): blind weight summation `W + Σ_k ΔW_k` will likely suffer severe `same_rel_ent_collision` (already `63–93%` inside a *single* jointly trained cartridge) because independently trained shards share no orthogonality constraint and all trigger `g_rel ≈ 1`. Reliable sharding likely requires **per-shard routing** (e.g., `K_train` / `s_key` top-1 chip-select) rather than blind additive merging.
+
+### Proposed Next Experiments
+1. **Simultaneous mounting ablation (disjoint-schema & same-schema pairs, `N = 500–1,000` each):** Compare:
+   - **(i)** Blind additive sum `W + ΔW_A + ΔW_B`
+   - **(ii)** Per-cartridge `g_rel` ingress gating (`W + g_A(x) ΔW_A + g_B(x) ΔW_B`)
+   - **(iii)** `K_train` / `s_key` top-1 shard chip-select routing (single active cartridge per query)
+   Measure per-shard recall, cross-shard interference, `g_rel` false-pass rate, `ppl_u`, and `core_88`.
+2. **Orthogonalized / subspace-projected multi-cartridge compilation:** Test whether training Cartridge B with `K_train` or gradient projection orthogonal to Cartridge A’s span reduces additive interference for same-schema shards.
+3. **2-cartridge sequential multi-hop over the Bus:** Chain Hop 1 (`Cartridge A` → intermediate entity `y`) into Hop 2 (`Cartridge B` keyed on `y` → final value `z`) via the side-attached Scoped Memory-Bus (`HIT / MISS / BYPASS`).
+4. **Shard-count scaling (`K = 2, 4, 8, 16` shards):** Measure top-1 `K_train` routing accuracy (with both raw `d`-dim pre-MLP keys and compressed `jl_proj_64` keys) and total end-to-end latency vs. a single monolithic cartridge at matched total `N`.
