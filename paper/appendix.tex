@@ -211,6 +211,82 @@ Table~\ref{tab:app_specs} summarizes the seven evaluated checkpoints, profiled m
   \end{tabular}
 \end{table}
 
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{Single-factor Eq.~(\ref{eq:compile}) ablations (\texttt{exp16}, canonical $\lambda_{\text{KL}} = 3.5, \lambda_{\text{neg}} = 0.08$, uncarved $M_{\text{base}}$, $\tau_c = 0.5$).}}
+  \label{tab:app_exp16_abl}
+  \begin{tabular}{@{}llccccccccccc@{}}
+    \toprule
+    \textbf{Model} & \textbf{Arm} & \textbf{\texttt{IN\_MQ}} & \textbf{\texttt{IN\_GR}} & \textbf{\texttt{R\_ret}} & \textbf{\texttt{C\_ret}} & \textbf{$\text{PPL}\times$} & \textbf{Ans} & \textbf{\texttt{OOD}} & \textbf{\texttt{P5}} & \textbf{ECE} & \textbf{AUC} & \textbf{R@95} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} & \texttt{CCBG\_full} & 1.000 & 0.750 & 0.767 & 0.833 & 1.025 & 0.521 & 1.000 & 1.000 & 0.128 & 0.907 & 0.688 \\
+    (\texttt{fp32}) & \texttt{MidMLP\_no\_nullspace} & 0.979 & 0.604 & 1.000 & 0.889 & 0.993 & 0.438 & 0.958 & 1.000 & 0.182 & \textbf{0.791} & \textbf{0.521} \\
+     & \texttt{MidMLP\_no\_neg\_reg} & 1.000 & 1.000 & 0.733 & 0.639 & 0.948 & 0.688 & 1.000 & 1.000 & 0.147 & 0.996 & 0.979 \\
+     & \texttt{MidMLP\_no\_KL} & 1.000 & 1.000 & 0.700 & 0.583 & \textbf{5.334} & 0.479 & 1.000 & 1.000 & 0.166 & 0.978 & 0.875 \\
+     & \texttt{MidMLP\_bare} & 1.000 & 1.000 & \textbf{0.367} & \textbf{0.306} & \textbf{111.015} & 0.521 & 1.000 & 1.000 & 0.151 & 0.990 & 0.875 \\
+    \midrule
+    \textbf{SmolLM2-1.7B} & \texttt{CCBG\_full} & 0.979 & 0.438 & 1.136 & 1.029 & 0.983 & 0.167 & 1.000 & 1.000 & 0.297 & \textbf{1.000} & \textbf{1.000} \\
+    (\texttt{bf16}) & \texttt{MidMLP\_no\_nullspace} & 1.000 & 0.667 & 1.136 & 1.029 & 1.014 & 0.583 & 1.000 & 1.000 & 0.084 & 0.969 & 0.938 \\
+     & \texttt{MidMLP\_no\_neg\_reg} & 1.000 & 1.000 & 1.136 & 1.029 & 0.970 & 0.625 & 1.000 & 0.917 & 0.079 & 0.998 & 0.979 \\
+     & \texttt{MidMLP\_no\_KL} & 0.938 & 0.938 & 1.182 & 1.029 & 1.000 & 0.708 & \textbf{0.917} & 1.000 & 0.072 & \textbf{0.857} & \textbf{0.625} \\
+     & \texttt{MidMLP\_bare} & 1.000 & 1.000 & 1.136 & 1.000 & \textbf{4.237} & 0.583 & 1.000 & 0.750 & 0.135 & 0.999 & 0.979 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{\texttt{exp16} Partial-DB Toggle (\texttt{DB}$_1 \to$ \texttt{DB}$_2$, \texttt{restore\_diff} $= 0.0$) and Native vs.\ Gated Refusal-SFT (\texttt{LoRA\_L2\_refusal}).}}
+  \label{tab:app_exp16_tog}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    \textbf{Model} & \textbf{\texttt{CCBG\_full} Flip} & \textbf{\texttt{LoRA\_all\_KL} Flip} & \textbf{\texttt{LoRA\_L2} Flip} & \textbf{\texttt{MEMIT} Flip (xtalk)} & \textbf{\texttt{AlphaEdit} Flip} & \textbf{\texttt{L2} Native $\to$ Gated \texttt{OOD}} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} (\texttt{fp32}) & 0.688 & 0.688 & 0.396 & 0.438 (0.000) & 0.396 & 0.000 $\to$ 1.000 \\
+    \textbf{Llama-3.2-1B} (\texttt{bf16}) & 0.333 & 0.625 & 0.417 & 0.363 (0.042) & 0.417 & 0.000 $\to$ 1.000 \\
+    \textbf{SmolLM2-1.7B} (\texttt{bf16}) & 0.646 & 0.667 & 0.583 & 0.125 (0.000) & 0.271 & 0.000 $\to$ 1.000 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{\textbf{Empirical \texttt{RAG} scaling (\texttt{exp16}, \texttt{BM25}, layer-0 mean-pooled \texttt{Dense}, and \texttt{full\_context}, $N = 24\text{--}5{,}000$).} \texttt{PR} = closed-world prompt refusal; \texttt{CF} = \texttt{CAL}-calibrated counterfactual context-vs-bare gate.}
+  \label{tab:app_exp16_rag}
+  \begin{tabular}{@{}lrllrrrrrrll@{}}
+    \toprule
+    \textbf{Model} & $N$ & \textbf{Ret.\ ($k$)} & \textbf{Build (s)} & \textbf{Del (ms)} & \textbf{+Tok} & \textbf{Hit@$k$} & \textbf{\texttt{Rec\_U}} & \textbf{\texttt{Gr\_U}} & \textbf{mh} & \textbf{\texttt{PR} (\texttt{OOD}/\texttt{OLD}/\texttt{P5})} & \textbf{\texttt{CF} (\texttt{IN}/\texttt{OOD}/\texttt{P5}/\texttt{R}/\texttt{ECE})} \\
+    \midrule
+    \textbf{Qwen2.5-0.5B} & 24 & \texttt{BM25} (1) & 0.0002 & 0.0041 & +22.1 & 1.000 & 1.000 & 0.875 & 0.500 & 0.00/0.00/0.00 & .98/.73/.96/.00/.257 \\
+    (\texttt{fp32}) & 24 & \texttt{Dense} (1) & 0.0470 & 0.0022 & +22.1 & 1.000 & 1.000 & 0.875 & 0.292 & 0.00/0.00/0.00 & .88/.54/1.00/.06/.187 \\
+     & 24 & \texttt{full\_ctx} (24) & 0.0002 & 0.0000 & +231.0 & 1.000 & \textbf{0.396} & 0.688 & 0.333 & 0.00/0.00/0.00 & .13/.98/1.00/.39/.559 \\
+     & 250 & \texttt{BM25} (1) & 0.0006 & 0.0085 & +22.1 & 1.000 & 1.000 & 0.417 & --- & 0.00/0.00/0.00 & .90/1.00/1.00/.00/.408 \\
+     & 250 & \texttt{Dense} (3) & 0.4088 & 0.0027 & +40.5 & 1.000 & 1.000 & 0.458 & --- & 0.00/0.00/0.00 & .98/.88/.44/.00/.153 \\
+     & 1000 & \texttt{BM25} (1) & 0.1372 & 0.0031 & +22.0 & 1.000 & 1.000 & 0.396 & --- & 0.00/0.00/0.00 & .96/1.00/1.00/.00/.953 \\
+     & 1000 & \texttt{Dense} (5) & 1.6150 & 0.0022 & +58.0 & 0.958 & 0.958 & 0.375 & --- & 0.00/0.00/0.00 & 1.00/.88/.40/.00/.527 \\
+     & 5000 & \texttt{BM25} (1) & 0.0113 & 0.0069 & +21.9 & 1.000 & 1.000 & 0.500 & --- & 0.00/0.00/0.00 & .94/1.00/.98/.00/.779 \\
+     & 5000 & \texttt{Dense} (1) & 8.0416 & 0.0022 & +22.0 & 0.958 & 0.958 & 0.479 & --- & 0.00/0.00/0.00 & 1.00/.42/.42/.17/.351 \\
+    \midrule
+    \textbf{Llama-3.2-1B} & 24 & \texttt{BM25} (1) & 0.0001 & 0.0033 & +22.1 & 1.000 & 1.000 & 0.979 & \textbf{0.792} & 0.98/0.72/0.50 & 1.00/.81/.88/.00/.148 \\
+    (\texttt{bf16}) & 24 & \texttt{Dense} (1) & 0.1264 & 0.0018 & +22.4 & 0.500 & 0.750 & 0.521 & 0.042 & 0.60/0.58/0.54 & .79/.29/.63/.61/.156 \\
+     & 24 & \texttt{full\_ctx} (24) & 0.0001 & 0.0000 & +231.0 & 1.000 & 0.979 & 0.979 & 0.583 & 0.54/0.89/1.00 & 1.00/.42/.63/.47/.337 \\
+    \midrule
+    \textbf{SmolLM2-1.7B} & 24 & \texttt{BM25} (1) & 0.0001 & 0.0034 & +24.1 & 1.000 & 1.000 & 0.208 & 0.458 & 0.00/0.00/0.00 & .90/1.00/.96/.00/.316 \\
+    (\texttt{bf16}) & 24 & \texttt{Dense} (5) & 0.1605 & 0.0021 & +64.9 & 0.667 & 0.667 & 0.042 & 0.333 & 0.00/0.00/0.00 & .69/.48/.17/.89/.174 \\
+     & 24 & \texttt{full\_ctx} (24) & 0.0001 & 0.0000 & +256.0 & 1.000 & \textbf{0.542} & 0.000 & 0.333 & 0.00/0.00/0.00 & .19/1.00/1.00/.03/.474 \\
+     & 250 & \texttt{BM25} (1) & 0.0006 & 0.0040 & +24.2 & 1.000 & 1.000 & 0.313 & --- & 0.00/0.00/0.00 & 1.00/1.00/.71/.00/.351 \\
+     & 250 & \texttt{Dense} (3) & 1.6202 & 0.0032 & +46.1 & 0.042 & 0.417 & 0.000 & --- & 0.00/0.00/0.00 & .13/.92/.10/.78/.139 \\
+     & 1000 & \texttt{BM25} (1) & 0.0022 & 0.0035 & +24.1 & 1.000 & 1.000 & 0.354 & --- & 0.00/0.00/0.00 & .98/1.00/.21/.00/.277 \\
+     & 1000 & \texttt{Dense} (3) & 6.5453 & 0.0014 & +45.6 & 0.000 & 0.500 & 0.000 & --- & 0.00/0.00/0.00 & .00/1.00/.23/.72/.424 \\
+     & 5000 & \texttt{BM25} (1) & 0.0110 & 0.0044 & +24.1 & 1.000 & 1.000 & 0.479 & --- & 0.00/0.00/0.00 & .98/1.00/.75/.00/.241 \\
+     & 5000 & \texttt{Dense} (5) & 32.7946 & 0.0016 & +68.0 & 0.042 & 0.375 & 0.000 & --- & 0.00/0.00/0.00 & .00/1.00/.17/.42/.132 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
 \section{Capacity Phase Transition, $K_{\text{train}}$ Compression (\texttt{exp10\_v2}), and \texttt{exp09} Partial Toggle}
 \label{app:capacity}
 
