@@ -242,17 +242,19 @@ def build_shard_entry(
     proj_dim: int = 64,
     jl_seed: int = 7,
     k_train_is_col_major: bool = True,
+    allow_index_free: bool = False,
 ) -> ShardEntry:
     """Build a `ShardEntry` encoding `K_train` across `fp32`, `sign_1bit`, and `jl64`.
 
     Uses the exact same `a_anchor_mean` centering across all three precisions.
     `build_value_masked_kl_mlp_db` stores `K_train[li]` as `(key_dim, N_shard)` (col-major);
     when `k_train_is_col_major=True` (default), arrays are transposed to `(N_shard, key_dim)`.
+    When `allow_index_free=True` and `K_train` is `None`/empty, builds a `0 B` index-free entry.
     """
     eff_key_space = str(key_space or cartridge.metadata.get("key_space") or "mlp_u")
     key_layers = tuple(sorted(int(li) for li in cartridge.layers))
-    k_raw_map = cartridge.metadata.get("K_train", {})
-    m_raw_map = cartridge.metadata.get("a_anchor_mean", {})
+    k_raw_map = cartridge.metadata.get("K_train")
+    m_raw_map = cartridge.metadata.get("a_anchor_mean") or {}
 
     k_fp32: Dict[int, np.ndarray] = {}
     k_1bit: Dict[int, np.ndarray] = {}
@@ -263,41 +265,49 @@ def build_shard_entry(
     detected_n = 0
     shared_jl = jl_mat
 
-    for li in key_layers:
-        if li not in k_raw_map:
-            raise ValueError(f"Cartridge {cartridge.name!r} missing K_train for layer {li}.")
-        k_np = _to_numpy_f32(k_raw_map[li])
-        if k_np.ndim != 2:
-            raise ValueError(f"Expected 2D K_train at layer {li}, got shape {k_np.shape}.")
-        if k_train_is_col_major:
-            k_np = np.ascontiguousarray(k_np.T)  # (N_shard, key_dim)
-        n_rows, k_dim = int(k_np.shape[0]), int(k_np.shape[1])
-        if detected_dim == 0:
-            detected_dim = k_dim
-            detected_n = n_rows
-        elif k_dim != detected_dim:
-            raise ValueError(f"Inconsistent key_dim across layers: {k_dim} vs {detected_dim}.")
-
-        if li in m_raw_map:
-            a_m = _to_numpy_f32(m_raw_map[li]).reshape(-1)
-            if a_m.shape[0] != k_dim:
-                raise ValueError(f"a_anchor_mean dim {a_m.shape[0]} != key_dim {k_dim} at layer {li}.")
-        else:
-            a_m = np.zeros((k_dim,), dtype=np.float32)
-
-        if shared_jl is None:
-            shared_jl = make_jl_matrix(k_dim, proj_dim=proj_dim, seed=jl_seed)
-        elif shared_jl.shape[0] != k_dim:
+    if not k_raw_map:
+        if not allow_index_free:
             raise ValueError(
-                f"jl_mat input dim {shared_jl.shape[0]} != key_dim {k_dim} (key_space={eff_key_space})."
+                f"Cartridge {cartridge.name!r} missing K_train; pass allow_index_free=True for 0 KB shards."
             )
+    else:
+        for li in key_layers:
+            if li not in k_raw_map:
+                if allow_index_free:
+                    continue
+                raise ValueError(f"Cartridge {cartridge.name!r} missing K_train for layer {li}.")
+            k_np = _to_numpy_f32(k_raw_map[li])
+            if k_np.ndim != 2:
+                raise ValueError(f"Expected 2D K_train at layer {li}, got shape {k_np.shape}.")
+            if k_train_is_col_major:
+                k_np = np.ascontiguousarray(k_np.T)  # (N_shard, key_dim)
+            n_rows, k_dim = int(k_np.shape[0]), int(k_np.shape[1])
+            if detected_dim == 0:
+                detected_dim = k_dim
+                detected_n = n_rows
+            elif k_dim != detected_dim:
+                raise ValueError(f"Inconsistent key_dim across layers: {k_dim} vs {detected_dim}.")
 
-        centered = k_np - a_m[None, :]
-        centered = np.nan_to_num(centered, nan=0.0, posinf=1e4, neginf=-1e4)
-        a_means[li] = np.ascontiguousarray(a_m, dtype=np.float32)
-        k_fp32[li] = np.ascontiguousarray(_l2_normalize(centered), dtype=np.float32)
-        k_1bit[li] = pack_1bit_sign(centered)
-        k_jl64[li] = project_jl64(centered, shared_jl)
+            if li in m_raw_map:
+                a_m = _to_numpy_f32(m_raw_map[li]).reshape(-1)
+                if a_m.shape[0] != k_dim:
+                    raise ValueError(f"a_anchor_mean dim {a_m.shape[0]} != key_dim {k_dim} at layer {li}.")
+            else:
+                a_m = np.zeros((k_dim,), dtype=np.float32)
+
+            if shared_jl is None:
+                shared_jl = make_jl_matrix(k_dim, proj_dim=proj_dim, seed=jl_seed)
+            elif shared_jl.shape[0] != k_dim:
+                raise ValueError(
+                    f"jl_mat input dim {shared_jl.shape[0]} != key_dim {k_dim} (key_space={eff_key_space})."
+                )
+
+            centered = k_np - a_m[None, :]
+            centered = np.nan_to_num(centered, nan=0.0, posinf=1e4, neginf=-1e4)
+            a_means[li] = np.ascontiguousarray(a_m, dtype=np.float32)
+            k_fp32[li] = np.ascontiguousarray(_l2_normalize(centered), dtype=np.float32)
+            k_1bit[li] = pack_1bit_sign(centered)
+            k_jl64[li] = project_jl64(centered, shared_jl)
 
     eff_n_facts = int(n_facts) if n_facts is not None else (len(fact_ids) if fact_ids else detected_n)
     return ShardEntry(
@@ -569,6 +579,11 @@ class QueryFeatureCache:
     key_space: str
     pre_layer: Optional[int]
     extract_sec: float
+    mlp_l0_h: Optional[List[np.ndarray]] = None       # list of N (T_i, d) float32 at min(key_layers)
+    mlp_l0_g0: Optional[List[np.ndarray]] = None      # list of N (T_i, d_ff) float32 at min(key_layers)
+    mlp_l0_u0: Optional[List[np.ndarray]] = None      # list of N (T_i, d_ff) float32 at min(key_layers)
+    mlp_l0_y0_norm: Optional[List[np.ndarray]] = None # list of N (T_i,) float32 at min(key_layers)
+    mlp_l0_layer: Optional[int] = None
 
 
 class ShardedCartridgeBank:
@@ -635,8 +650,13 @@ class ShardedCartridgeBank:
         key_layers: Optional[Sequence[int]] = None,
         key_space: Optional[str] = None,
         batch_size: int = 16,
+        capture_mlp_base: bool = False,
     ) -> QueryFeatureCache:
-        """Extract `h_pre` and per-token MLP keys in ONE single bare forward pass per batch."""
+        """Extract `h_pre` and per-token MLP keys in ONE single bare forward pass per batch.
+
+        When `capture_mlp_base=True`, additionally caches layer-`l0 = min(key_layers)` bare
+        SwiGLU tensors (`h`, `g0`, `u0`, `||y0||_2`) for 0 KB index-free shard scoring.
+        """
         t0 = time.perf_counter()
         prompt_list = [str(p) for p in prompts]
         eff_pre = self.pre_layer if pre_layer is None else int(pre_layer)
@@ -649,6 +669,12 @@ class ShardedCartridgeBank:
 
         h_pre_chunks: List[np.ndarray] = []
         keys_out: Dict[int, List[np.ndarray]] = {li: [] for li in eff_keys}
+        do_l0 = bool(capture_mlp_base and eff_keys)
+        l0: Optional[int] = int(eff_keys[0]) if do_l0 else None
+        l0_h_out: Optional[List[np.ndarray]] = [] if do_l0 else None
+        l0_g0_out: Optional[List[np.ndarray]] = [] if do_l0 else None
+        l0_u0_out: Optional[List[np.ndarray]] = [] if do_l0 else None
+        l0_y0_norm_out: Optional[List[np.ndarray]] = [] if do_l0 else None
         seqs = [tok.encode(p, add_special_tokens=True) for p in prompt_list]
 
         for st in range(0, len(seqs), max(1, int(batch_size))):
@@ -664,6 +690,7 @@ class ShardedCartridgeBank:
 
             pre_buf: Dict[str, torch.Tensor] = {}
             k_buf: Dict[int, torch.Tensor] = {}
+            l0_buf: Dict[str, torch.Tensor] = {}
             handles: List[Any] = []
 
             if eff_pre is not None:
@@ -689,6 +716,31 @@ class ShardedCartridgeBank:
                 else:
                     raise ValueError(f"Unknown key_space {eff_space!r}; expected 'mlp_u' or 'mlp_act'.")
 
+            if do_l0 and l0 is not None:
+                l0_mlp = all_layers[l0].mlp
+                if eff_space != "mlp_u":
+                    if hasattr(l0_mlp, "up_proj"):
+                        def _cap_l0_h(_m: Any, inp: Tuple[Any, ...]) -> None:
+                            l0_buf["h"] = inp[0].detach().float()
+                        handles.append(l0_mlp.up_proj.register_forward_pre_hook(_cap_l0_h))
+                    else:
+                        def _cap_l0_h_mlp(_m: Any, inp: Tuple[Any, ...]) -> None:
+                            l0_buf["h"] = inp[0].detach().float()
+                        handles.append(l0_mlp.register_forward_pre_hook(_cap_l0_h_mlp))
+                if hasattr(l0_mlp, "gate_proj"):
+                    def _cap_l0_g(_m: Any, _i: Any, out: torch.Tensor) -> None:
+                        l0_buf["g0"] = out.detach().float()
+                    handles.append(l0_mlp.gate_proj.register_forward_hook(_cap_l0_g))
+                if hasattr(l0_mlp, "up_proj"):
+                    def _cap_l0_u(_m: Any, _i: Any, out: torch.Tensor) -> None:
+                        l0_buf["u0"] = out.detach().float()
+                    handles.append(l0_mlp.up_proj.register_forward_hook(_cap_l0_u))
+
+                def _cap_l0_y(_m: Any, _i: Any, out: Any) -> None:
+                    t = out[0] if isinstance(out, tuple) else out
+                    l0_buf["y0_norm"] = torch.linalg.norm(t.detach().float(), dim=-1)
+                handles.append(l0_mlp.register_forward_hook(_cap_l0_y))
+
             try:
                 _ = model(input_ids=in_ids.to(dev), attention_mask=amask.to(dev), use_cache=False)
             except TypeError:
@@ -708,6 +760,21 @@ class ShardedCartridgeBank:
                 for bi, slen in enumerate(lens):
                     keys_out[li].append(np.ascontiguousarray(kt[bi, :slen, :]))
 
+            if do_l0 and l0 is not None:
+                assert l0_h_out is not None and l0_g0_out is not None and l0_u0_out is not None and l0_y0_norm_out is not None
+                h_src = k_buf[l0] if eff_space == "mlp_u" else l0_buf["h"]
+                h_np = h_src.cpu().numpy().astype(np.float32)
+                g_np = l0_buf["g0"].cpu().numpy().astype(np.float32) if "g0" in l0_buf else None
+                u_np = l0_buf["u0"].cpu().numpy().astype(np.float32) if "u0" in l0_buf else None
+                yn_np = l0_buf["y0_norm"].cpu().numpy().astype(np.float32)
+                for bi, slen in enumerate(lens):
+                    l0_h_out.append(np.ascontiguousarray(h_np[bi, :slen, :]))
+                    if g_np is not None:
+                        l0_g0_out.append(np.ascontiguousarray(g_np[bi, :slen, :]))
+                    if u_np is not None:
+                        l0_u0_out.append(np.ascontiguousarray(u_np[bi, :slen, :]))
+                    l0_y0_norm_out.append(np.ascontiguousarray(yn_np[bi, :slen]))
+
         h_pre = np.concatenate(h_pre_chunks, axis=0) if h_pre_chunks else None
         return QueryFeatureCache(
             prompts=prompt_list,
@@ -716,6 +783,11 @@ class ShardedCartridgeBank:
             key_space=eff_space,
             pre_layer=eff_pre,
             extract_sec=time.perf_counter() - t0,
+            mlp_l0_h=l0_h_out,
+            mlp_l0_g0=l0_g0_out if (do_l0 and l0_g0_out) else None,
+            mlp_l0_u0=l0_u0_out if (do_l0 and l0_u0_out) else None,
+            mlp_l0_y0_norm=l0_y0_norm_out,
+            mlp_l0_layer=l0,
         )
 
     def route_g_rel_disjoint(
@@ -894,6 +966,145 @@ class ShardedCartridgeBank:
             "scan_ms_per_query": (scan_sec * 1000.0) / max(1, n_q),
         }
 
+    @torch.no_grad()
+    def score_shards_rel_write(
+        self,
+        model: nn.Module,
+        cache: QueryFeatureCache,
+        *,
+        mode: str = "first_layer_local",
+        tau_shard: Optional[float] = None,
+        eps: float = 1e-4,
+        tok: Any = None,
+    ) -> Dict[str, Any]:
+        """Score all `K` shards WITHOUT `K_train` (0 KB) using composed `ΔMLP` / `Δa` relative write.
+
+        Supported modes:
+          - `"rel_write_delta_a"`: pure low-rank layer-`l0` `max_t ||Δa_k||_2 / (||a0||_2 + eps)` (0 dense matmuls).
+          - `"rel_write_first_layer"` / `"first_layer_local"`: exact layer-`l0` `max_t ||Δy_k||_2 / (||y0||_2 + eps)`.
+          - `"rel_write_full_band"`: full-band composed `rel_write_max` (requires `tok`).
+        """
+        canon_mode = "rel_write_first_layer" if mode == "first_layer_local" else mode
+        if canon_mode not in ("rel_write_delta_a", "rel_write_first_layer", "rel_write_full_band"):
+            raise ValueError(
+                f"Unknown rel_write routing mode {mode!r}; expected 'rel_write_delta_a', "
+                "'rel_write_first_layer'/'first_layer_local', or 'rel_write_full_band'."
+            )
+
+        n_q = len(cache.prompts)
+        k_s = len(self.shards)
+        t0 = time.perf_counter()
+        scores = np.zeros((n_q, k_s), dtype=np.float32)
+        eps_f = float(eps)
+
+        if canon_mode == "rel_write_full_band":
+            if tok is None:
+                raise ValueError("mode='rel_write_full_band' requires `tok`.")
+            from .ood_silence import extract_composed_rel_write
+
+            for si, shard in enumerate(self.shards):
+                rw = extract_composed_rel_write(model, tok, shard.cartridge, cache.prompts, eps=eps_f)
+                scores[:, si] = rw["rel_write_max"]
+        else:
+            if (
+                cache.mlp_l0_h is None
+                or cache.mlp_l0_g0 is None
+                or cache.mlp_l0_u0 is None
+                or cache.mlp_l0_y0_norm is None
+                or cache.mlp_l0_layer is None
+            ):
+                raise ValueError(
+                    "QueryFeatureCache missing layer-l0 base MLP cache; call "
+                    "extract_query_cache(..., capture_mlp_base=True)."
+                )
+            l0 = int(cache.mlp_l0_layer)
+            all_layers = get_transformer_layers(model)
+            down_mod = all_layers[l0].mlp.down_proj
+            w_down_dev = down_mod.weight.device
+            w_down_dtype = down_mod.weight.dtype
+
+            for si, shard in enumerate(self.shards):
+                pmap = shard.cartridge.proj_deltas.get(l0, {}) if shard.cartridge.proj_deltas else {}
+                d_gate = (
+                    torch.as_tensor(pmap["gate_proj"], dtype=torch.float32, device=w_down_dev)
+                    if "gate_proj" in pmap
+                    else None
+                )
+                d_up = (
+                    torch.as_tensor(pmap["up_proj"], dtype=torch.float32, device=w_down_dev)
+                    if "up_proj" in pmap
+                    else None
+                )
+                d_down = (
+                    torch.as_tensor(shard.cartridge.deltas[l0], dtype=torch.float32, device=w_down_dev)
+                    if l0 in shard.cartridge.deltas
+                    else None
+                )
+
+                for qi in range(n_q):
+                    h = torch.from_numpy(cache.mlp_l0_h[qi]).to(device=w_down_dev, dtype=torch.float32)
+                    g0 = torch.from_numpy(cache.mlp_l0_g0[qi]).to(device=w_down_dev, dtype=torch.float32)
+                    u0 = torch.from_numpy(cache.mlp_l0_u0[qi]).to(device=w_down_dev, dtype=torch.float32)
+                    a0 = torch.nn.functional.silu(g0) * u0
+                    g_k = g0 + (h @ d_gate.T) if d_gate is not None else g0
+                    u_k = u0 + (h @ d_up.T) if d_up is not None else u0
+                    a_k = torch.nn.functional.silu(g_k) * u_k
+                    da_k = a_k - a0
+
+                    if canon_mode == "rel_write_delta_a":
+                        num = torch.linalg.norm(da_k, dim=-1)
+                        den = torch.linalg.norm(a0, dim=-1) + eps_f
+                        scores[qi, si] = float((num / den).max().item()) if num.numel() > 0 else 0.0
+                    else:
+                        y0_norm = torch.from_numpy(cache.mlp_l0_y0_norm[qi]).to(device=w_down_dev, dtype=torch.float32)
+                        dy_k = torch.zeros((h.shape[0], down_mod.weight.shape[0]), dtype=torch.float32, device=w_down_dev)
+                        if d_gate is not None or d_up is not None:
+                            dy_k = dy_k + torch.nn.functional.linear(
+                                da_k.to(dtype=w_down_dtype), down_mod.weight
+                            ).float()
+                        if d_down is not None:
+                            dy_k = dy_k + (a_k @ d_down.T)
+                        num = torch.linalg.norm(dy_k, dim=-1)
+                        den = y0_norm + eps_f
+                        scores[qi, si] = float((num / den).max().item()) if num.numel() > 0 else 0.0
+
+        scan_sec = time.perf_counter() - t0
+        order = np.argsort(-scores, axis=1, kind="stable")
+        top1_idx = order[:, 0] if k_s > 0 else np.full((n_q,), -1, dtype=np.int64)
+        top1_score = scores[np.arange(n_q), top1_idx] if k_s > 0 else np.zeros((n_q,), dtype=np.float32)
+        if k_s >= 2:
+            top2_idx = order[:, 1]
+            top2_score = scores[np.arange(n_q), top2_idx]
+        else:
+            top2_idx = np.full((n_q,), -1, dtype=np.int64)
+            top2_score = np.zeros((n_q,), dtype=np.float32)
+
+        eff_tau = (
+            self.tau_shard_by_mode.get(mode, self.tau_shard_by_mode.get(canon_mode))
+            if tau_shard is None
+            else float(tau_shard)
+        )
+        if eff_tau is not None:
+            accepted = top1_score >= float(eff_tau)
+        else:
+            accepted = np.ones((n_q,), dtype=bool)
+        routed = np.where(accepted, top1_idx, -1)
+
+        return {
+            "mode": mode,
+            "scores": scores,
+            "top1_idx": top1_idx,
+            "top2_idx": top2_idx,
+            "top1_score": top1_score,
+            "top2_score": top2_score,
+            "margin": top1_score - top2_score,
+            "accepted": accepted,
+            "routed_idx": routed,
+            "tau_used": eff_tau,
+            "scan_sec": scan_sec,
+            "scan_ms_per_query": (scan_sec * 1000.0) / max(1, n_q),
+        }
+
     def run_egress_check(
         self,
         model: nn.Module,
@@ -908,9 +1119,11 @@ class ShardedCartridgeBank:
         if not prompts:
             empty_f = np.zeros((0,), dtype=np.float32)
             return {"p_2a": empty_f, "p_2b": empty_f, "c_local": empty_f, "is_hit": np.zeros((0,), dtype=bool), "top1_id": np.zeros((0,), dtype=np.int64)}
+        use_comp = True if (shard.egress is not None and shard.egress.index_free) else None
         feats = extract_local_egress_features(
             model, tok, shard.cartridge, prompts,
             special_ids=special_ids, batch_size=batch_size,
+            use_composed_rel_write=use_comp,
         )
         if shard.egress is None:
             ones = np.ones((len(prompts),), dtype=np.float32)
@@ -920,10 +1133,13 @@ class ShardedCartridgeBank:
                 "top1_id": feats["top1_id"],
                 "s_key": feats["s_key"],
             }
-        p_2a, p_2b, c_local = shard.egress.predict_components(
-            feats["s_key"], feats["rel_write_last"], feats["rel_write_max"],
-            feats["vocab_margin"], feats["H_out"],
-        )
+        if shard.egress.index_free:
+            p_2a, p_2b, c_local = shard.egress.predict_from_features(feats)
+        else:
+            p_2a, p_2b, c_local = shard.egress.predict_components(
+                feats["s_key"], feats["rel_write_last"], feats["rel_write_max"],
+                feats["vocab_margin"], feats["H_out"],
+            )
         is_hit = c_local >= float(shard.egress.tau_c)
         return {
             "p_2a": p_2a,
@@ -946,13 +1162,16 @@ class ShardedCartridgeBank:
         special_ids: Optional[Sequence[int]] = None,
         batch_size: int = 8,
     ) -> Dict[str, Any]:
-        """Run `ktrain_top1` or `ktrain_top2_fallback` routing + `LocalMidBandEgress` check.
+        """Run `ktrain_top1`, `ktrain_top2_fallback`, or index-free `rel_write_*` routing + `LocalMidBandEgress`.
 
         If `allow_top2_fallback=True` and a query passes `tau_shard` on top-1 yet fails
         top-1's `LocalMidBandEgress`, mounts and checks top-2 before returning final `MISS`.
         """
         t0 = time.perf_counter()
-        routing = self.score_shards_ktrain(cache, mode=mode, tau_shard=tau_shard)
+        if mode in ("rel_write_delta_a", "rel_write_first_layer", "first_layer_local", "rel_write_full_band"):
+            routing = self.score_shards_rel_write(model, cache, mode=mode, tau_shard=tau_shard, tok=tok)
+        else:
+            routing = self.score_shards_ktrain(cache, mode=mode, tau_shard=tau_shard)
         n_q = len(cache.prompts)
         final_shard = np.full((n_q,), -1, dtype=np.int64)
         final_hit = np.zeros((n_q,), dtype=bool)

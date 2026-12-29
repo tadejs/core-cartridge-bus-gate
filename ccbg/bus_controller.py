@@ -551,6 +551,13 @@ def fit_preband_ingress_gate(
 # 4. Single-Pass Local Mid-Band Egress (`c_local`)
 # ---------------------------------------------------------------------------
 
+def _psi_log_rel_write(x: np.ndarray, *, use_log: bool = True, eps: float = 1e-4) -> np.ndarray:
+    arr = np.asarray(x, dtype=np.float64)
+    if use_log:
+        return np.log(np.maximum(arr, 0.0) + float(eps))
+    return arr
+
+
 @dataclass
 class LocalMidBandEgress:
     """1-pass parallel-branch Egress reading ONLY local L_bind features + EOS-masked sharpness.
@@ -564,6 +571,47 @@ class LocalMidBandEgress:
     clf_2b: LogisticRegression
     s_key_floor: Optional[float] = None
     tau_c: float = 0.50
+    index_free: bool = False
+    rel_write_floor: Optional[float] = None
+    use_log_rel_write: bool = False
+    n_layer_feats: int = 0
+
+    def _build_index_free_2a(self, feats: Dict[str, np.ndarray]) -> np.ndarray:
+        cols = [
+            _psi_log_rel_write(feats["rel_write_last"], use_log=self.use_log_rel_write),
+            _psi_log_rel_write(feats["rel_write_max"], use_log=self.use_log_rel_write),
+            _psi_log_rel_write(feats["rel_write_mean"], use_log=self.use_log_rel_write),
+        ]
+        x_2a = np.stack(cols, axis=-1).astype(np.float64)
+        if self.n_layer_feats > 0 and "rel_write_layer_max" in feats:
+            lmax = np.asarray(feats["rel_write_layer_max"], dtype=np.float64)[:, : self.n_layer_feats]
+            lmax = _psi_log_rel_write(lmax, use_log=self.use_log_rel_write)
+            x_2a = np.concatenate([x_2a, lmax], axis=-1)
+        return x_2a
+
+    def predict_from_features(
+        self,
+        feats: Dict[str, np.ndarray],
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        if not self.index_free:
+            return self.predict_components(
+                feats["s_key"],
+                feats["rel_write_last"],
+                feats["rel_write_max"],
+                feats["vocab_margin"],
+                feats["H_out"],
+            )
+        x_2a = self._build_index_free_2a(feats)
+        x_2b = np.stack([feats["vocab_margin"], -feats["H_out"]], axis=-1).astype(np.float64)
+        p_2a = self.clf_2a.predict_proba(self.scaler_2a.transform(x_2a))[:, 1].astype(np.float32)
+        if self.rel_write_floor is not None:
+            p_2a = np.where(
+                np.asarray(feats["rel_write_max"]) >= float(self.rel_write_floor),
+                p_2a,
+                np.minimum(p_2a, 0.25),
+            )
+        p_2b = self.clf_2b.predict_proba(self.scaler_2b.transform(x_2b))[:, 1].astype(np.float32)
+        return p_2a, p_2b, (p_2a * p_2b).astype(np.float32)
 
     def predict_components(
         self,
@@ -592,6 +640,8 @@ def extract_local_egress_features(
     batch_size: int = 8,
     ingress_gate: Optional[PreBandIngressGate] = None,
     apply_ingress_scale: bool = False,
+    use_composed_rel_write: Optional[bool] = None,
+    eps: float = 1e-4,
 ) -> Dict[str, np.ndarray]:
     """Extract 1-pass local L_bind features (`s_key`, `rel_write_last/max`, `vocab_margin`, `H_out`)."""
     all_layers = get_transformer_layers(model)
@@ -600,8 +650,14 @@ def extract_local_egress_features(
     pad_id = tok.pad_token_id if getattr(tok, "pad_token_id", None) is not None else 0
     sp_ids = list(special_ids) if special_ids is not None else get_special_token_ids(tok)
 
-    k_raw = cartridge.metadata.get("K_train", {})
-    m_raw = cartridge.metadata.get("a_anchor_mean", {})
+    k_raw = cartridge.metadata.get("K_train") or {}
+    m_raw = cartridge.metadata.get("a_anchor_mean") or {}
+    do_composed = (
+        bool(cartridge.metadata.get("index_free") or not k_raw)
+        if use_composed_rel_write is None
+        else bool(use_composed_rel_write)
+    )
+    eps_f = float(eps)
     d_map: Dict[int, torch.Tensor] = {}
     k_map: Dict[int, torch.Tensor] = {}
     m_map: Dict[int, torch.Tensor] = {}
@@ -631,6 +687,9 @@ def extract_local_egress_features(
     s_key_list: List[float] = []
     rw_last_list: List[float] = []
     rw_max_list: List[float] = []
+    rw_mean_list: List[float] = []
+    rw_layer_max_list: List[List[float]] = []
+    rw_layer_last_list: List[List[float]] = []
     margin_list: List[float] = []
     h_out_list: List[float] = []
     top1_list: List[int] = []
@@ -651,7 +710,10 @@ def extract_local_egress_features(
 
             act_buf: Dict[int, torch.Tensor] = {}
             u_buf: Dict[int, torch.Tensor] = {}
+            g0_buf: Dict[int, torch.Tensor] = {}
+            u0_buf: Dict[int, torch.Tensor] = {}
             base_norm_buf: Dict[int, torch.Tensor] = {}
+            composed_rw_buf: Dict[int, torch.Tensor] = {}
             pre_gate_buf: Dict[str, torch.Tensor] = {}
             handles: List[Any] = []
 
@@ -667,40 +729,95 @@ def extract_local_egress_features(
                 handles.append(all_layers[pre_li].register_forward_hook(_pre_g))
 
             for li in db_layers:
+                mlp_mod = all_layers[li].mlp
+                aux_map = aux_proj_map.get(li, {})
+                has_g_or_u = bool(aux_map)
                 if use_mlp_u:
-                    if hasattr(all_layers[li].mlp, "up_proj"):
+                    if hasattr(mlp_mod, "up_proj"):
                         def _pre_u(_m: Any, inp: Tuple[Any, ...], idx: int = li) -> None:
                             u_buf[idx] = inp[0].detach().float()
-                        handles.append(all_layers[li].mlp.up_proj.register_forward_pre_hook(_pre_u))
+                        handles.append(mlp_mod.up_proj.register_forward_pre_hook(_pre_u))
                     else:
                         def _pre_u_mlp(_m: Any, inp: Tuple[Any, ...], idx: int = li) -> None:
                             u_buf[idx] = inp[0].detach().float()
-                        handles.append(all_layers[li].mlp.register_forward_pre_hook(_pre_u_mlp))
+                        handles.append(mlp_mod.register_forward_pre_hook(_pre_u_mlp))
 
-                for pr_name, D_aux in aux_proj_map.get(li, {}).items():
-                    def _ah(_m: Any, inp: Tuple[Any, ...], out: torch.Tensor, D_t: torch.Tensor = D_aux) -> torch.Tensor:
-                        x = inp[0].detach().float()
-                        delta = x @ D_t.T
-                        if apply_ingress_scale and "probs" in pre_gate_buf:
-                            sc = pre_gate_buf["probs"].to(device=delta.device, dtype=delta.dtype).unsqueeze(-1)
-                            delta = delta * sc
-                        return out + delta.to(out.dtype)
+                if do_composed and has_g_or_u:
+                    for pr_name in ("gate_proj", "up_proj"):
+                        if not hasattr(mlp_mod, pr_name):
+                            continue
+                        D_aux = aux_map.get(pr_name)
+                        target_buf = g0_buf if pr_name == "gate_proj" else u0_buf
 
-                    handles.append(getattr(all_layers[li].mlp, pr_name).register_forward_hook(_ah))
+                        def _ah_comp(
+                            _m: Any,
+                            inp: Tuple[Any, ...],
+                            out: torch.Tensor,
+                            idx: int = li,
+                            D_t: Optional[torch.Tensor] = D_aux,
+                            t_buf: Dict[int, torch.Tensor] = target_buf,
+                        ) -> torch.Tensor:
+                            t_buf[idx] = out.detach().float()
+                            if D_t is None:
+                                return out
+                            x = inp[0].detach().float()
+                            delta = x @ D_t.T
+                            if apply_ingress_scale and "probs" in pre_gate_buf:
+                                sc = pre_gate_buf["probs"].to(device=delta.device, dtype=delta.dtype).unsqueeze(-1)
+                                delta = delta * sc
+                            return out + delta.to(out.dtype)
+
+                        handles.append(getattr(mlp_mod, pr_name).register_forward_hook(_ah_comp))
+                else:
+                    for pr_name, D_aux in aux_map.items():
+                        def _ah(_m: Any, inp: Tuple[Any, ...], out: torch.Tensor, D_t: torch.Tensor = D_aux) -> torch.Tensor:
+                            x = inp[0].detach().float()
+                            delta = x @ D_t.T
+                            if apply_ingress_scale and "probs" in pre_gate_buf:
+                                sc = pre_gate_buf["probs"].to(device=delta.device, dtype=delta.dtype).unsqueeze(-1)
+                                delta = delta * sc
+                            return out + delta.to(out.dtype)
+
+                        handles.append(getattr(mlp_mod, pr_name).register_forward_hook(_ah))
 
                 D = d_map[li]
+                down_mod = mlp_mod.down_proj
 
-                def _dh(_m: Any, inp: Tuple[Any, ...], out: torch.Tensor, idx: int = li, D_t: torch.Tensor = D) -> torch.Tensor:
+                def _dh(
+                    _m: Any,
+                    inp: Tuple[Any, ...],
+                    out: torch.Tensor,
+                    idx: int = li,
+                    D_t: torch.Tensor = D,
+                    dm: nn.Module = down_mod,
+                    need_da: bool = (do_composed and has_g_or_u),
+                ) -> torch.Tensor:
                     a = inp[0].detach().float()
                     act_buf[idx] = a
-                    base_norm_buf[idx] = torch.linalg.norm(out.detach().float(), dim=-1).clamp_min(1e-6)
+                    out_f = out.detach().float()
                     delta = a @ D_t.T
                     if apply_ingress_scale and "probs" in pre_gate_buf:
                         sc = pre_gate_buf["probs"].to(device=delta.device, dtype=delta.dtype).unsqueeze(-1)
                         delta = delta * sc
+                    if do_composed:
+                        if need_da and idx in g0_buf and idx in u0_buf:
+                            a0 = F.silu(g0_buf[idx]) * u0_buf[idx]
+                            da = a - a0
+                            w_down_da = F.linear(da.to(dtype=dm.weight.dtype), dm.weight).float()
+                            dy_local = w_down_da + delta
+                            y_base_local = out_f - w_down_da
+                        else:
+                            dy_local = delta
+                            y_base_local = out_f
+                        composed_rw_buf[idx] = (
+                            torch.linalg.norm(dy_local, dim=-1)
+                            / (torch.linalg.norm(y_base_local, dim=-1) + eps_f)
+                        ).cpu()
+                    else:
+                        base_norm_buf[idx] = torch.linalg.norm(out_f, dim=-1).clamp_min(1e-6)
                     return out + delta.to(out.dtype)
 
-                handles.append(all_layers[li].mlp.down_proj.register_forward_hook(_dh))
+                handles.append(down_mod.register_forward_hook(_dh))
 
             try:
                 logits = model(input_ids=in_ids.to(dev), attention_mask=amask.to(dev), use_cache=False).logits
@@ -725,11 +842,19 @@ def extract_local_egress_features(
 
                 skey_layers: List[torch.Tensor] = []
                 rw_layers: List[torch.Tensor] = []
+                l_max_vals: List[float] = []
+                l_last_vals: List[float] = []
                 for li in db_layers:
                     a_t = act_buf[li][bi, :slen, :]  # (T, d_ff)
                     w_norm = torch.linalg.norm(a_t @ d_map[li].T, dim=-1)  # (T,)
-                    b_norm = base_norm_buf[li][bi, :slen]
-                    rw_layers.append((w_norm / b_norm).cpu())
+                    if do_composed:
+                        r_tok = composed_rw_buf[li][bi, :slen]
+                        rw_layers.append(r_tok)
+                        l_max_vals.append(float(r_tok.max().item()))
+                        l_last_vals.append(float(r_tok[-1].item()))
+                    else:
+                        b_norm = base_norm_buf[li][bi, :slen]
+                        rw_layers.append((w_norm / b_norm).cpu())
                     if li in k_map and k_map[li].shape[1] > 0:
                         K_m = k_map[li]
                         if li in u_buf and K_m.shape[0] == u_buf[li].shape[-1]:
@@ -751,15 +876,20 @@ def extract_local_egress_features(
                     rw_mean_pos = torch.stack(rw_layers, dim=0).mean(dim=0)
                     rw_last_list.append(float(rw_mean_pos[-1].item()))
                     rw_max_list.append(float(rw_mean_pos.max().item()))
+                    rw_mean_list.append(float(rw_mean_pos.mean().item()))
                 else:
                     rw_last_list.append(0.0)
                     rw_max_list.append(0.0)
+                    rw_mean_list.append(0.0)
+                if do_composed:
+                    rw_layer_max_list.append(l_max_vals)
+                    rw_layer_last_list.append(l_last_vals)
                 if skey_layers:
                     s_key_list.append(float(torch.stack(skey_layers, dim=0).mean(dim=0).max().item()))
                 else:
                     s_key_list.append(0.0)
 
-    return {
+    out_dict: Dict[str, np.ndarray] = {
         "s_key": np.array(s_key_list, dtype=np.float32),
         "rel_write_last": np.array(rw_last_list, dtype=np.float32),
         "rel_write_max": np.array(rw_max_list, dtype=np.float32),
@@ -769,6 +899,20 @@ def extract_local_egress_features(
         "g_rel": np.array(g_rel_list, dtype=np.float32),
         "g_rel_logit": np.array(g_rel_logit_list, dtype=np.float32),
     }
+    if do_composed:
+        n_l = len(db_layers)
+        out_dict["rel_write_mean"] = np.array(rw_mean_list, dtype=np.float32)
+        out_dict["rel_write_layer_max"] = (
+            np.array(rw_layer_max_list, dtype=np.float32)
+            if rw_layer_max_list
+            else np.zeros((0, n_l), dtype=np.float32)
+        )
+        out_dict["rel_write_layer_last"] = (
+            np.array(rw_layer_last_list, dtype=np.float32)
+            if rw_layer_last_list
+            else np.zeros((0, n_l), dtype=np.float32)
+        )
+    return out_dict
 
 
 def _calibrate_scalar_floor(pos: np.ndarray, neg: np.ndarray, *, min_floor: float = 0.05) -> float:
@@ -805,6 +949,9 @@ def fit_local_midband_egress(
     reg_alpha: float = 2.0,
     batch_size: int = 8,
     tau_c: float = 0.50,
+    index_free: bool = False,
+    use_composed_rel_write: Optional[bool] = None,
+    use_log_rel_write: bool = True,
 ) -> LocalMidBandEgress:
     """Fit 1-pass LocalMidBandEgress strictly on CAL pools (zero EVAL leakage)."""
     in_prompts, _ = build_in_db_cal_prompts(in_db_facts, use_cal_qa=True)
@@ -813,18 +960,46 @@ def fit_local_midband_egress(
     f_prompts = [it.prompt for it in f_cal_items]
     all_prompts = in_prompts + null_prompts + kn_prompts + f_prompts
 
-    feats = extract_local_egress_features(model, tok, cartridge, all_prompts, batch_size=batch_size)
+    eff_composed = bool(index_free) if use_composed_rel_write is None else bool(use_composed_rel_write)
+    feats = extract_local_egress_features(
+        model,
+        tok,
+        cartridge,
+        all_prompts,
+        batch_size=batch_size,
+        use_composed_rel_write=eff_composed,
+    )
     n_in = len(in_prompts)
     n_null = len(null_prompts)
     n_kn = len(kn_prompts)
 
-    X_2a = np.stack([feats["s_key"], feats["rel_write_last"], feats["rel_write_max"]], axis=-1).astype(np.float64)
     y_2a = np.concatenate([np.ones(n_in), np.zeros(len(all_prompts) - n_in)])
+    n_layer_feats = 0
+    s_key_floor: Optional[float] = None
+    rel_write_floor: Optional[float] = None
+    if index_free:
+        n_layer_feats = int(feats["rel_write_layer_max"].shape[1]) if "rel_write_layer_max" in feats else 0
+        cols = [
+            _psi_log_rel_write(feats["rel_write_last"], use_log=use_log_rel_write),
+            _psi_log_rel_write(feats["rel_write_max"], use_log=use_log_rel_write),
+            _psi_log_rel_write(feats["rel_write_mean"], use_log=use_log_rel_write),
+        ]
+        X_2a = np.stack(cols, axis=-1).astype(np.float64)
+        if n_layer_feats > 0:
+            lmax = _psi_log_rel_write(feats["rel_write_layer_max"], use_log=use_log_rel_write)
+            X_2a = np.concatenate([X_2a, lmax], axis=-1)
+        rel_write_floor = _calibrate_scalar_floor(
+            feats["rel_write_max"][:n_in],
+            feats["rel_write_max"][n_in : n_in + n_null + n_kn],
+            min_floor=1e-3,
+        )
+    else:
+        X_2a = np.stack([feats["s_key"], feats["rel_write_last"], feats["rel_write_max"]], axis=-1).astype(np.float64)
+        s_key_floor = _calibrate_scalar_floor(feats["s_key"][:n_in], feats["s_key"][n_in : n_in + n_null + n_kn])
+
     sc_2a = StandardScaler()
     clf_2a = _make_logreg(alpha=reg_alpha, max_iter=500, class_weight="balanced")
     clf_2a.fit(sc_2a.fit_transform(X_2a), y_2a)
-
-    s_key_floor = _calibrate_scalar_floor(feats["s_key"][:n_in], feats["s_key"][n_in : n_in + n_null + n_kn])
 
     idx_2b = list(range(0, n_in + n_null + n_kn))
     X_2b = np.stack([feats["vocab_margin"][idx_2b], -feats["H_out"][idx_2b]], axis=-1).astype(np.float64)
@@ -841,6 +1016,10 @@ def fit_local_midband_egress(
         clf_2b=clf_2b,
         s_key_floor=s_key_floor,
         tau_c=float(tau_c),
+        index_free=bool(index_free),
+        rel_write_floor=rel_write_floor,
+        use_log_rel_write=bool(use_log_rel_write) if index_free else False,
+        n_layer_feats=n_layer_feats,
     )
 
 
@@ -1214,11 +1393,19 @@ def _resolve_bus_read(
     # Stage 2: Egress Verification
     if verify_mode == "local_1pass" and local_egress is not None:
         lf = extract_local_egress_features(
-            spliced.core_model, tok, spliced.cartridge, [lookup_p], batch_size=1,
+            spliced.core_model,
+            tok,
+            spliced.cartridge,
+            [lookup_p],
+            batch_size=1,
+            use_composed_rel_write=True if local_egress.index_free else None,
         )
-        p2a, p2b, c_loc = local_egress.predict_components(
-            lf["s_key"], lf["rel_write_last"], lf["rel_write_max"], lf["vocab_margin"], lf["H_out"],
-        )
+        if local_egress.index_free:
+            p2a, p2b, c_loc = local_egress.predict_from_features(lf)
+        else:
+            p2a, p2b, c_loc = local_egress.predict_components(
+                lf["s_key"], lf["rel_write_last"], lf["rel_write_max"], lf["vocab_margin"], lf["H_out"],
+            )
         c_val = float(c_loc[0])
         s_key = float(lf["s_key"][0])
         q_val = 1.0

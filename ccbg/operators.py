@@ -748,6 +748,16 @@ def build_value_masked_kl_mlp_db(
     weight_decay: float = 0.05,
     batch_size: int = 24,
     seed: int = 7,
+    ood_silence_prompts: Optional[Sequence[str]] = None,
+    ood_silence_entities: Optional[Sequence[str]] = None,
+    ood_silence_weight: float = 0.0,
+    ood_kl_weight: float = 0.0,
+    ood_kl_direction: str = "reverse",
+    ood_batch_size: int = 8,
+    ood_token_mode: str = "weighted_all",
+    ood_warmup_frac: float = 0.10,
+    ood_ramp_frac: float = 0.20,
+    store_k_train: bool = True,
 ) -> DBCartridge:
     """Value-only masked, KL-anchored low-rank MLP DB cartridge on `db_layers`.
 
@@ -790,31 +800,33 @@ def build_value_masked_kl_mlp_db(
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
 
     # 1. Capture compile-time K_train[li] (key_dim, N_facts) and a_anchor_mean[li] (key_dim,) on M_core
-    k_lists: Dict[int, List[torch.Tensor]] = {li: [] for li in layers_sorted}
     use_act = key_space == "mlp_act"
     use_u = key_space == "mlp_u"
+    K_train: Optional[Dict[int, torch.Tensor]] = None
     with torch.no_grad():
-        cache_k = ActivationCache(
-            model,
-            layers=layers_sorted,
-            capture_mlp_act=use_act,
-            capture_mlp_u=use_u,
-            token_slice="all",
-        )
-        with cache_k:
-            for fact in atomic_facts:
-                canon = _canonical_fact_prompt(fact)
-                c_ids = tokenizer.encode(canon, add_special_tokens=True)
-                ent_pos = _find_entity_last_pos(tokenizer, c_ids, fact.entity)
-                cache_k.clear()
-                _ = model(input_ids=torch.tensor([c_ids], dtype=torch.long, device=dev))
-                for li in layers_sorted:
-                    k_lists[li].append(cache_k.data[key_space][li][0, ent_pos, :].detach().float().cpu())
+        if store_k_train:
+            k_lists: Dict[int, List[torch.Tensor]] = {li: [] for li in layers_sorted}
+            cache_k = ActivationCache(
+                model,
+                layers=layers_sorted,
+                capture_mlp_act=use_act,
+                capture_mlp_u=use_u,
+                token_slice="all",
+            )
+            with cache_k:
+                for fact in atomic_facts:
+                    canon = _canonical_fact_prompt(fact)
+                    c_ids = tokenizer.encode(canon, add_special_tokens=True)
+                    ent_pos = _find_entity_last_pos(tokenizer, c_ids, fact.entity)
+                    cache_k.clear()
+                    _ = model(input_ids=torch.tensor([c_ids], dtype=torch.long, device=dev))
+                    for li in layers_sorted:
+                        k_lists[li].append(cache_k.data[key_space][li][0, ent_pos, :].detach().float().cpu())
 
-        K_train: Dict[int, torch.Tensor] = {
-            li: torch.stack(k_lists[li], dim=1) if k_lists[li] else torch.zeros((key_dim, 0), dtype=torch.float32)
-            for li in layers_sorted
-        }
+            K_train = {
+                li: torch.stack(k_lists[li], dim=1) if k_lists[li] else torch.zeros((key_dim, 0), dtype=torch.float32)
+                for li in layers_sorted
+            }
 
         all_anchor_prompts = list(anchor_texts) + (list(null_anchor_texts) if null_anchor_texts else [])
         a_sum: Dict[int, torch.Tensor] = {li: torch.zeros((key_dim,), dtype=torch.float64) for li in layers_sorted}
@@ -919,6 +931,47 @@ def build_value_masked_kl_mlp_db(
             logits = model(input_ids=a_ids).logits[:, -1, :].float().detach()
             anchors.append((a_ids[0].cpu().tolist(), F.softmax(logits, dim=-1).squeeze(0).cpu()))
 
+    # 4b. Optional zero-double-forward OOD-silence base cache (Exp 22)
+    use_ood_silence = (float(ood_silence_weight) > 0.0) or (float(ood_kl_weight) > 0.0)
+    ood_cache: Any = None
+    ood_cfg: Any = None
+    ood_silence_loss_end: float = 0.0
+    n_ood_silence_prompts: int = 0
+    if use_ood_silence:
+        if not ood_silence_prompts or not ood_silence_entities:
+            raise ValueError(
+                "ood_silence_prompts and ood_silence_entities are required when "
+                "ood_silence_weight > 0 or ood_kl_weight > 0."
+            )
+        from .ood_silence import (
+            OODSilenceConfig,
+            compute_ood_silence_loss,
+            ood_ramp_multiplier,
+            precompute_ood_base_cache,
+        )
+
+        ood_cfg = OODSilenceConfig(
+            weight=float(ood_silence_weight),
+            kl_weight=float(ood_kl_weight),
+            kl_direction=ood_kl_direction,  # type: ignore[arg-type]
+            batch_size=int(ood_batch_size),
+            token_mode=ood_token_mode,  # type: ignore[arg-type]
+            warmup_frac=float(ood_warmup_frac),
+            ramp_frac=float(ood_ramp_frac),
+        )
+        ood_cache = precompute_ood_base_cache(
+            model,
+            tokenizer,
+            ood_silence_prompts,
+            ood_silence_entities,
+            layers_sorted,
+            capture_last_log_probs=(float(ood_kl_weight) > 0.0),
+            max_prompt_len=max(160, int(max_anchor_tokens)),
+            batch_size=max(8, int(ood_batch_size) * 2),
+            eps=ood_cfg.eps,
+        )
+        n_ood_silence_prompts = len(ood_cache.prompts)
+
     # 5. Low-rank trainable adapters B @ A strictly on db_layers MLP projections (0% attention touched)
     torch.manual_seed(seed)
     adapter_scale = math.sqrt(16.0 / float(rank)) / math.sqrt(float(len(projs)))
@@ -991,7 +1044,11 @@ def build_value_masked_kl_mlp_db(
     try:
         opt = torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay)
         rng = np.random.default_rng(seed)
+        ood_rng = np.random.default_rng(seed + 1000) if use_ood_silence else None
         n_null_pool = len(anchors) - n_base_anchors
+        steps_per_ep = max(1, math.ceil(len(examples) / max(1, batch_size))) if examples else 0
+        total_steps = max(1, epochs * steps_per_ep)
+        global_step = 0
         for _ep in range(epochs):
             order = rng.permutation(len(examples))
             ep_loss = 0.0
@@ -1068,11 +1125,38 @@ def build_value_masked_kl_mlp_db(
                     xla_mark_step(last_logits.device)
                     del last_logits, aux_loss
 
+                if use_ood_silence and ood_cache is not None and ood_cfg is not None and ood_rng is not None:
+                    ramp = ood_ramp_multiplier(
+                        global_step,
+                        total_steps,
+                        warmup_frac=ood_cfg.warmup_frac,
+                        ramp_frac=ood_cfg.ramp_frac,
+                    )
+                    if ramp > 0.0:
+                        k_ood = min(max(1, int(ood_cfg.batch_size)), n_ood_silence_prompts)
+                        ood_idxs = ood_rng.choice(
+                            n_ood_silence_prompts,
+                            size=k_ood,
+                            replace=(n_ood_silence_prompts < k_ood),
+                        )
+                        ood_loss, ood_metrics = compute_ood_silence_loss(
+                            model,
+                            ood_cache,
+                            ood_idxs.tolist(),
+                            pad_id=pad_id,
+                            dev=dev,
+                            cfg=ood_cfg,
+                        )
+                        (float(ramp) * ood_loss).backward()
+                        ood_silence_loss_end = float(ood_metrics["loss_sil"])
+                        del ood_loss
+
                 _clip_grad_norm_multi_device(params, 1.0)
                 opt.step()
                 from ccbg.env import xla_mark_step
                 xla_mark_step(params[0].device)
                 nb += 1
+                global_step += 1
             losses.append(ep_loss / max(1, nb))
     finally:
         record_null_deltas = False
@@ -1124,6 +1208,16 @@ def build_value_masked_kl_mlp_db(
             "ce_end": round(losses[-1], 3) if losses else 0.0,
             "K_train": K_train,
             "a_anchor_mean": a_anchor_mean,
+            "index_free": not bool(store_k_train),
+            "k_train_kb": 0.0 if (not store_k_train or K_train is None) else round(
+                float(sum(t.numel() * 2 for t in K_train.values())) / 1024.0, 2
+            ),
+            "ood_silence_weight": float(ood_silence_weight),
+            "ood_kl_weight": float(ood_kl_weight),
+            "ood_kl_direction": str(ood_kl_direction),
+            "ood_token_mode": str(ood_token_mode),
+            "n_ood_silence_prompts": int(n_ood_silence_prompts),
+            "ood_silence_loss_end": float(ood_silence_loss_end),
         },
     )
 
