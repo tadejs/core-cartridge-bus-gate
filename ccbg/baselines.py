@@ -1259,6 +1259,25 @@ def fit_memit_delta(
     return MatrixDeltaAdapter(deltas, label=label, adapter_type="memit", metadata=meta)
 
 
+def _safe_eigh_cov(C0: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Symmetrized float64 eigendecomposition avoiding MKL float32 SSYEVD LWORK overflow.
+
+    For `d_ff > 4096` (e.g. `Qwen2.5-0.5B` `d_ff=4864`), MKL `SSYEVD`'s float32 workspace
+    query (`1 + 6N + 2N^2 > 2^24`) rounds down and fails with `Parameter 8 was incorrect`.
+    Computing in float64 (`DSYEVD`, 53-bit mantissa) avoids the overflow cleanly.
+    """
+    C_s = C0.detach().cpu().to(dtype=torch.float64)
+    C_s = torch.nan_to_num(C_s, nan=0.0, posinf=0.0, neginf=0.0)
+    C_s = (0.5 * (C_s + C_s.T)).contiguous()
+    try:
+        eigvals, eigvecs = torch.linalg.eigh(C_s)
+    except RuntimeError:
+        ev_np, evec_np = np.linalg.eigh(C_s.numpy())
+        eigvals = torch.from_numpy(ev_np).to(dtype=torch.float64)
+        eigvecs = torch.from_numpy(evec_np).to(dtype=torch.float64)
+    return torch.clamp(eigvals, min=0.0), eigvecs
+
+
 def _projector_from_eigh(
     eigvals: torch.Tensor,
     eigvecs: torch.Tensor,
@@ -1293,12 +1312,7 @@ def compute_nullspace_projector(
     Suppresses eigenvectors whose eigenvalue exceeds `nullspace_thresh` (relative to
     `lambda_max` when `relative=True`, matching scale-invariant AlphaEdit).
     """
-    d_ff = int(C0.shape[0])
-    dtype = torch.float64 if d_ff <= 4096 else torch.float32
-    C_s = C0.detach().cpu().to(dtype=dtype)
-    C_s = 0.5 * (C_s + C_s.T)
-    eigvals, eigvecs = torch.linalg.eigh(C_s)
-    eigvals = torch.clamp(eigvals, min=0.0)
+    eigvals, eigvecs = _safe_eigh_cov(C0)
     return _projector_from_eigh(eigvals, eigvecs, nullspace_thresh=nullspace_thresh, relative=relative)
 
 
@@ -1444,12 +1458,7 @@ def select_best_editing_hp(
         eigh_by_layer: Dict[int, Tuple[torch.Tensor, torch.Tensor]] = {}
         for li in layers:
             li_i = int(li)
-            C_raw = C0_by_layer[li_i].detach().cpu()
-            d_ff = int(C_raw.shape[0])
-            dtype = torch.float64 if d_ff <= 4096 else torch.float32
-            C_s = 0.5 * (C_raw.to(dtype=dtype) + C_raw.to(dtype=dtype).T)
-            ev, evec = torch.linalg.eigh(C_s)
-            eigh_by_layer[li_i] = (torch.clamp(ev, min=0.0), evec)
+            eigh_by_layer[li_i] = _safe_eigh_cov(C0_by_layer[li_i])
         for thr in nullspace_thresh_grid:
             projs = {
                 int(li): _projector_from_eigh(

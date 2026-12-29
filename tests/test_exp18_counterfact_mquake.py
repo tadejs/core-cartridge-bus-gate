@@ -478,3 +478,25 @@ def test_realworld_cal_multi_template_disjointness_and_slda_gate() -> None:
     assert g_slda.slda_neg_cents is not None and len(g_slda.slda_neg_cents) > 0
     assert np.isfinite(g_slda.tau_g_logit)
     assert g_slda.size_bytes_fp16 > 0
+
+
+def test_safe_eigh_cov_float64_and_projector_properties() -> None:
+    """Regression test: _safe_eigh_cov uses float64 (avoiding MKL SSYEVD overflow for d_ff > 4096)."""
+    import torch
+    from ccbg.baselines import _safe_eigh_cov, compute_nullspace_projector
+
+    gen = torch.Generator().manual_seed(0)
+    A = torch.randn(32, 16, generator=gen, dtype=torch.float32)
+    C0 = A @ A.T
+    C0[0, 1] = float("nan")
+    C0[2, 3] = float("inf")
+    ev, evec = _safe_eigh_cov(C0)
+    assert ev.dtype == torch.float64
+    assert evec.dtype == torch.float64
+    assert torch.isfinite(ev).all() and (ev >= 0.0).all()
+    assert torch.isfinite(evec).all()
+
+    P = compute_nullspace_projector(A @ A.T, nullspace_thresh=1e-2)
+    assert P.dtype == torch.float32
+    assert torch.allclose(P, P.T, atol=1e-5)
+    assert torch.allclose(P @ P, P, atol=1e-4)

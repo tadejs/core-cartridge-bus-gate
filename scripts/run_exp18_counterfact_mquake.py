@@ -862,6 +862,7 @@ def run_counterfact_exp18(
     args: argparse.Namespace,
     *,
     dataset_override: Optional[Dict[str, Any]] = None,
+    checkpoint_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     layers = get_transformer_layers(model)
     band_mode = str(getattr(args, "band_mode", "realworld"))
@@ -922,6 +923,29 @@ def run_counterfact_exp18(
         arms: Dict[str, Any] = {}
         ingress_report: Dict[str, Any] = {}
 
+        def _save_checkpoint() -> None:
+            if checkpoint_path is None:
+                return
+            results_by_size[str(n_cf)] = {
+                "N": len(facts),
+                "n_stored_rels": len(ds["stored_rels"]),
+                "n_unstored_rels": len(ds["unstored_rels"]),
+                "audit": ds["audit"],
+                "mid_band": mid_band,
+                "base_ppl": round(float(base_ppl), 4),
+                "ingress_stress_test": ingress_report,
+                "arms": arms,
+            }
+            payload = {
+                "experiment": "exp18_counterfact",
+                "model": getattr(args, "model", "unknown"),
+                "tag": getattr(args, "tag", "auto"),
+                "seed": int(args.seed),
+                "sizes": results_by_size,
+            }
+            checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+            checkpoint_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
         def _log_cf_arm(res: Dict[str, Any], elapsed_s: float) -> None:
             print(
                 f"[exp18-cf] N={n_cf} {res['label']}: "
@@ -975,6 +999,7 @@ def run_counterfact_exp18(
                 model, tok, handle, ds, ingress_gate, base_metrics, compile_sec=c_sec, eval_n=eval_n
             )
             arms[f"CCBG_{arch}"] = res
+            _save_checkpoint()
             _log_cf_arm(res, time.time() - t0)
 
         # 2. LoRA_all_KL (exact SAME training pairs + matched step budget vs CCBG!)
@@ -1003,6 +1028,7 @@ def run_counterfact_exp18(
         lora_res["lora_steps"] = int(lora_steps)
         lora_res["lora_n_train_pairs"] = int(n_lora_pairs)
         arms["LoRA_all_KL"] = lora_res
+        _save_checkpoint()
         _log_cf_arm(lora_res, time.time() - t0)
 
         # 3. AlphaEdit (float64 Woodbury (N, N) solve + lr=0.3 targets + CAL-tuned (thr, lam_n))
@@ -1034,6 +1060,7 @@ def run_counterfact_exp18(
             model, tok, alpha, ds, ingress_gate, base_metrics, compile_sec=c_sec, eval_n=eval_n
         )
         arms["AlphaEdit"] = alpha_res
+        _save_checkpoint()
         _log_cf_arm(alpha_res, time.time() - t0)
 
         # 4. RAG_BM25 + RAG_Dense (layer-0 corpus-mean-centered)
@@ -1048,6 +1075,7 @@ def run_counterfact_exp18(
             model, tok, bm25, "RAG_BM25", ds, base_metrics, compile_sec=b_sec, eval_n=eval_n
         )
         arms["RAG_BM25"] = bm25_res
+        _save_checkpoint()
         _log_cf_arm(bm25_res, time.time() - t0)
 
         t0 = time.time()
@@ -1057,6 +1085,7 @@ def run_counterfact_exp18(
             model, tok, dense, "RAG_Dense", ds, base_metrics, compile_sec=d_sec, eval_n=eval_n
         )
         arms["RAG_Dense"] = dense_res
+        _save_checkpoint()
         _log_cf_arm(dense_res, time.time() - t0)
 
         results_by_size[str(n_cf)] = {
@@ -1485,8 +1514,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     model.eval()
 
     if args.part in ("all", "counterfact"):
-        cf_report = run_counterfact_exp18(model, tok, args)
         cf_path = out_dir / f"exp18_counterfact_{args.tag}.json"
+        cf_report = run_counterfact_exp18(model, tok, args, checkpoint_path=cf_path)
         cf_path.write_text(json.dumps(cf_report, indent=2), encoding="utf-8")
         print(f"Wrote {cf_path}")
 
