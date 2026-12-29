@@ -1278,6 +1278,7 @@ def run_mquake_exp18(
     *,
     dataset_override: Optional[Dict[str, Any]] = None,
     decomposer_override: Optional[CoreQueryDecomposer] = None,
+    checkpoint_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     ds = dataset_override if dataset_override is not None else load_mquake_benchmark(
         path=args.mquake_path,
@@ -1361,6 +1362,27 @@ def run_mquake_exp18(
     rag_gate = fit_rag_counterfactual_gate(model, tok, bm25, cal_in_p, pos_cal_v, cal_ood_p, top_k=best_k)
 
     decomposer = decomposer_override if decomposer_override is not None else CoreQueryDecomposer(model, tok)
+    mq_arms: Dict[str, Any] = {}
+
+    def _save_mq_checkpoint() -> None:
+        if checkpoint_path is None:
+            return
+        payload = {
+            "experiment": "exp18_mquake",
+            "model": getattr(args, "model", "unknown"),
+            "tag": getattr(args, "tag", "auto"),
+            "seed": int(args.seed),
+            "mquake_arch": str(args.mquake_arch),
+            "mquake_rank": int(args.mquake_rank),
+            "n_facts": len(facts),
+            "n_eval_cases": len(eval_cases),
+            "n_ood_cases": len(ood_cases),
+            "audit": ds["audit"],
+            "mid_band": mid_band,
+            "arms": mq_arms,
+        }
+        checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+        checkpoint_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
     def _log_mq_arm(name: str, res: Dict[str, Any], elapsed_s: float) -> None:
         print(
@@ -1384,6 +1406,8 @@ def run_mquake_exp18(
         "param_restore_diff": 0.0,
         "logit_restore_diff": 0.0,
     })
+    mq_arms["bare_core"] = bare_res
+    _save_mq_checkpoint()
     _log_mq_arm("bare_core", bare_res, time.time() - t_arm)
 
     # 2. ccbg_1pass
@@ -1394,6 +1418,8 @@ def run_mquake_exp18(
         "fp16_kb": ccbg_handle.fp16_kb,
         **ccbg_rd_fields,
     })
+    mq_arms["ccbg_1pass"] = onepass_res
+    _save_mq_checkpoint()
     _log_mq_arm("ccbg_1pass", onepass_res, time.time() - t_arm)
 
     # 3. ccbg_decomposer_bus
@@ -1414,6 +1440,8 @@ def run_mquake_exp18(
         "fp16_kb": ccbg_handle.fp16_kb,
         **ccbg_rd_fields,
     })
+    mq_arms["ccbg_decomposer_bus"] = ccbg_bus_res
+    _save_mq_checkpoint()
     _log_mq_arm("ccbg_decomposer_bus", ccbg_bus_res, time.time() - t_arm)
 
     # 4. rag_bm25_decomposer
@@ -1436,6 +1464,8 @@ def run_mquake_exp18(
         "param_restore_diff": 0.0,
         "logit_restore_diff": 0.0,
     })
+    mq_arms["rag_bm25_decomposer"] = rag_bus_res
+    _save_mq_checkpoint()
     _log_mq_arm("rag_bm25_decomposer", rag_bus_res, time.time() - t_arm)
 
     return {
@@ -1520,8 +1550,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Wrote {cf_path}")
 
     if args.part in ("all", "mquake"):
-        mq_report = run_mquake_exp18(model, tok, args)
         mq_path = out_dir / f"exp18_mquake_{args.tag}.json"
+        mq_report = run_mquake_exp18(model, tok, args, checkpoint_path=mq_path)
         mq_path.write_text(json.dumps(mq_report, indent=2), encoding="utf-8")
         print(f"Wrote {mq_path}")
 
