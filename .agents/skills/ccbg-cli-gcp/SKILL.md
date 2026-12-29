@@ -38,6 +38,9 @@ python3 -m ccbg
     └── clean          # Force-delete any leftover rc-* Compute/TPU VMs and idle NAT
 ```
 
+Related devtools (same entrypoint, see the `ccbg-experiment-protocol` skill): `smoke`, `queue`,
+`watch`, `results`, `status`, `context-pack`, `lint-bib`, `recipe`.
+
 ## 3. Defaults, Quotas & Safeguards
 
 - **Target**: Project `$RC_GCP_PROJECT` (fallback: `$GOOGLE_CLOUD_PROJECT` or active `gcloud config get-value project`), region `$RC_GCP_REGION` (default `europe-west4`, fallback zones `europe-west4-b`, `europe-west4-a`, `europe-west4-c`), bucket `gs://$RC_GCS_BUCKET` (default `gs://rc-exp-<project>`).
@@ -60,7 +63,30 @@ python3 -m ccbg
   - **Reporting preference**: Do **not** mention per-run costs or running ledger totals in user updates while cumulative spend is below the `$10.00` cap — only report spend when it approaches/reaches the cap or when the user explicitly asks.
   - Attached runs always attempt VM deletion in `finally:` and record estimated spend.
 
-## 4. Common Recipes
+## 4. Pre-flight, backend choice & waiting (read before every launch)
+
+1. **Dry-run the launch first:** add `--preflight-only` to the exact `ccbg gcp run ...` command. It
+   prints advisory notes and exits without touching GCP:
+   - files in `--cmd` that are **not uploaded** (only `ccbg/`, `scripts/`, `pyproject.toml` go into
+     `code.tar.gz`; the exp17c Colab/GCP failure was a missing `data/*.json` snapshot),
+   - absolute local paths, `--model X` without `--hf-model X`,
+   - long CPU training (TTL timeouts with zero JSON in exp17c/exp21), TPU/XLA with variable-shape
+     hook code (exp18/exp21 recompilation OOMs), scripts without resume/checkpoint logic,
+   - whether the referenced script passed `ccbg smoke` at its current content hash.
+   The notes are warnings only; nothing is refused.
+2. **Backend decision rule:** GPU (L4) for training, hook-heavy eval and anything with variable
+   sequence lengths; CPU VMs only for short CPU-bound jobs (< 45 min, no training); TPU only for
+   fixed-shape code that has been smoke-tested on TPU. Local GPU[1] via `ccbg queue` is free and
+   usually the best choice when the queue is short.
+3. **Launch detached and wait with one blocking call:**
+   ```bash
+   python3 -m ccbg gcp run ... --no-wait            # prints run_id
+   python3 -m ccbg watch gcp:<run_id> --pull        # state changes only, then log tail + result summary
+   ```
+   or attach with `--quiet` (state changes + last 40 log lines instead of streaming the whole log).
+   Never poll `ccbg gcp logs` on timers from an agent.
+
+## 5. Common Recipes
 
 ```bash
 # Check quotas, credit budget, and active VMs
@@ -97,7 +123,7 @@ python3 -m ccbg gcp pull <run_id>
 python3 -m ccbg gcp clean
 ```
 
-## 5. Verification Checklist
+## 6. Verification Checklist
 
 After any `ccbg gcp run`:
 1. Confirm `exit_code=0` and local artifacts under `reports/gcp_runs/<run_id>/` (`run.log`, `status.json`, `results/`).

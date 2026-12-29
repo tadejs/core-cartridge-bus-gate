@@ -9,3 +9,5 @@ __pycache__
 logs/
 .codegraph/
 reports/gcp_runs/
+reports/smoke/
+.cache/

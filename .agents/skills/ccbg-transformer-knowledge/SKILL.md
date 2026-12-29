@@ -54,12 +54,19 @@ python -m ccbg swap --model <hf_id> --cart-a world_a.pt --cart-b world_b.pt --pr
 ```
 
 ### Python API Entry Points
+Before reading any of these modules, run `python3 -m ccbg context-pack --modules operators,splice` (signatures +
+line numbers) or `python3 -m ccbg context-pack --symbol <name>` and read only the needed line range.
 - `ccbg.operators`: `build_value_masked_kl_mlp_db`, `transplant_db`, `snapshot_mlp_down_weights`, `restore_mlp_down_weights`, `carve_core`, `DBCartridge`.
 - `ccbg.splice`: `fit_axis1_gate`, `build_spliced_model`, `query_with_uncertainty`, `parse_compositional_prompt`.
 - `ccbg.library`: `build_model_atlas`, `build_circuit_library`, `diagnose_model_lesion`, `ForwardOnlyModelWrapper`.
 - `ccbg.benchmarks`: `AtomicFact`, `build_all_benchmarks`, `audit_zero_overlap`, `wrap_qa`, `wrap_ctx_qa`.
 
 ## 3. Proven Cartridge & Gate Training Recipe
+
+Hyper-parameters live in `ccbg/recipes.py` (`python3 -m ccbg recipe show canonical`). Note that
+`build_value_masked_kl_mlp_db` itself defaults to `kl_weight=2.5, epochs=14`, which differs from the canonical
+`3.5 / 10`. Always pass `**recipe.build_kwargs()` and log `recipe.record()`; check scripts with
+`python3 -m ccbg recipe diff scripts/<exp>.py`.
 
 1. **Templates (3-Way Disjoint, Balanced Word Order):** Keep `train_qas`, `cal_qas`, and `eval_qas` strictly disjoint. Include equal relation-first and entity-first phrasing in **both** `train_qas` and `cal_qas`.
 2. **Objective:**
@@ -91,3 +98,8 @@ Before any multi-run sweep:
    - Disjoint `k_train`: `mean_max_cos_in < 0.9999` (confirms zero self-match leakage).
    - Exact `effective_rank_mean <= rank` (via thin-QR SVD for all ranks, dense via full SVD).
    - Axis-2 ungated AUROCs logged alongside gated AUROCs to separate ingress vs. egress failures.
+
+3. **Run it mechanically:** `python3 -m ccbg smoke scripts/<exp>.py --require-key <metric>` (auto-adds `--smoke`;
+   checks exit code, NaN/Inf, `restore_diff`, wall time, RSS). Then queue the sweep on GPU[1] with
+   `python3 -m ccbg queue add -l <label> -- python scripts/<exp>.py ...` and wait with `python3 -m ccbg queue wait <id>`.
+   The process rules are in the `ccbg-experiment-protocol` skill.

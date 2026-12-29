@@ -7,6 +7,9 @@ Subcommands:
   - query       : Query a spliced model with Two-Axis Uncertainty & Zero-Oracle CoT-BUS.
   - swap        : Reversible hot-swap between two DB cartridges with exact weight restoration check.
   - gcp         : Launch and manage on-demand spot GPU/TPU experiments on Google Cloud.
+
+Agent-efficiency devtools (stdlib only, see ccbg/devtools/):
+  - smoke, queue, watch, results, status, context-pack, lint-bib, recipe
 """
 from __future__ import annotations
 
@@ -15,6 +18,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
+from .devtools.cli import register_devtools
 from .gcp import dispatch_gcp, register_gcp_subcommands
 
 if TYPE_CHECKING:
@@ -654,7 +658,7 @@ def _parse_cot_bus_arg(val: str) -> Union[bool, str]:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="ccbg",
-        description="Backbone-Library-Bus (BLB) Reasoning Core + Facts DB CLI",
+        description="Core–Cartridge–Bus–Gate (CCBG) toolkit: cartridge workflows, GCP launcher and experiment devtools",
     )
     sub = ap.add_subparsers(dest="command", required=True)
 
@@ -726,6 +730,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     register_gcp_subcommands(p_gcp)
 
+    # 7+. devtools (smoke | queue | watch | results | status | context-pack | lint-bib | recipe)
+    register_devtools(sub)
+
     return ap
 
 
@@ -738,6 +745,8 @@ def main(
     args = parser.parse_args(argv)
     if args.command == "gcp":
         return dispatch_gcp(args)
+    if getattr(args, "devtool_func", None) is not None:
+        return int(args.devtool_func(args))
     _lazy_import_ml()
     loader = model_loader if model_loader is not None else load_model_and_tokenizer
     model, tok = loader(args.model, dtype=args.dtype, num_threads=args.num_threads, device=args.device)

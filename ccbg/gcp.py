@@ -1113,14 +1113,24 @@ def _stream_until_done(
     run_gcs: str,
     timeout_sec: int,
     poll_sec: float = 5.0,
+    quiet: bool = False,
+    quiet_tail_lines: int = 40,
 ) -> dict[str, Any]:
+    """Wait for status.json to reach done/failed.
+
+    quiet=True prints only state transitions plus the last `quiet_tail_lines` of run.log at the end
+    (keeps agent contexts small; full log is still pulled to reports/gcp_runs/<run_id>/run.log).
+    """
     deadline = time.monotonic() + timeout_sec
     printed_len = 0
     last_state = "booting"
-    print(f"[wait] Streaming logs from {run_gcs}/run.log (timeout {timeout_sec}s)...", flush=True)
+    mode = "state changes only" if quiet else "streaming logs"
+    print(f"[wait] Waiting on {run_gcs} ({mode}, timeout {timeout_sec}s)...", flush=True)
+    if quiet:
+        poll_sec = max(poll_sec, 15.0)
 
     while time.monotonic() < deadline:
-        log_text = _gcs_read_text(f"{run_gcs}/run.log")
+        log_text = None if quiet else _gcs_read_text(f"{run_gcs}/run.log")
         if log_text is not None and len(log_text) > printed_len:
             chunk = log_text[printed_len:]
             sys.stdout.write(chunk)
@@ -1139,7 +1149,10 @@ def _stream_until_done(
                     last_state = state
                 if state in ("done", "failed"):
                     final_log = _gcs_read_text(f"{run_gcs}/run.log")
-                    if final_log is not None and len(final_log) > printed_len:
+                    if quiet and final_log:
+                        tail = "\n".join(final_log.splitlines()[-quiet_tail_lines:])
+                        print(f"--- last {quiet_tail_lines} lines of run.log ---\n{tail}", flush=True)
+                    elif final_log is not None and len(final_log) > printed_len:
                         sys.stdout.write(final_log[printed_len:])
                         sys.stdout.flush()
                     return status
@@ -1234,6 +1247,24 @@ def cmd_run(args: argparse.Namespace) -> int:
     else:
         print("Error: pass --hello-world or --cmd '<command>'", file=sys.stderr)
         return 2
+
+    # Advisory pre-flight checks (warnings only; never blocks the launch).
+    try:
+        from .devtools.preflight import gcp_preflight
+
+        warns = gcp_preflight(
+            command, backend=backend, max_runtime_minutes=max_runtime_min,
+            hf_models=[m.strip() for m in (args.hf_model or []) if m.strip()],
+            no_hf_cache=bool(args.no_hf_cache), include_dirs=CODE_INCLUDE_DIRS,
+            include_files=CODE_INCLUDE_FILES, no_code=bool(args.no_code), hello_world=bool(args.hello_world),
+        )
+    except Exception as exc:  # noqa: BLE001 - preflight must never break a launch
+        warns = [f"(preflight checks skipped: {exc})"]
+    for w in warns:
+        print(w if w.startswith("[") else f"[preflight] {w}", flush=True)
+    if getattr(args, "preflight_only", False):
+        print(f"[preflight] {len(warns)} note(s); --preflight-only set, not launching.")
+        return 0
 
     # Spend safeguard calculation (worst-case = hourly rate * max_runtime)
     resource = args.tpu if backend == "tpu" else (args.gpu if backend == "gpu" else (args.machine_type or "e2-standard-2"))
@@ -1465,6 +1496,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 print(
                     f"[launch] Detached private run started: run_id={run_id} vm={vm_name} zone={created_zone}\n"
                     f"  VM will auto-shutdown after run or {max_runtime_min} min.\n"
+                    f"  Watch:  python3 -m ccbg watch gcp:{run_id} --pull   (one blocking call; no polling)\n"
                     f"  Logs:   python3 -m ccbg gcp logs {run_id}\n"
                     f"  Pull:   python3 -m ccbg gcp pull {run_id}\n"
                     f"  Delete: python3 -m ccbg gcp clean",
@@ -1474,7 +1506,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 return 0
 
             wait_timeout = min(int(args.timeout), max_runtime_sec + 300)
-            status = _stream_until_done(run_gcs, timeout_sec=wait_timeout)
+            status = _stream_until_done(run_gcs, timeout_sec=wait_timeout, quiet=bool(getattr(args, "quiet", False)))
             final_state = str(status.get("state", "failed"))
             exit_code = int(status.get("exit_code", 1))
             local_dest = _pull_run(bucket, run_id, Path(args.local_out))
@@ -1705,6 +1737,14 @@ def register_gcp_subcommands(parser: argparse.ArgumentParser) -> argparse.Argume
     p_run.add_argument(
         "--max-run-usd", type=float, default=DEFAULT_MAX_RUN_USD,
         help=f"Max estimated cost per run in USD (default: {DEFAULT_MAX_RUN_USD:.2f})",
+    )
+    p_run.add_argument(
+        "--quiet", action="store_true",
+        help="While waiting, print only state changes + the last 40 log lines (full log is still pulled locally)",
+    )
+    p_run.add_argument(
+        "--preflight-only", action="store_true",
+        help="Print advisory pre-flight notes (unpacked files, HF cache, CPU/TPU pitfalls, smoke status) and exit",
     )
     p_run.set_defaults(func=cmd_run)
 
