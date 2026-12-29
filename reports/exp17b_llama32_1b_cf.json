@@ -1,0 +1,179 @@
+{
+  "experiment": "exp17_wikidata_compression_v2",
+  "model_id": "unsloth/Llama-3.2-1B-Instruct",
+  "model_tag": "llama_3p2_1b_instruct",
+  "model_total_params": 1235814400,
+  "num_layers": 16,
+  "default_arch": "gate_up_down",
+  "matrix_preset": null,
+  "backbone_dtype": "float16",
+  "attn_impl": "sdpa",
+  "egress_cos_mode": "first_layer_1pass",
+  "adapter_dtype": "float32",
+  "snapshot_path": "data/wikidata_exp17_snapshot.json",
+  "snapshot_sha256": "e5a384d21f9f4267228e865279ec90a4401a960e7258a8db7ac228cbfda87614",
+  "depth_bands": {
+    "early_mid": [
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "late_mid": [
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "deep_late": [
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "L1_early": [
+      4
+    ],
+    "L1_late": [
+      12
+    ]
+  },
+  "n_in_db_facts": 360,
+  "n_cf_facts": 48,
+  "n_kl_anchors": 48,
+  "n_null_prompts": 256,
+  "batch_size_eff": 48,
+  "micro_batch_size": 24,
+  "lr_default": 0.0025,
+  "kl_weight": 3.5,
+  "null_act_weight": 0.08,
+  "base_metrics": {
+    "R_eval_acc": 0.6944,
+    "L_eval_ppl": 59.6738,
+    "old_world_popular_em": 0.4688
+  },
+  "runs": [
+    {
+      "run_id": "P3_CF_early_mid_r4_ep24_s7",
+      "phase": "P3_CF",
+      "arch": "gate_up_down",
+      "depth_band": "early_mid",
+      "db_layers": [
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "n_layers_band": 5,
+      "rank": 4,
+      "seed": 7,
+      "N_facts": 48,
+      "train": {
+        "epochs": 24,
+        "batch_size_eff": 48,
+        "micro_batch_size": 24,
+        "grad_accum": 2,
+        "steps_run": 360,
+        "lr_effective": 0.0025,
+        "ce_start": 4.0624,
+        "ce_end": 0.0004,
+        "compile_wall_s": 302.98,
+        "peak_vram_mb": 4601.3,
+        "nan_grad_skips": 0
+      },
+      "footprint": {
+        "n_params": 614400,
+        "delta_rel_fro_norm": 0.0684,
+        "effective_rank_mean": 3.604,
+        "fro_by_proj": {
+          "gate_proj": 0.0703,
+          "up_proj": 0.0754,
+          "down_proj": 0.0596
+        },
+        "erank_by_proj": {
+          "gate_proj": 3.7144,
+          "up_proj": 3.6796,
+          "down_proj": 3.418
+        }
+      },
+      "cf_metrics": {
+        "cf_override_em": 0.8854,
+        "orig_prior_bleed_em": 0.0,
+        "orig_em_base": 0.4583,
+        "orig_em_restored": 0.4583,
+        "restoration_exact": true,
+        "max_abs_restore_diff": 0.0
+      },
+      "core_integrity": {
+        "prose_ppl": 59.2914,
+        "prose_ppl_ratio": 0.9936,
+        "R_acc": 0.6944,
+        "R_ret": 1.0
+      }
+    },
+    {
+      "run_id": "P3_CF_deep_late_r4_ep24_s7",
+      "phase": "P3_CF",
+      "arch": "gate_up_down",
+      "depth_band": "deep_late",
+      "db_layers": [
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "n_layers_band": 5,
+      "rank": 4,
+      "seed": 7,
+      "N_facts": 48,
+      "train": {
+        "epochs": 24,
+        "batch_size_eff": 48,
+        "micro_batch_size": 24,
+        "grad_accum": 2,
+        "steps_run": 360,
+        "lr_effective": 0.0025,
+        "ce_start": 4.0624,
+        "ce_end": 0.0001,
+        "compile_wall_s": 263.07,
+        "peak_vram_mb": 4191.7,
+        "nan_grad_skips": 0
+      },
+      "footprint": {
+        "n_params": 614400,
+        "delta_rel_fro_norm": 0.0694,
+        "effective_rank_mean": 3.4537,
+        "fro_by_proj": {
+          "gate_proj": 0.0705,
+          "up_proj": 0.0775,
+          "down_proj": 0.0603
+        },
+        "erank_by_proj": {
+          "gate_proj": 3.6871,
+          "up_proj": 3.6319,
+          "down_proj": 3.0421
+        }
+      },
+      "cf_metrics": {
+        "cf_override_em": 1.0,
+        "orig_prior_bleed_em": 0.0,
+        "orig_em_base": 0.4583,
+        "orig_em_restored": 0.4583,
+        "restoration_exact": true,
+        "max_abs_restore_diff": 0.0
+      },
+      "core_integrity": {
+        "prose_ppl": 61.0646,
+        "prose_ppl_ratio": 1.0233,
+        "R_acc": 0.6389,
+        "R_ret": 0.92
+      }
+    }
+  ],
+  "elapsed_s": 591.54
+}
