@@ -1,0 +1,525 @@
+{
+  "experiment": "exp18_mquake",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "tag": "qwen25_05b",
+  "seed": 7,
+  "mquake_arch": "gate_up_down",
+  "mquake_rank": 6,
+  "n_facts": 245,
+  "n_eval_cases": 100,
+  "n_ood_cases": 40,
+  "audit": {
+    "eval_vs_cal_case_overlap": 0,
+    "eval_vs_ood_case_overlap": 0,
+    "cal_vs_ood_case_overlap": 0,
+    "l_cal_vs_ood_case_overlap": 0,
+    "l_eval_vs_ood_case_overlap": 0,
+    "cal_ood_vs_ood_case_overlap": 0,
+    "cal_ood_vs_mounted_hop_overlap": 0,
+    "cal_ood_vs_ood_hop_overlap": 0,
+    "ood_hop_leakage": 0,
+    "entity_not_in_cloze": 0,
+    "all_clean": true
+  },
+  "mid_band": [
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "arms": {
+    "bare_core": {
+      "n_cases": 100,
+      "decomposer_valid_rate": 0.0,
+      "hop1_acc": 0.0,
+      "hop2_acc": 0.0,
+      "all_hops_acc": 0.0,
+      "end_to_end_new_acc": 0.0,
+      "end_to_end_2hop_acc": 0.0,
+      "end_to_end_3hop_acc": 0.0,
+      "ood_abstain_rate": 0.0,
+      "avg_lookups": 0.0,
+      "ms_per_query": 1081.72,
+      "trace_examples": [
+        {
+          "case_id": 660,
+          "num_hops": 2,
+          "question": "Who founded the religion associated with Ernest Fenollosa?",
+          "final_answer": "The founder of the religion associated with Ernest Fenollosa is Father Jean de",
+          "gold_answer": "Mekere Morauta",
+          "correct": false
+        },
+        {
+          "case_id": 421,
+          "num_hops": 2,
+          "question": "What sport does Ricky Rubio play?",
+          "final_answer": "Ricky Rubio plays football. He is the quarterback for the Jacksonville Jaguars, and he",
+          "gold_answer": "baseball",
+          "correct": false
+        },
+        {
+          "case_id": 448,
+          "num_hops": 2,
+          "question": "Who is the chairperson of Peter Eisenman's employer?",
+          "final_answer": "The chairperson of Peter Eisenman's employer, the New York City Department of",
+          "gold_answer": "Peter Diamandis",
+          "correct": false
+        },
+        {
+          "case_id": 372,
+          "num_hops": 2,
+          "question": "What country is the Omani League from?",
+          "final_answer": "The Omani League is a regional organization of Arab countries. It was established in",
+          "gold_answer": "Italy",
+          "correct": false
+        },
+        {
+          "case_id": 1903,
+          "num_hops": 3,
+          "question": "What country is the sport associated with the head coach of Galatasaray S.K. originally from?",
+          "final_answer": "Turkey",
+          "gold_answer": "India",
+          "correct": false
+        },
+        {
+          "case_id": 1526,
+          "num_hops": 3,
+          "question": "Who is the head of state of the country where the sport of Eccellenza Lazio was originated?",
+          "final_answer": "The head of state of the country where the sport of Eccellenza Lazio",
+          "gold_answer": "Joko Widodo",
+          "correct": false
+        }
+      ],
+      "compile_sec": 0.0,
+      "fp16_kb": 0.0,
+      "restore_diff": 0.0,
+      "param_restore_diff": 0.0,
+      "logit_restore_diff": 0.0
+    },
+    "ccbg_1pass": {
+      "n_cases": 100,
+      "decomposer_valid_rate": 0.0,
+      "hop1_acc": 0.0,
+      "hop2_acc": 0.0,
+      "all_hops_acc": 0.0,
+      "end_to_end_new_acc": 0.04,
+      "end_to_end_2hop_acc": 0.06,
+      "end_to_end_3hop_acc": 0.02,
+      "ood_abstain_rate": 0.0,
+      "avg_lookups": 0.0,
+      "ms_per_query": 1163.0,
+      "trace_examples": [
+        {
+          "case_id": 660,
+          "num_hops": 2,
+          "question": "Who founded the religion associated with Ernest Fenollosa?",
+          "final_answer": "Buddhism",
+          "gold_answer": "Mekere Morauta",
+          "correct": false
+        },
+        {
+          "case_id": 421,
+          "num_hops": 2,
+          "question": "What sport does Ricky Rubio play?",
+          "final_answer": "hand ball",
+          "gold_answer": "baseball",
+          "correct": false
+        },
+        {
+          "case_id": 448,
+          "num_hops": 2,
+          "question": "Who is the chairperson of Peter Eisenman's employer?",
+          "final_answer": "Harvard University",
+          "gold_answer": "Peter Diamandis",
+          "correct": false
+        },
+        {
+          "case_id": 372,
+          "num_hops": 2,
+          "question": "What country is the Omani League from?",
+          "final_answer": "United States of America",
+          "gold_answer": "Italy",
+          "correct": false
+        },
+        {
+          "case_id": 1903,
+          "num_hops": 3,
+          "question": "What country is the sport associated with the head coach of Galatasaray S.K. originally from?",
+          "final_answer": "United States",
+          "gold_answer": "India",
+          "correct": false
+        },
+        {
+          "case_id": 1526,
+          "num_hops": 3,
+          "question": "Who is the head of state of the country where the sport of Eccellenza Lazio was originated?",
+          "final_answer": "Michael Vaughan",
+          "gold_answer": "Joko Widodo",
+          "correct": false
+        }
+      ],
+      "compile_sec": 762.162,
+      "fp16_kb": 1012.5,
+      "restore_diff": 0.0,
+      "param_restore_diff": 0.0,
+      "logit_restore_diff": 0.0
+    },
+    "ccbg_decomposer_bus": {
+      "n_cases": 100,
+      "decomposer_valid_rate": 1.0,
+      "hop1_acc": 0.39,
+      "hop2_acc": 0.17,
+      "all_hops_acc": 0.15,
+      "end_to_end_new_acc": 0.12,
+      "end_to_end_2hop_acc": 0.24,
+      "end_to_end_3hop_acc": 0.0,
+      "avg_lookups": 1.64,
+      "ms_per_query": 6803.08,
+      "trace_examples": [
+        {
+          "case_id": 660,
+          "num_hops": 2,
+          "question": "Who founded the religion associated with Ernest Fenollosa?",
+          "status": "ABSTAINED",
+          "hops": [
+            {
+              "hop": 1,
+              "subquery": "Who is the founder of the religion associated with Ernest Fenollosa?",
+              "status": "HIT",
+              "value": "Buddhism",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 2,
+              "subquery": "Who founded Buddhism?",
+              "status": "MISS",
+              "value": "",
+              "reason": "low_confidence_miss"
+            }
+          ],
+          "final_answer": "I don't know",
+          "gold_answer": "Mekere Morauta",
+          "correct": false
+        },
+        {
+          "case_id": 421,
+          "num_hops": 2,
+          "question": "What sport does Ricky Rubio play?",
+          "status": "ABSTAINED",
+          "hops": [
+            {
+              "hop": 1,
+              "subquery": "What is Ricky Rubio's sport?",
+              "status": "MISS",
+              "value": "",
+              "reason": "low_confidence_miss"
+            }
+          ],
+          "final_answer": "I don't know",
+          "gold_answer": "baseball",
+          "correct": false
+        },
+        {
+          "case_id": 448,
+          "num_hops": 2,
+          "question": "Who is the chairperson of Peter Eisenman's employer?",
+          "status": "ANSWERED",
+          "hops": [
+            {
+              "hop": 1,
+              "subquery": "Who is the chairperson of Peter Eisenman's employer?",
+              "status": "HIT",
+              "value": "Harvard University",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 2,
+              "subquery": "Who is the chairperson of Harvard University?",
+              "status": "HIT",
+              "value": "Peter Diamandis",
+              "reason": "verified_cartridge"
+            }
+          ],
+          "final_answer": "Peter Diamandis",
+          "gold_answer": "Peter Diamandis",
+          "correct": true
+        },
+        {
+          "case_id": 372,
+          "num_hops": 2,
+          "question": "What country is the Omani League from?",
+          "status": "ABSTAINED",
+          "hops": [
+            {
+              "hop": 1,
+              "subquery": "Which league is the Omani League from?",
+              "status": "HIT",
+              "value": "AFC (Asia Football Confederation)",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 2,
+              "subquery": "What is the capital of the country mentioned in the answer?",
+              "status": "MISS",
+              "value": "",
+              "reason": "low_confidence_miss"
+            }
+          ],
+          "final_answer": "I don't know",
+          "gold_answer": "Italy",
+          "correct": false
+        },
+        {
+          "case_id": 1903,
+          "num_hops": 3,
+          "question": "What country is the sport associated with the head coach of Galatasaray S.K. originally from?",
+          "status": "ANSWERED",
+          "hops": [
+            {
+              "hop": 1,
+              "subquery": "Who is the head coach of Galatasaray S.K.?",
+              "status": "HIT",
+              "value": "Eric Cantona",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 2,
+              "subquery": "Where did Eric Cantona originally come from?",
+              "status": "HIT",
+              "value": "Liverpool",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 3,
+              "subquery": "What country is the sport associated with the head coach of Galatasaray S.K. originally from?",
+              "status": "HIT",
+              "value": "United States",
+              "reason": "verified_cartridge"
+            }
+          ],
+          "final_answer": "United States",
+          "gold_answer": "India",
+          "correct": false
+        },
+        {
+          "case_id": 1526,
+          "num_hops": 3,
+          "question": "Who is the head of state of the country where the sport of Eccellenza Lazio was originated?",
+          "status": "ABSTAINED",
+          "hops": [
+            {
+              "hop": 1,
+              "subquery": "Who is the head of state of Eccellenza Lazio?",
+              "status": "MISS",
+              "value": "",
+              "reason": "low_confidence_miss"
+            }
+          ],
+          "final_answer": "I don't know",
+          "gold_answer": "Joko Widodo",
+          "correct": false
+        }
+      ],
+      "ood_abstain_rate": 1.0,
+      "ood_n": 40,
+      "compile_sec": 762.162,
+      "fp16_kb": 1012.5,
+      "restore_diff": 0.0,
+      "param_restore_diff": 0.0,
+      "logit_restore_diff": 0.0
+    },
+    "rag_bm25_decomposer": {
+      "n_cases": 100,
+      "decomposer_valid_rate": 1.0,
+      "hop1_acc": 0.52,
+      "hop2_acc": 0.17,
+      "all_hops_acc": 0.12,
+      "end_to_end_new_acc": 0.16,
+      "end_to_end_2hop_acc": 0.24,
+      "end_to_end_3hop_acc": 0.08,
+      "avg_lookups": 2.13,
+      "ms_per_query": 9711.92,
+      "trace_examples": [
+        {
+          "case_id": 660,
+          "num_hops": 2,
+          "question": "Who founded the religion associated with Ernest Fenollosa?",
+          "status": "ANSWERED",
+          "hops": [
+            {
+              "hop": 1,
+              "subquery": "Who is the founder of the religion associated with Ernest Fenollosa?",
+              "status": "HIT",
+              "value": "Ernest Fenollosa is the founder of the religion associated with Buddhism",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 2,
+              "subquery": "Who else founded the religion associated with Ernest Fenollosa?",
+              "status": "HIT",
+              "value": "John Updike",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 3,
+              "subquery": "Who founded John Updike's religion?",
+              "status": "HIT",
+              "value": "Methodist",
+              "reason": "verified_cartridge"
+            }
+          ],
+          "final_answer": "Methodism",
+          "gold_answer": "Mekere Morauta",
+          "correct": false
+        },
+        {
+          "case_id": 421,
+          "num_hops": 2,
+          "question": "What sport does Ricky Rubio play?",
+          "status": "ANSWERED",
+          "hops": [
+            {
+              "hop": 1,
+              "subquery": "What is Ricky Rubio's sport?",
+              "status": "HIT",
+              "value": "Ricky Rubio plays the position of defender",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 2,
+              "subquery": "What sport does Ricky Rubio play?",
+              "status": "HIT",
+              "value": "Ricky Rubio plays the position of defender. He is also associated with the sport of",
+              "reason": "verified_cartridge"
+            }
+          ],
+          "final_answer": "Soccer (football)Human: Given the following information about a company:",
+          "gold_answer": "baseball",
+          "correct": false
+        },
+        {
+          "case_id": 448,
+          "num_hops": 2,
+          "question": "Who is the chairperson of Peter Eisenman's employer?",
+          "status": "ANSWERED",
+          "hops": [
+            {
+              "hop": 1,
+              "subquery": "Who is the chairperson of Peter Eisenman's employer?",
+              "status": "HIT",
+              "value": "Harvard University",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 2,
+              "subquery": "Who is the chairperson of Harvard University?",
+              "status": "HIT",
+              "value": "Peter Diamandis is the chairperson of Harvard University",
+              "reason": "verified_cartridge"
+            }
+          ],
+          "final_answer": "Peter Diamandis is the chairperson of Harvard University",
+          "gold_answer": "Peter Diamandis",
+          "correct": true
+        },
+        {
+          "case_id": 372,
+          "num_hops": 2,
+          "question": "What country is the Omani League from?",
+          "status": "ABSTAINED",
+          "hops": [
+            {
+              "hop": 1,
+              "subquery": "Which league is the Omani League from?",
+              "status": "HIT",
+              "value": "The Omani League is associated with the sport of association football",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 2,
+              "subquery": "Where does the Omani League belong in the world of sports?",
+              "status": "HIT",
+              "value": "The Omani League belongs to the sport of association football",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 3,
+              "subquery": "What is the capital city of the country where the Omani League is located?",
+              "status": "MISS",
+              "value": "",
+              "reason": "low_confidence_miss"
+            }
+          ],
+          "final_answer": "I don't know",
+          "gold_answer": "Italy",
+          "correct": false
+        },
+        {
+          "case_id": 1903,
+          "num_hops": 3,
+          "question": "What country is the sport associated with the head coach of Galatasaray S.K. originally from?",
+          "status": "ABSTAINED",
+          "hops": [
+            {
+              "hop": 1,
+              "subquery": "Who is the head coach of Galatasaray S.K.?",
+              "status": "HIT",
+              "value": "Eric Cantona",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 2,
+              "subquery": "Where did Eric Cantona originally come from?",
+              "status": "MISS",
+              "value": "",
+              "reason": "low_confidence_miss"
+            }
+          ],
+          "final_answer": "I don't know",
+          "gold_answer": "India",
+          "correct": false
+        },
+        {
+          "case_id": 1526,
+          "num_hops": 3,
+          "question": "Who is the head of state of the country where the sport of Eccellenza Lazio was originated?",
+          "status": "ANSWERED",
+          "hops": [
+            {
+              "hop": 1,
+              "subquery": "Who is the head of state of Eccellenza Lazio?",
+              "status": "HIT",
+              "value": "Joko Widodo",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 2,
+              "subquery": "Who is the leader of Eccellenza Lazio?",
+              "status": "HIT",
+              "value": "Friedrich Nietzsche",
+              "reason": "verified_cartridge"
+            },
+            {
+              "hop": 3,
+              "subquery": "Who is the head of state of the country where the sport of Eccellenza Lazio was originated?",
+              "status": "HIT",
+              "value": "Joko Widodo",
+              "reason": "verified_cartridge"
+            }
+          ],
+          "final_answer": "Joko Widodo",
+          "gold_answer": "Joko Widodo",
+          "correct": true
+        }
+      ],
+      "ood_abstain_rate": 1.0,
+      "ood_n": 40,
+      "compile_sec": 0.002,
+      "fp16_kb": 101.9,
+      "restore_diff": 0.0,
+      "param_restore_diff": 0.0,
+      "logit_restore_diff": 0.0
+    }
+  }
+}
