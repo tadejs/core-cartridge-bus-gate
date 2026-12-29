@@ -34,7 +34,7 @@ DEFAULT_MQUAKE_PATH = "/mnt/storage/tadej/reasoning-core-cache/datasets/MQuAKE-C
 
 # Clean, strictly separated templates for all 34 CounterFact Wikidata relations.
 # Keys: label, keyword, train_cloze, train_qa, cal_qa, eval_qa_clean, eval_cloze_clean
-COUNTERFACT_REL_TEMPLATES: Dict[str, Dict[str, str]] = {
+COUNTERFACT_REL_TEMPLATES: Dict[str, Dict[str, Any]] = {
     "P30": {
         "label": "continent",
         "keyword": "continent",
@@ -343,6 +343,253 @@ COUNTERFACT_REL_TEMPLATES: Dict[str, Dict[str, str]] = {
     },
 }
 
+# 5 strictly disjoint CAL paraphrases per CounterFact Wikidata relation (index 0 == `cal_qa`).
+# Verified zero overlap with train_qa, train_cloze, eval_qa_clean, and eval_cloze_clean.
+COUNTERFACT_CAL_MULTI_TEMPLATES: Dict[str, List[str]] = {
+    "P30": [
+        "On which continent can {subj} be found?",
+        "{subj} lies within which continent?",
+        "Identify the continent where {subj} sits.",
+        "Tell me what continent includes {subj}.",
+        "Within which landmass continent is {subj} placed?",
+    ],
+    "P27": [
+        "Which country grants citizenship to {subj}?",
+        "{subj} is legally a citizen of which country?",
+        "Identify the nation conferring citizenship upon {subj}.",
+        "Tell me whose citizenship {subj} possesses.",
+        "To which sovereign state does {subj} hold legal nationality?",
+    ],
+    "P413": [
+        "In what playing role does {subj} compete?",
+        "{subj} lines up in which athletic position?",
+        "Identify the on-field role assigned to {subj}.",
+        "Tell me what sports position is filled by {subj}.",
+        "During matches, {subj} occupies which role?",
+    ],
+    "P1412": [
+        "What language is used by {subj}?",
+        "{subj} speaks which language?",
+        "Identify a spoken tongue used by {subj}.",
+        "Tell me the language spoken by {subj}.",
+        "Which tongue serves as a medium of speech for {subj}?",
+    ],
+    "P103": [
+        "Which native language did {subj} grow up speaking?",
+        "{subj}'s mother tongue is which language?",
+        "Identify the childhood native tongue of {subj}.",
+        "Tell me which language was spoken natively by {subj}.",
+        "From childhood, {subj} spoke what native tongue?",
+    ],
+    "P176": [
+        "Which company manufactures {subj}?",
+        "{subj} is built by which firm?",
+        "Identify the manufacturer responsible for {subj}.",
+        "Tell me which automaker or firm builds {subj}.",
+        "By which industrial company is {subj} manufactured?",
+    ],
+    "P495": [
+        "From what country does {subj} originate?",
+        "{subj} traces its origins to which country?",
+        "Identify the originating nation of {subj}.",
+        "Tell me which country originally produced {subj}.",
+        "Out of which nation did {subj} first emerge?",
+    ],
+    "P37": [
+        "Which language holds official status in {subj}?",
+        "{subj} designates which language as official?",
+        "Identify a language legally recognized as official in {subj}.",
+        "Tell me the state-recognized official language of {subj}.",
+        "By law, which tongue is official in {subj}?",
+    ],
+    "P17": [
+        "Which nation contains {subj}?",
+        "{subj} falls inside the borders of which country?",
+        "Identify the country containing {subj}.",
+        "Tell me which sovereign nation encompasses {subj}.",
+        "Inside what country's territory is {subj} found?",
+    ],
+    "P136": [
+        "Which style of music is performed by {subj}?",
+        "{subj} creates music in which style?",
+        "Identify the musical style practiced by {subj}.",
+        "Tell me what category of music describes {subj}.",
+        "Musically, which stylistic genre characterizes {subj}?",
+    ],
+    "P937": [
+        "In which city did {subj} work?",
+        "{subj} carried out their career in which city?",
+        "Identify the city where {subj} pursued work.",
+        "Tell me in what town or city {subj} worked.",
+        "Where did {subj} spend their working years?",
+    ],
+    "P106": [
+        "What career does {subj} pursue?",
+        "{subj} works in which vocation?",
+        "Identify the job or career held by {subj}.",
+        "Tell me what line of work {subj} follows.",
+        "Which career path defines {subj}?",
+    ],
+    "P20": [
+        "In what location did {subj} die?",
+        "{subj}'s death occurred in which place?",
+        "Identify the city or town where {subj} passed away.",
+        "Tell me where {subj}'s life ended.",
+        "At which location did the death of {subj} take place?",
+    ],
+    "P449": [
+        "On what broadcaster did {subj} debut?",
+        "{subj} was initially aired by which television network?",
+        "Identify the broadcast channel that premiered {subj}.",
+        "Tell me which TV network first broadcast {subj}.",
+        "Through which broadcaster did {subj} first appear?",
+    ],
+    "P19": [
+        "In what place was {subj} born?",
+        "{subj}'s birth took place in which city?",
+        "Identify the town or city where {subj} was born.",
+        "Tell me the location of {subj}'s birth.",
+        "Where did {subj} enter the world?",
+    ],
+    "P740": [
+        "In which city was {subj} established?",
+        "{subj} had its founding in which place?",
+        "Identify the town or city where {subj} originated.",
+        "Tell me where {subj} was first established.",
+        "At what location was {subj} originally formed?",
+    ],
+    "P159": [
+        "In what city is {subj} headquartered?",
+        "{subj} maintains its central office in which city?",
+        "Identify the city housing {subj}'s main headquarters.",
+        "Tell me where {subj}'s corporate headquarters stands.",
+        "Which municipality serves as headquarters for {subj}?",
+    ],
+    "P364": [
+        "In which language was {subj} originally released?",
+        "{subj} debuted in which original tongue?",
+        "Identify the original spoken or written language of {subj}.",
+        "Tell me what language {subj} was first issued in.",
+        "Which tongue served for the original release of {subj}?",
+    ],
+    "P131": [
+        "What administrative area contains {subj}?",
+        "{subj} falls under which administrative subdivision?",
+        "Identify the province, county, or district enclosing {subj}.",
+        "Tell me which territorial unit governs {subj}.",
+        "Inside what administrative jurisdiction is {subj} placed?",
+    ],
+    "P190": [
+        "Which city is paired as a sister city with {subj}?",
+        "{subj} shares a twinning partnership with which city?",
+        "Identify a municipality twinned with {subj}.",
+        "Tell me which city has a sister-city link to {subj}.",
+        "Which partner city is officially twinned with {subj}?",
+    ],
+    "P276": [
+        "At what location is {subj} situated?",
+        "{subj} stands at which physical site?",
+        "Identify the site or venue hosting {subj}.",
+        "Tell me where physically {subj} is positioned.",
+        "In which place can one find {subj} located?",
+    ],
+    "P178": [
+        "Which organization developed {subj}?",
+        "{subj} was engineered by which organization?",
+        "Identify the software firm or maker behind {subj}.",
+        "Tell me which organization built {subj}.",
+        "By which team or company was {subj} created?",
+    ],
+    "P101": [
+        "In what discipline does {subj} work?",
+        "{subj}'s expertise lies in which academic field?",
+        "Identify the subject discipline studied or practiced by {subj}.",
+        "Tell me what field of study occupies {subj}.",
+        "Which scholarly or technical discipline engages {subj}?",
+    ],
+    "P1303": [
+        "What musical instrument is played by {subj}?",
+        "{subj} makes music using which instrument?",
+        "Identify the instrument mastered by {subj}.",
+        "Tell me which instrument {subj} is known for playing.",
+        "Which musical instrument does {subj} play regularly?",
+    ],
+    "P39": [
+        "Which formal position did {subj} occupy?",
+        "{subj} served in which official office?",
+        "Identify the formal title or post held by {subj}.",
+        "Tell me what official post {subj} occupied.",
+        "What rank or office was occupied by {subj}?",
+    ],
+    "P127": [
+        "Which entity is the owner of {subj}?",
+        "{subj} belongs legally to which owner?",
+        "Identify the party holding ownership over {subj}.",
+        "Tell me who legally owns {subj}.",
+        "Under whose ownership does {subj} fall?",
+    ],
+    "P140": [
+        "Which faith does {subj} follow?",
+        "{subj} subscribes to which religious tradition?",
+        "Identify the religious faith observed by {subj}.",
+        "Tell me what faith community {subj} belongs to.",
+        "Which spiritual belief system is followed by {subj}?",
+    ],
+    "P108": [
+        "Which organization does {subj} work for?",
+        "{subj} holds employment with which institution?",
+        "Identify the company or body employing {subj}.",
+        "Tell me which employer pays {subj}.",
+        "At which organization is {subj} employed?",
+    ],
+    "P641": [
+        "What sport is {subj} known for?",
+        "{subj} takes part in which athletic sport?",
+        "Identify the sporting discipline of {subj}.",
+        "Tell me which athletic contest {subj} plays.",
+        "Which sport defines {subj}'s career?",
+    ],
+    "P138": [
+        "After whom or what was {subj} named?",
+        "{subj} derives its name from whom or what?",
+        "Identify the person or thing inspiring {subj}'s name.",
+        "Tell me for whom {subj} received its name.",
+        "Which figure or entity gave {subj} its name?",
+    ],
+    "P407": [
+        "Which language is used in {subj}?",
+        "{subj} is authored in which written language?",
+        "Identify the language in which {subj} appears.",
+        "Tell me what language this work {subj} uses.",
+        "Through what language is {subj} published?",
+    ],
+    "P463": [
+        "What body is {subj} affiliated with?",
+        "{subj} belongs as a member to which group?",
+        "Identify the society or institution including {subj}.",
+        "Tell me which association counts {subj} as a member.",
+        "Of which institutional body is {subj} a member?",
+    ],
+    "P36": [
+        "Which city serves as capital of {subj}?",
+        "{subj}'s capital city is which metropolis?",
+        "Identify the governing capital city of {subj}.",
+        "Tell me which city functions as {subj}'s capital.",
+        "What city holds the capital status for {subj}?",
+    ],
+    "P264": [
+        "Under what music label does {subj} release work?",
+        "{subj} signs and records with which label?",
+        "Identify the label publishing recordings by {subj}.",
+        "Tell me which recording company releases {subj}'s music.",
+        "Through which music label is {subj} signed?",
+    ],
+}
+
+for _rid, _tlist in COUNTERFACT_CAL_MULTI_TEMPLATES.items():
+    if _rid in COUNTERFACT_REL_TEMPLATES:
+        COUNTERFACT_REL_TEMPLATES[_rid]["cal_qa_list"] = list(_tlist)
+
 _ARTICLES = {"a", "an", "the"}
 _PUNCT_TABLE = str.maketrans({ch: " " for ch in string.punctuation})
 
@@ -404,16 +651,24 @@ def match_answer_alias(
     return False
 
 
-def _get_rel_template(relation_id: str) -> Dict[str, str]:
+def _get_rel_template(relation_id: str) -> Dict[str, Any]:
     if relation_id in COUNTERFACT_REL_TEMPLATES:
         return COUNTERFACT_REL_TEMPLATES[relation_id]
     lbl = relation_id.lower()
+    cal_list = [
+        f"Which {lbl} applies to {{subj}}?",
+        f"{{subj}} is associated with which {lbl}?",
+        f"Identify the {lbl} linked to {{subj}}.",
+        f"Tell me the recorded {lbl} for {{subj}}.",
+        f"What {lbl} corresponds to {{subj}}?",
+    ]
     return {
         "label": lbl,
         "keyword": lbl,
         "train_cloze": f"{{subj}}'s {lbl} is {{val}}.",
         "train_qa": f"What is the {lbl} of {{subj}}?",
-        "cal_qa": f"Which {lbl} applies to {{subj}}?",
+        "cal_qa": cal_list[0],
+        "cal_qa_list": cal_list,
         "eval_qa_clean": f"State the {lbl} for {{subj}}.",
         "eval_cloze_clean": f"For {{subj}}, the {lbl} is",
     }
@@ -779,20 +1034,57 @@ def load_counterfact_benchmark(
         f.entity for f in facts[: max(1, min(8, len(facts)))]
     ]
 
-    # Pre-band Ingress Gate CAL sets (ZERO EVAL overlap, ZERO null_anchor overlap!)
+    # Pre-band Ingress Gate CAL sets: balanced 5-paraphrase multi-template prompts
+    # strictly on `cal_entities` (ZERO EVAL overlap, ZERO TRAIN overlap, ZERO null_anchor overlap!).
+    cal_rng = random.Random(seed + 1009)
+    k_cal_per_rt = min(6, len(cal_entities))
     cal_stored_prompts: List[str] = []
+    cal_stored_rels: List[str] = []
+    cal_stored_template_ids: List[int] = []
     cal_unstored_prompts: List[str] = []
-    for i, ent in enumerate(cal_entities):
-        s_rel = stored_rels[i % len(stored_rels)]
-        u_rel = unstored_rels[i % len(unstored_rels)]
-        st_p = wrap_qa(_get_rel_template(s_rel)["cal_qa"].format(subj=ent))
-        un_p = wrap_qa(_get_rel_template(u_rel)["cal_qa"].format(subj=ent))
-        if st_p not in train_prompt_set and st_p not in eval_prompt_set:
-            cal_stored_prompts.append(st_p)
-            cal_prompt_set.add(st_p)
-        if un_p not in train_prompt_set and un_p not in eval_prompt_set:
-            cal_unstored_prompts.append(un_p)
-            cal_prompt_set.add(un_p)
+    cal_unstored_rels: List[str] = []
+    cal_unstored_template_ids: List[int] = []
+
+    if len(cal_entities) >= 2:
+        for s_rel in stored_rels:
+            t_list = list(_get_rel_template(s_rel).get("cal_qa_list") or [_get_rel_template(s_rel)["cal_qa"]])
+            for t_idx, tmpl in enumerate(t_list):
+                for ent in cal_rng.sample(cal_entities, k=k_cal_per_rt):
+                    st_p = wrap_qa(tmpl.format(subj=ent))
+                    if st_p not in train_prompt_set and st_p not in eval_prompt_set:
+                        cal_stored_prompts.append(st_p)
+                        cal_stored_rels.append(s_rel)
+                        cal_stored_template_ids.append(t_idx)
+                        cal_prompt_set.add(st_p)
+        for u_rel in unstored_rels:
+            t_list = list(_get_rel_template(u_rel).get("cal_qa_list") or [_get_rel_template(u_rel)["cal_qa"]])
+            for t_idx, tmpl in enumerate(t_list):
+                for ent in cal_rng.sample(cal_entities, k=k_cal_per_rt):
+                    un_p = wrap_qa(tmpl.format(subj=ent))
+                    if un_p not in train_prompt_set and un_p not in eval_prompt_set:
+                        cal_unstored_prompts.append(un_p)
+                        cal_unstored_rels.append(u_rel)
+                        cal_unstored_template_ids.append(t_idx)
+                        cal_prompt_set.add(un_p)
+
+    # Graceful fallback for tiny unit-test fixtures
+    if not cal_stored_prompts or not cal_unstored_prompts:
+        for i, ent in enumerate(cal_entities):
+            s_rel = stored_rels[i % len(stored_rels)]
+            u_rel = unstored_rels[i % len(unstored_rels)]
+            st_p = wrap_qa(_get_rel_template(s_rel)["cal_qa"].format(subj=ent))
+            un_p = wrap_qa(_get_rel_template(u_rel)["cal_qa"].format(subj=ent))
+            if not cal_stored_prompts or (st_p not in train_prompt_set and st_p not in eval_prompt_set):
+                cal_stored_prompts.append(st_p)
+                cal_stored_rels.append(s_rel)
+                cal_stored_template_ids.append(0)
+                cal_prompt_set.add(st_p)
+            if not cal_unstored_prompts or (un_p not in train_prompt_set and un_p not in eval_prompt_set):
+                cal_unstored_prompts.append(un_p)
+                cal_unstored_rels.append(u_rel)
+                cal_unstored_template_ids.append(0)
+                cal_prompt_set.add(un_p)
+
     # Also include held-out clean cal templates of IN_DB facts for threshold sensitivity calibration
     cal_in_db_prompts = [f.cal_qa_prompts[0] for f in facts if f.cal_qa_prompts]
 
@@ -921,7 +1213,11 @@ def load_counterfact_benchmark(
         "neighborhood_items": neighborhood_items,
         "generation_prompts": generation_prompts,
         "cal_stored_prompts": cal_stored_prompts,
+        "cal_stored_rels": cal_stored_rels,
+        "cal_stored_template_ids": cal_stored_template_ids,
         "cal_unstored_prompts": cal_unstored_prompts,
+        "cal_unstored_rels": cal_unstored_rels,
+        "cal_unstored_template_ids": cal_unstored_template_ids,
         "cal_in_db_prompts": cal_in_db_prompts,
         "null_anchor_prompts": null_anchor_prompts,
         "l_cal_texts": l_cal_texts,
@@ -976,6 +1272,19 @@ def audit_realworld_disjointness(ds: Dict[str, Any]) -> Dict[str, Any]:
         if _subject_mentioned(it.prompt, in_s | ood_s, forbidden_pats):
             nb_subj_leaks += 1
 
+    # Verify zero exact lowercased template string overlap between cal_qa_list and TRAIN/EVAL templates
+    tmpl_overlaps = 0
+    for r in stored_r | unstored_r:
+        t_info = _get_rel_template(r)
+        forb = {
+            str(t_info[k]).strip().lower()
+            for k in ("train_qa", "train_cloze", "eval_qa_clean", "eval_cloze_clean")
+            if k in t_info
+        }
+        for c_tmpl in t_info.get("cal_qa_list", [t_info.get("cal_qa", "")]):
+            if str(c_tmpl).strip().lower() in forb:
+                tmpl_overlaps += 1
+
     res = {
         "in_db_vs_ood_subject_overlap": len(in_s & ood_s),
         "in_db_vs_neighborhood_subject_overlap": len(in_s & nb_s),
@@ -990,6 +1299,7 @@ def audit_realworld_disjointness(ds: Dict[str, Any]) -> Dict[str, Any]:
         "train_vs_cal_prompt_overlap": len(tr_p & ca_p),
         "train_vs_eval_prompt_overlap": len(tr_p & ev_p),
         "cal_vs_eval_prompt_overlap": len(ca_p & ev_p),
+        "cal_template_vs_train_eval_overlap": tmpl_overlaps,
     }
     res["all_clean"] = all(v == 0 for v in res.values())
     return res

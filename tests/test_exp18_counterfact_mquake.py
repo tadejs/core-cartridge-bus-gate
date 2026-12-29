@@ -420,3 +420,61 @@ def test_exp18_cli_help_and_toy_cpu_e2e(tmp_path: Path) -> None:
         assert mq_rep["arms"][name]["param_restore_diff"] == 0.0
         assert mq_rep["arms"][name]["logit_restore_diff"] == 0.0
     assert "trace_examples" in mq_rep["arms"]["ccbg_decomposer_bus"]
+
+
+def test_realworld_cal_multi_template_disjointness_and_slda_gate() -> None:
+    from ccbg.bus_controller import _select_realworld_mid_band
+    from ccbg.realworld_benchmarks import COUNTERFACT_REL_TEMPLATES
+    from scripts.run_exp18_counterfact_mquake import _fit_real_schema_preband_gate
+
+    assert _select_realworld_mid_band(24) == [6, 7, 8, 9, 10]
+    assert _select_realworld_mid_band(28) == [7, 8, 9, 10, 11]
+
+    for rel_id, info in COUNTERFACT_REL_TEMPLATES.items():
+        cal_list = info.get("cal_qa_list")
+        assert isinstance(cal_list, list) and len(cal_list) == 5, f"{rel_id} missing 5 cal_qa_list templates"
+        assert cal_list[0] == info["cal_qa"], f"{rel_id} cal_qa_list[0] != cal_qa"
+        forb = {info[k].strip().lower() for k in ("train_qa", "train_cloze", "eval_qa_clean", "eval_cloze_clean")}
+        for tmpl in cal_list:
+            assert tmpl.strip().lower() not in forb, f"{rel_id} template leaked: {tmpl!r}"
+
+    cf_ds = load_counterfact_benchmark(
+        n_facts=24, n_stored_rels=6, n_ood=8, n_unstored_rel=8, n_neighborhood=8, n_generation=8, seed=42
+    )
+    audit = audit_realworld_disjointness(cf_ds)
+    assert audit["all_clean"] is True
+    assert audit["cal_template_vs_train_eval_overlap"] == 0
+    assert len(cf_ds["cal_stored_prompts"]) == len(cf_ds["cal_stored_rels"]) == len(cf_ds["cal_stored_template_ids"])
+    assert len(cf_ds["cal_unstored_prompts"]) == len(cf_ds["cal_unstored_rels"]) == len(cf_ds["cal_unstored_template_ids"])
+    assert len(set(cf_ds["cal_stored_template_ids"])) == 5
+
+    # Verify legacy 6-arg _fit_real_schema_preband_gate fallback still works
+    model, tok = _make_gen_toy(seed=11, vocab_size=128, n_layers=6, d=16, d_ff=32)
+    mid_band = _select_realworld_mid_band(6)
+    g_leg = _fit_real_schema_preband_gate(
+        model, tok, cf_ds["cal_stored_prompts"][:8], cf_ds["cal_unstored_prompts"][:8], cf_ds["cal_in_db_prompts"][:4], mid_band
+    )
+    assert g_leg.head_type == "binary"
+    assert max(g_leg.layers) < min(mid_band)
+
+    # Verify Shrinkage-LDA path activates when relation labels are provided (defaults to causal_multiscale)
+    g_slda = _fit_real_schema_preband_gate(
+        model,
+        tok,
+        cf_ds["cal_stored_prompts"][:40],
+        cf_ds["cal_unstored_prompts"][:40],
+        cf_ds["cal_in_db_prompts"][:4],
+        mid_band,
+        cal_stored_rels=cf_ds["cal_stored_rels"][:40],
+        cal_unstored_rels=cf_ds["cal_unstored_rels"][:40],
+        cal_stored_template_ids=cf_ds["cal_stored_template_ids"][:40],
+        cal_unstored_template_ids=cf_ds["cal_unstored_template_ids"][:40],
+        cal_prose_texts=cf_ds["l_cal_texts"][:8],
+    )
+    assert g_slda.head_type == "slda_margin"
+    assert g_slda.pooling == "causal_multiscale"
+    assert g_slda.causal_windows == (8, 12, 16)
+    assert max(g_slda.layers) < min(mid_band)
+    assert g_slda.slda_neg_cents is not None and len(g_slda.slda_neg_cents) > 0
+    assert np.isfinite(g_slda.tau_g_logit)
+    assert g_slda.size_bytes_fp16 > 0

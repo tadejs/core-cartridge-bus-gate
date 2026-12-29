@@ -340,3 +340,274 @@ def test_gate_up_down_parallel_hooks_and_local_egress() -> None:
     for (li, pr), w_orig in w_snap.items():
         w_now = getattr(model.model.layers[li].mlp, pr).weight.detach().cpu()
         assert torch.max(torch.abs(w_now - w_orig)).item() == 0.0
+
+
+def test_find_content_span_bos_and_bos_free() -> None:
+    from ccbg.bus_controller import _find_content_span
+    from ccbg.benchmarks import wrap_qa
+
+    class _SimpleTok:
+        def __init__(self, bos_id=None):
+            self.bos_id = bos_id
+            self.vocab = {}
+            self.inv = {}
+
+        def _tid(self, w: str) -> int:
+            if w not in self.vocab:
+                i = len(self.vocab) + 10
+                self.vocab[w] = i
+                self.inv[i] = w
+            return self.vocab[w]
+
+        def encode(self, text: str, add_special_tokens: bool = True):
+            parts = text.replace("\n", " \n ").split(" ")
+            ids = [self._tid(p) for p in parts if p]
+            if add_special_tokens and self.bos_id is not None:
+                ids = [self.bos_id] + ids
+            return ids
+
+        def decode(self, ids, skip_special_tokens: bool = False):
+            return " ".join(self.inv.get(int(i), "") for i in ids)
+
+    prompt = wrap_qa("Which city is Paris near?")
+    for bos in (None, 1):
+        t = _SimpleTok(bos_id=bos)
+        seq = t.encode(prompt, add_special_tokens=True)
+        c0, c1 = _find_content_span(t, prompt, seq)
+        assert 0 <= c0 < c1 <= len(seq)
+        span_txt = t.decode(seq[c0:c1])
+        assert "Question:" not in span_txt
+        assert "Answer:" not in span_txt
+        assert "Paris" in span_txt
+
+
+def test_slda_preband_gate_1pass_parity_and_egress_hook() -> None:
+    from ccbg.bus_controller import _find_content_span, fit_slda_preband_ingress_gate
+    from ccbg.benchmarks import wrap_qa
+
+    torch.manual_seed(13)
+    d, d_ff = 16, 32
+    model = _MockCausalLM(vocab_size=128, n_layers=6, d=d, d_ff=d_ff)
+    tok = _MockTokenizer()
+    mid_band = [3, 4]
+    pos_p = [
+        wrap_qa("In what city was Alpha born?"),
+        wrap_qa("Identify the birthplace of Beta."),
+        wrap_qa("Which city hosted Gamma's birth?"),
+        wrap_qa("What sport does Alpha play?"),
+        wrap_qa("Identify the sport of Beta."),
+        wrap_qa("Which athletic sport defines Gamma?"),
+    ]
+    pos_r = ["P19", "P19", "P19", "P641", "P641", "P641"]
+    pos_t = [0, 1, 2, 0, 1, 2]
+    neg_p = [
+        wrap_qa("In what location did Alpha die?"),
+        wrap_qa("Identify where Beta passed away."),
+        wrap_qa("Which place was Gamma's death?"),
+        wrap_qa("Who employs Alpha today?"),
+        wrap_qa("Identify the employer of Beta."),
+        wrap_qa("Which firm employs Gamma?"),
+    ]
+    neg_r = ["P20", "P20", "P20", "P108", "P108", "P108"]
+    neg_t = [0, 1, 2, 0, 1, 2]
+
+    gate = fit_slda_preband_ingress_gate(
+        model, tok, pos_p, pos_r, neg_p, neg_r, mid_band,
+        cal_stored_template_ids=pos_t, cal_unstored_template_ids=neg_t,
+        pooling="mean_content", lam=0.3, beta=0.5, batch_size=2,
+    )
+    assert gate.head_type == "slda_margin"
+    assert max(gate.layers) < min(mid_band)
+    assert gate.size_bytes_fp16 > 0
+
+    test_prompts = [pos_p[0], neg_p[1]]
+    lg_prompt, pr_prompt = gate.score_prompts(model, tok, test_prompts, batch_size=2, use_tau=True)
+
+    # Compare 1-pass hidden-tensor hook scoring inside extract_local_egress_features
+    cart = DBCartridge(
+        name="slda_test",
+        method="value_kl_mlp_db",
+        layers=mid_band,
+        deltas={li: torch.randn(d, d_ff) * 0.01 for li in mid_band},
+        metadata={
+            "K_train": {li: torch.randn(d_ff, 3) for li in mid_band},
+            "a_anchor_mean": {li: torch.zeros(d_ff) for li in mid_band},
+        },
+    )
+    lf = extract_local_egress_features(
+        model, tok, cart, test_prompts, batch_size=2, ingress_gate=gate, apply_ingress_scale=True
+    )
+    assert np.max(np.abs(lf["g_rel_logit"] - lg_prompt)) < 1e-4
+    assert np.max(np.abs(lf["g_rel"] - pr_prompt)) < 1e-4
+
+
+def test_causal_window_and_ema_strict_causality_and_1pass_parity() -> None:
+    from ccbg.bus_controller import fit_slda_preband_ingress_gate
+    from ccbg.benchmarks import wrap_qa
+
+    torch.manual_seed(17)
+    d, d_ff = 16, 32
+    model = _MockCausalLM(vocab_size=128, n_layers=6, d=d, d_ff=d_ff)
+    tok = _MockTokenizer()
+    mid_band = [3, 4]
+    pos_p = [
+        wrap_qa("In what city was Alpha born?"),
+        wrap_qa("Identify the birthplace of Beta."),
+        wrap_qa("What sport does Alpha play?"),
+        wrap_qa("Identify the sport of Beta."),
+    ]
+    pos_r = ["P19", "P19", "P641", "P641"]
+    pos_t = [0, 1, 0, 1]
+    neg_p = [
+        wrap_qa("In what location did Alpha die?"),
+        wrap_qa("Identify where Beta passed away."),
+        wrap_qa("Who employs Alpha today?"),
+        wrap_qa("Identify the employer of Beta."),
+    ]
+    neg_r = ["P20", "P20", "P108", "P108"]
+    neg_t = [0, 1, 0, 1]
+
+    cart = DBCartridge(
+        name="causal_test",
+        method="value_kl_mlp_db",
+        layers=mid_band,
+        deltas={li: torch.randn(d, d_ff) * 0.01 for li in mid_band},
+        metadata={
+            "K_train": {li: torch.randn(d_ff, 3) for li in mid_band},
+            "a_anchor_mean": {li: torch.zeros(d_ff) for li in mid_band},
+        },
+    )
+
+    test_prompts = [
+        "Some unrelated preamble about weather and poetry before asking: In what city was Alpha born?",
+        "Another totally unrelated paragraph about sorting algorithms and databases.",
+    ]
+
+    for mode in ("causal_window", "causal_ema"):
+        gate = fit_slda_preband_ingress_gate(
+            model, tok, pos_p, pos_r, neg_p, neg_r, mid_band,
+            cal_stored_template_ids=pos_t, cal_unstored_template_ids=neg_t,
+            pooling=mode, causal_window=6, causal_ema_alpha=0.25, batch_size=2,
+        )
+        assert gate.pooling == mode
+        lg_p, pr_p = gate.score_prompts(model, tok, test_prompts, batch_size=2, use_tau=True)
+        lf = extract_local_egress_features(
+            model, tok, cart, test_prompts, batch_size=2, ingress_gate=gate, apply_ingress_scale=True
+        )
+        assert np.max(np.abs(lf["g_rel_logit"] - lg_p)) < 1e-4
+        assert np.max(np.abs(lf["g_rel"] - pr_p)) < 1e-4
+
+        # Strict causal invariance + per-token locality
+        h1 = torch.randn(1, 14, d)
+        h2 = h1.clone()
+        h2[:, 8:, :] += 5.0  # mutate strictly future tokens > t=7
+        lg1, pr1 = gate.score_hidden_tensor(h1, use_tau=True)
+        lg2, pr2 = gate.score_hidden_tensor(h2, use_tau=True)
+        assert lg1.shape == (1, 14) and pr1.shape == (1, 14)
+        assert torch.max(torch.abs(lg1[:, :8] - lg2[:, :8])).item() == 0.0
+        assert torch.max(torch.abs(pr1[:, :8] - pr2[:, :8])).item() == 0.0
+        # Future tokens MUST diverge from prefix tokens (per-token, not broadcast!)
+        assert torch.max(torch.abs(lg1[:, :8] - lg1[:, 8:].mean(dim=1, keepdim=True))).item() > 1e-4
+
+
+def test_causal_multiscale_strict_causality_and_1pass_parity() -> None:
+    from ccbg.bus_controller import fit_slda_preband_ingress_gate
+    from ccbg.benchmarks import wrap_qa
+
+    torch.manual_seed(23)
+    d, d_ff = 16, 32
+    model = _MockCausalLM(vocab_size=128, n_layers=6, d=d, d_ff=d_ff)
+    tok = _MockTokenizer()
+    mid_band = [3, 4]
+    pos_p = [
+        wrap_qa("In what city was Alpha born?"),
+        wrap_qa("Identify the birthplace of Beta."),
+        wrap_qa("What sport does Alpha play?"),
+        wrap_qa("Identify the sport of Beta."),
+    ]
+    pos_r = ["P19", "P19", "P641", "P641"]
+    pos_t = [0, 1, 0, 1]
+    neg_p = [
+        wrap_qa("In what location did Alpha die?"),
+        wrap_qa("Identify where Beta passed away."),
+        wrap_qa("Who employs Alpha today?"),
+        wrap_qa("Identify the employer of Beta."),
+    ]
+    neg_r = ["P20", "P20", "P108", "P108"]
+    neg_t = [0, 1, 0, 1]
+    prose_texts = [
+        "Sorting algorithms organize items efficiently across arrays and linked lists in computer science.",
+        "Modern architecture balances daylight, ventilation, and structural durability across public spaces.",
+        "Roasted seasonal vegetables with olive oil and thyme pair cleanly with whole grains.",
+        "Climate summaries track seasonal temperature anomalies across multiple decades of observation.",
+    ]
+
+    cart = DBCartridge(
+        name="causal_ms_test",
+        method="value_kl_mlp_db",
+        layers=mid_band,
+        deltas={li: torch.randn(d, d_ff) * 0.01 for li in mid_band},
+        metadata={
+            "K_train": {li: torch.randn(d_ff, 3) for li in mid_band},
+            "a_anchor_mean": {li: torch.zeros(d_ff) for li in mid_band},
+        },
+    )
+    test_prompts = [
+        "Some unrelated preamble about weather and poetry before asking: In what city was Alpha born?",
+        "Another totally unrelated paragraph about sorting algorithms and databases.",
+    ]
+
+    for prose_arg in (prose_texts, None):
+        gate = fit_slda_preband_ingress_gate(
+            model, tok, pos_p, pos_r, neg_p, neg_r, mid_band,
+            cal_stored_template_ids=pos_t,
+            cal_unstored_template_ids=neg_t,
+            cal_prose_texts=prose_arg,
+            pooling="causal_multiscale",
+            causal_windows=(8, 12, 16),
+            prose_k=4,
+            tau_mode="youden",
+            batch_size=2,
+        )
+        assert gate.head_type == "slda_margin"
+        assert gate.pooling == "causal_multiscale"
+        assert gate.causal_windows == (8, 12, 16)
+        assert max(gate.layers) < min(mid_band)
+        assert np.isfinite(gate.tau_g_logit)
+        assert gate.slda_neg_cents is not None and len(gate.slda_neg_cents) > 0
+
+        # Check 1-pass parity for BOTH use_tau=False and use_tau=True
+        for use_tau in (False, True):
+            lg_p, pr_p = gate.score_prompts(model, tok, test_prompts, batch_size=2, use_tau=use_tau)
+            for i, p in enumerate(test_prompts):
+                ids = tok.encode(p, return_tensors="pt", add_special_tokens=True)
+                cap = {}
+                def _hk(_m, _i, out):
+                    t_h = out[0] if isinstance(out, tuple) else out
+                    cap["h"] = t_h.detach()
+                h = model.model.layers[gate.layers[0]].register_forward_hook(_hk)
+                try:
+                    _ = model(input_ids=ids, use_cache=False)
+                finally:
+                    h.remove()
+                lg_t, pr_t = gate.score_hidden_tensor(cap["h"], use_tau=use_tau)
+                assert abs(float(lg_t[0, -1].item()) - float(lg_p[i])) < 1e-4
+                assert abs(float(pr_t[0, -1].item()) - float(pr_p[i])) < 1e-4
+
+        # Check extract_local_egress_features parity (uses use_tau=True)
+        lg_p, pr_p = gate.score_prompts(model, tok, test_prompts, batch_size=2, use_tau=True)
+        lf = extract_local_egress_features(
+            model, tok, cart, test_prompts, batch_size=2, ingress_gate=gate, apply_ingress_scale=True
+        )
+        assert np.max(np.abs(lf["g_rel_logit"] - lg_p)) < 1e-4
+        assert np.max(np.abs(lf["g_rel"] - pr_p)) < 1e-4
+
+        # Strict causal invariance: modifying token t+1 must change [:, :t+1] by EXACTLY 0.0
+        h1 = torch.randn(1, 20, d)
+        h2 = h1.clone()
+        h2[:, 9:, :] += 7.5
+        lg1, pr1 = gate.score_hidden_tensor(h1, use_tau=True)
+        lg2, pr2 = gate.score_hidden_tensor(h2, use_tau=True)
+        assert lg1.shape == (1, 20) and pr1.shape == (1, 20)
+        assert torch.max(torch.abs(lg1[:, :9] - lg2[:, :9])).item() == 0.0
+        assert torch.max(torch.abs(pr1[:, :9] - pr2[:, :9])).item() == 0.0

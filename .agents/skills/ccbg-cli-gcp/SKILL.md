@@ -57,6 +57,7 @@ python3 -m ccbg
   - `--max-runtime-minutes` (default `30`): native GCE `--max-run-duration` (`DELETE`) + in-guest `timeout` + `poweroff` after completion.
   - `--max-run-usd` (default `1.00`): refuses launch if `hourly_est * (max_runtime_minutes / 60) > max_run_usd`.
   - `--budget-usd` (default `10.00`): cumulative credit cap tracked in `gs://<bucket>/spend_ledger.json`.
+  - **Reporting preference**: Do **not** mention per-run costs or running ledger totals in user updates while cumulative spend is below the `$10.00` cap — only report spend when it approaches/reaches the cap or when the user explicitly asks.
   - Attached runs always attempt VM deletion in `finally:` and record estimated spend.
 
 ## 4. Common Recipes

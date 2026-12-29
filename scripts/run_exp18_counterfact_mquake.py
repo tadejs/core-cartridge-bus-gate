@@ -69,8 +69,10 @@ from ccbg.bus_controller import (
     _extract_hidden_states,
     _generate_text,
     _select_mid_band,
+    _select_realworld_mid_band,
     extract_local_egress_features,
     fit_local_midband_egress,
+    fit_slda_preband_ingress_gate,
 )
 from ccbg.decomposer import (
     CoreQueryDecomposer,
@@ -236,12 +238,50 @@ def _fit_real_schema_preband_gate(
     cal_in_db_prompts: Sequence[str],
     mid_band: Sequence[int],
     *,
+    cal_stored_rels: Optional[Sequence[str]] = None,
+    cal_unstored_rels: Optional[Sequence[str]] = None,
+    cal_stored_template_ids: Optional[Sequence[int]] = None,
+    cal_unstored_template_ids: Optional[Sequence[int]] = None,
+    cal_prose_texts: Optional[Sequence[str]] = None,
     c_reg: float = 0.25,
     gate_temp: float = 3.0,
     cal_tpr_target: float = 0.95,
-    batch_size: int = 8,
+    slda_lam: float = 0.3,
+    slda_beta: float = 0.5,
+    pooling: str = "causal_multiscale",
+    batch_size: int = 16,
 ) -> PreBandIngressGate:
-    """Fit `PreBandIngressGate` strictly on real-schema CAL prompts (zero EVAL leakage!)."""
+    """Fit `PreBandIngressGate` strictly on real-schema CAL prompts (zero EVAL leakage!).
+
+    Uses closed-form Shrinkage-LDA (`slda_margin`) with `causal_multiscale` per-token pooling
+    when relation labels are supplied; preserves the legacy binary LogReg fallback otherwise.
+    """
+    if (
+        cal_stored_rels
+        and cal_unstored_rels
+        and len(cal_stored_rels) == len(cal_stored_prompts)
+        and len(cal_unstored_rels) == len(cal_unstored_prompts)
+        and len(set(cal_stored_rels)) >= 1
+    ):
+        return fit_slda_preband_ingress_gate(
+            model,
+            tok,
+            cal_stored_prompts,
+            cal_stored_rels,
+            cal_unstored_prompts,
+            cal_unstored_rels,
+            mid_band,
+            cal_stored_template_ids=cal_stored_template_ids,
+            cal_unstored_template_ids=cal_unstored_template_ids,
+            cal_prose_texts=cal_prose_texts,
+            pooling=pooling,  # type: ignore[arg-type]
+            lam=slda_lam,
+            beta=slda_beta,
+            gate_temp=gate_temp,
+            cal_tpr_target=cal_tpr_target,
+            batch_size=max(batch_size, 16),
+        )
+
     layer_pre = max(0, int(min(mid_band)) - 1)
     layers = [layer_pre]
 
@@ -720,47 +760,94 @@ def _stress_test_ingress_gate(
     lg_pos_r, _ = ingress_gate.score_prompts(model, tok, pos_raw, batch_size=8, use_tau=True)
     lg_neg_c, _ = ingress_gate.score_prompts(model, tok, neg_clean, batch_size=8, use_tau=True)
     lg_neg_a, _ = ingress_gate.score_prompts(model, tok, neg_adv, batch_size=8, use_tau=True)
+    prose_texts = list(ds.get("l_eval_texts") or [])
+    lg_neg_p = (
+        ingress_gate.score_prompts(model, tok, prose_texts, batch_size=8, use_tau=True)[0]
+        if prose_texts
+        else np.zeros((0,), dtype=np.float32)
+    )
 
     tau = float(ingress_gate.tau_g_logit)
     all_neg = np.concatenate([lg_neg_c, lg_neg_a]) if (len(lg_neg_c) or len(lg_neg_a)) else np.zeros((0,))
     auroc_clean = _safe_auroc(lg_neg_c, lg_pos_c)
     auroc_all = _safe_auroc(all_neg, lg_pos_c)
+    auroc_raw = _safe_auroc(lg_neg_c, lg_pos_r)
+    auroc_prose = _safe_auroc(lg_neg_p, lg_pos_c) if len(lg_neg_p) else float("nan")
 
-    # Measure ΔKL on unstored relation prompts when cartridge is gated by `g_rel_pre`
+    # Measure ΔKL on unstored relation & prose prompts when cartridge is gated by `g_rel_pre`
     sp_ids = get_special_token_ids(tok, vocab_size=int(model.config.vocab_size))
     unstored_all = neg_clean + neg_adv
-    dkl_unstored = 0.0
-    if unstored_all:
-        ref_probs, _, _, _ = _compute_last_token_probs_and_kl(model, tok, unstored_all, None, sp_ids)
-        gate_probs = (1.0 / (1.0 + np.exp(-np.clip(ingress_gate.gate_temp * (all_neg - tau), -30.0, 30.0))))
+    prose_dkl_prompts = prose_texts[:24]
+    is_per_tok = str(getattr(ingress_gate, "pooling", "last_token")) in (
+        "causal_window", "causal_ema", "causal_multiscale"
+    )
+
+    def _measure_dkl(prompts_seq: Sequence[str], flat_logits: Optional[np.ndarray]) -> float:
+        if not prompts_seq:
+            return 0.0
+        ref_probs, _, _, _ = _compute_last_token_probs_and_kl(model, tok, prompts_seq, None, sp_ids)
         dkls: List[float] = []
-        for i, p in enumerate(unstored_all):
-            gamma = float(gate_probs[i])
-            if gamma < 1e-4:
-                dkls.append(0.0)
-                continue
-            handles, _ = _build_parallel_delta_hooks(model, cartridge, scale_fn=lambda _li, _a, _g=gamma: _g)
-            try:
-                _, d_arr, _, _ = _compute_last_token_probs_and_kl(model, tok, [p], [ref_probs[i]], sp_ids)
-            finally:
-                for h in handles:
-                    h.remove()
-            dkls.append(float(d_arr[0]))
-        dkl_unstored = float(np.mean(dkls))
+        if is_per_tok:
+            all_layers = get_transformer_layers(model)
+            pre_li = int(ingress_gate.layers[0])
+            for i, p in enumerate(prompts_seq):
+                g_buf: Dict[str, torch.Tensor] = {}
+
+                def _pre_hk(_m: Any, _i: Any, out: Any) -> None:
+                    t_h = out[0] if isinstance(out, tuple) else out
+                    _, pr_t = ingress_gate.score_hidden_tensor(t_h, use_tau=True)
+                    g_buf["p"] = pr_t.detach()
+
+                h_pre = all_layers[pre_li].register_forward_hook(_pre_hk)
+                d_handles, _ = _build_parallel_delta_hooks(
+                    model, cartridge, scale_fn=lambda _li, _a: g_buf["p"]
+                )
+                try:
+                    _, d_arr, _, _ = _compute_last_token_probs_and_kl(model, tok, [p], [ref_probs[i]], sp_ids)
+                finally:
+                    h_pre.remove()
+                    for dh in d_handles:
+                        dh.remove()
+                dkls.append(float(d_arr[0]))
+        else:
+            assert flat_logits is not None
+            gate_probs = 1.0 / (1.0 + np.exp(-np.clip(ingress_gate.gate_temp * (flat_logits - tau), -30.0, 30.0)))
+            for i, p in enumerate(prompts_seq):
+                gamma = float(gate_probs[i])
+                if gamma < 1e-4:
+                    dkls.append(0.0)
+                    continue
+                handles, _ = _build_parallel_delta_hooks(model, cartridge, scale_fn=lambda _li, _a, _g=gamma: _g)
+                try:
+                    _, d_arr, _, _ = _compute_last_token_probs_and_kl(model, tok, [p], [ref_probs[i]], sp_ids)
+                finally:
+                    for h in handles:
+                        h.remove()
+                dkls.append(float(d_arr[0]))
+        return float(np.mean(dkls))
+
+    dkl_unstored = _measure_dkl(unstored_all, all_neg if unstored_all else None)
+    dkl_prose = _measure_dkl(prose_dkl_prompts, lg_neg_p[: len(prose_dkl_prompts)] if len(prose_dkl_prompts) else None)
 
     return {
         "layer_pre": int(ingress_gate.layers[0]),
+        "head_type": str(getattr(ingress_gate, "head_type", "binary")),
+        "pooling": str(getattr(ingress_gate, "pooling", "last_token")),
         "tau_g_logit": round(tau, 4),
         "train_auroc": float(ingress_gate.train_auroc),
         "cal_tpr": float(ingress_gate.cal_tpr),
         "cal_tnr": float(ingress_gate.cal_tnr),
         "eval_auroc_clean": round(auroc_clean, 4),
         "eval_auroc_with_adv": round(auroc_all, 4),
+        "eval_auroc_raw": round(auroc_raw, 4),
+        "eval_auroc_prose": round(auroc_prose, 4) if math.isfinite(auroc_prose) else None,
         "stored_pass_rate_clean": round(float(np.mean(lg_pos_c >= tau)) if len(lg_pos_c) else 0.0, 4),
         "stored_pass_rate_raw": round(float(np.mean(lg_pos_r >= tau)) if len(lg_pos_r) else 0.0, 4),
         "unstored_bleed_rate": round(float(np.mean(lg_neg_c >= tau)) if len(lg_neg_c) else 0.0, 4),
         "adv_lexical_overlap_bleed_rate": round(float(np.mean(lg_neg_a >= tau)) if len(lg_neg_a) else 0.0, 4),
+        "prose_bleed_rate": round(float(np.mean(lg_neg_p >= tau)) if len(lg_neg_p) else 0.0, 4),
         "delta_kl_unstored": round(dkl_unstored, 6),
+        "delta_kl_prose": round(dkl_prose, 6),
         "size_bytes_fp16": int(ingress_gate.size_bytes_fp16),
     }
 
@@ -777,7 +864,8 @@ def run_counterfact_exp18(
     dataset_override: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     layers = get_transformer_layers(model)
-    mid_band = _select_mid_band(len(layers))
+    band_mode = str(getattr(args, "band_mode", "realworld"))
+    mid_band = _select_realworld_mid_band(len(layers)) if band_mode == "realworld" else _select_mid_band(len(layers))
     cf_sizes = [int(x.strip()) for x in str(args.cf_sizes).split(",") if x.strip()]
     mlp_projs = [x.strip() for x in str(args.mlp_projs).split(",") if x.strip()]
 
@@ -819,6 +907,12 @@ def run_counterfact_exp18(
             ds["cal_unstored_prompts"],
             ds["cal_in_db_prompts"],
             mid_band,
+            cal_stored_rels=ds.get("cal_stored_rels"),
+            cal_unstored_rels=ds.get("cal_unstored_rels"),
+            cal_stored_template_ids=ds.get("cal_stored_template_ids"),
+            cal_unstored_template_ids=ds.get("cal_unstored_template_ids"),
+            cal_prose_texts=ds.get("l_cal_texts"),
+            pooling=str(getattr(args, "ingress_pooling", "causal_multiscale")),
         )
 
         anchors = list(ds["l_cal_texts"])
@@ -1347,6 +1441,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p.add_argument("--cf-sizes", default="100,500")
     p.add_argument("--cf-eval-n", type=int, default=48)
     p.add_argument("--cf-n-stored-rels", type=int, default=24)
+    p.add_argument("--band-mode", choices=("realworld", "legacy"), default="realworld")
+    p.add_argument(
+        "--ingress-pooling",
+        choices=("causal_multiscale", "mean_content", "causal_window", "causal_ema"),
+        default="causal_multiscale",
+    )
     p.add_argument("--mlp-projs", default="down_only,gate_up_down")
     p.add_argument("--rank-down", type=int, default=18)
     p.add_argument("--rank-gud", type=int, default=6)
