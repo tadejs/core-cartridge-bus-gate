@@ -20,7 +20,7 @@
 
 ## 3. Iteration & Failure Log
 1. **Exp03 (Initial Failure):** `T1 kv_ridge` bound keys at trailing `"is"` (`v/9 × 0.5`) — harmless (`ppl×=1.00`) but stuck at chance (`atom=0.333/0.292`). `T2 mlp_db` trained all template tokens without KL anchor (`ppl×=1484–9617×`, unigram bias `FLIP=0.000`).
-2. **Exp03b (Fixes + Bug Caught Later):** Subject-token MEMIT (`T1b`, zero-SGD, `scale=2.0`) lifted atomic recall to `0.542–0.625` (`ppl×=1.00–1.05`). Value-masked KL-anchored `T2b_valKL` hit **`0.958/0.833`** (`L04–08`, `ppl×=1.00`) and **`1.000/0.792`** (`L14–18`). *(Important bug caught by Carbon audit: `a_ids[:, :48]` left-truncated `R_cal` KL anchors, causing `R_eval` to dip `0.833 → 0.556` on `0.5B`; fixed in `rcore/operators.py`!)*
+2. **Exp03b (Fixes + Bug Caught Later):** Subject-token MEMIT (`T1b`, zero-SGD, `scale=2.0`) lifted atomic recall to `0.542–0.625` (`ppl×=1.00–1.05`). Value-masked KL-anchored `T2b_valKL` hit **`0.958/0.833`** (`L04–08`, `ppl×=1.00`) and **`1.000/0.792`** (`L14–18`). *(Important bug caught by Carbon audit: `a_ids[:, :48]` left-truncated `R_cal` KL anchors, causing `R_eval` to dip `0.833 → 0.556` on `0.5B`; fixed in `ccbg/operators.py`!)*
 3. **Exp03c → Exp03d (Prompt-Floor Catch):** `\nAnswer:` + lowercase candidate scoring scored only `0.333` even with *gold facts in context* (`silver=-9.59, bronze=-9.14`). Natural completion triggers (`"Therefore, {ent} uses"`) fixed the floor.
 
 ## 4. Verified Results

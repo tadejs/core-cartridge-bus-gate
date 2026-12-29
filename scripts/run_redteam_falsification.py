@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """STEP 1: Unpatched Adversarial Red-Team Falsification Probes (before any fixes!).
 
-Runs against the CURRENT unpatched rcore implementation on both models to measure
+Runs against the CURRENT unpatched ccbg implementation on both models to measure
 objectively what breaks:
   1. Unseen IN_DB Paraphrases (24 items) -> recall + Axis2Gate answer rate.
   2. KNOWN_ENT_UNSTORED_REL (24 items)   -> false-answer rate, s_key, g_top1, c_DB.

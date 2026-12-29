@@ -1027,7 +1027,7 @@ def cmd_push(args: argparse.Namespace, backend: DriveBackend) -> int:
     nb_id = backend.upload_file(nb_path, WORKER_NB, mime_type=COLAB_MIME)
 
     if not args.notebooks_only:
-        with tempfile.TemporaryDirectory(prefix="rcore-colab-push-") as td:
+        with tempfile.TemporaryDirectory(prefix="ccbg-colab-push-") as td:
             tar_path = Path(td) / "code.tar.gz"
             info = pack_code_tarball(tar_path, repo_root=repo_root)
             print(
@@ -1104,7 +1104,7 @@ def cmd_submit(args: argparse.Namespace, backend: DriveBackend) -> int:
     ensure_queue_layout(backend)
 
     if not args.skip_code:
-        with tempfile.TemporaryDirectory(prefix="rcore-colab-submit-") as td:
+        with tempfile.TemporaryDirectory(prefix="ccbg-colab-submit-") as td:
             tar_path = Path(td) / "code.tar.gz"
             info = pack_code_tarball(tar_path, repo_root=repo_root)
             print(

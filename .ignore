@@ -1,0 +1,9 @@
+# Ignored/frozen presentation, notebook, and archived historical material.
+site/
+paper/
+docs/social/
+colab/
+notebooks/
+reports/archive/
+docs/archive/
+scripts/archive/

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-26  
 **Target Model:** `Qwen/Qwen2.5-0.5B-Instruct` (`L_DB = [14..22]`)  
-**Code / Artifacts:** [operators.py](file:///home/tadej/workspace/reasoning-core/rcore/operators.py), [run_exp02_formalisms.py](file:///home/tadej/workspace/reasoning-core/scripts/run_exp02_formalisms.py), [exp02_formalisms_qwen25_05b.json](file:///home/tadej/workspace/reasoning-core/reports/exp02_formalisms_qwen25_05b.json)  
+**Code / Artifacts:** [operators.py](file:///home/tadej/workspace/reasoning-core/ccbg/operators.py), [run_exp02_formalisms.py](file:///home/tadej/workspace/reasoning-core/scripts/run_exp02_formalisms.py), [exp02_formalisms_qwen25_05b.json](file:///home/tadej/workspace/reasoning-core/reports/exp02_formalisms_qwen25_05b.json)  
 **Figures:** [exp02_pareto_qwen25_05b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp02_pareto_qwen25_05b.png) · [exp02_f5_qwen25_05b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp02_f5_qwen25_05b.png)
 
 ---

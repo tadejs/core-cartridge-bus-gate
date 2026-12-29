@@ -183,7 +183,7 @@ BRANCH="swarm/${SWARM_ID}/${AGENT_ID}"
 INTEGRATION_BRANCH="swarm/${SWARM_ID}/integration"
 
 if [[ -z "$WORKDIR" ]]; then
-  if [[ -f "./pyproject.toml" && -d "./rcore" ]]; then
+  if [[ -f "./pyproject.toml" && -d "./ccbg" ]]; then
     WORKDIR="$(pwd)"
   else
     WORKDIR="$(pwd)/reasoning-core"

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-26  
 **Target Model:** `Qwen/Qwen2.5-0.5B-Instruct` (`494M`, `24L`, `d=896`, `d_ff=4864`, GQA `14/2`)  
-**Code / Artifacts:** [benchmarks.py](file:///home/tadej/workspace/reasoning-core/rcore/benchmarks.py), [atlas.py](file:///home/tadej/workspace/reasoning-core/rcore/atlas.py), [run_exp01_atlas.py](file:///home/tadej/workspace/reasoning-core/scripts/run_exp01_atlas.py), [exp01_atlas_qwen25_05b.json](file:///home/tadej/workspace/reasoning-core/reports/exp01_atlas_qwen25_05b.json)  
+**Code / Artifacts:** [benchmarks.py](file:///home/tadej/workspace/reasoning-core/ccbg/benchmarks.py), [atlas.py](file:///home/tadej/workspace/reasoning-core/ccbg/atlas.py), [run_exp01_atlas.py](file:///home/tadej/workspace/reasoning-core/scripts/run_exp01_atlas.py), [exp01_atlas_qwen25_05b.json](file:///home/tadej/workspace/reasoning-core/reports/exp01_atlas_qwen25_05b.json)  
 **Figures:** [exp01_atlas_qwen25_05b.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp01_atlas_qwen25_05b.png) · [exp01_atlas_qwen25_05b_overlap.png](file:///home/tadej/workspace/reasoning-core/reports/figures/exp01_atlas_qwen25_05b_overlap.png)
 
 ---

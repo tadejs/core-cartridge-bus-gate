@@ -279,10 +279,10 @@ CUDA_VISIBLE_DEVICES="" .venv/bin/python -m pytest tests/ -q
 
 ## 7. `HF_HOME` & Disk Cache Hygiene
 
-[`rcore/env.py`](../rcore/env.py) resolves cache directories cleanly across heterogeneous hosts:
+[`ccbg/env.py`](../ccbg/env.py) resolves cache directories cleanly across heterogeneous hosts:
 
-1. If `HF_HOME` is explicitly exported in the environment, `rcore/env.py` respects it verbatim (it will **not** overwrite it).
-2. Otherwise, `rcore/env.py` derives `HF_HOME = <RCORE_CACHE_ROOT>/hf`, where `RCORE_CACHE_ROOT` checks:
+1. If `HF_HOME` is explicitly exported in the environment, `ccbg/env.py` respects it verbatim (it will **not** overwrite it).
+2. Otherwise, `ccbg/env.py` derives `HF_HOME = <RCORE_CACHE_ROOT>/hf`, where `RCORE_CACHE_ROOT` checks:
    - `os.environ["RCORE_CACHE_ROOT"]` if set,
    - `/mnt/storage/tadej/reasoning-core-cache` if present/writable (coordinator workstation, where `/` has `< 8 GB` free),
    - `${XDG_CACHE_HOME:-$HOME/.cache}/reasoning-core` on all other Linux/macOS hosts.
@@ -307,4 +307,4 @@ export HF_TOKEN="hf_..."
 - **`401 Authentication required for /mcp`:** Non-loopback requests require either `/mcp/t/<SWARM_TOKEN>` or `Authorization: Bearer <SWARM_TOKEN>`. Re-run `join_swarm_worker.sh` or verify `SWARM_TOKEN` matches a registered agent.
 - **Merger says `Merge failed for <sha>`:** You called `subtask_submit` before pushing to the coordinator repo. Run `git push origin HEAD:refs/heads/swarm/reasoning-core-blb-v3/<agent_id>` and re-submit.
 - **Tailscale connection timeout:** Verify `tailscale status` shows `100.125.221.19` online and test `curl -v http://100.125.221.19:8787/health`.
-- **macOS MPS float64 error:** PyTorch MPS does not support `float64`; `rcore` uses `float32`/`bfloat16` tensors on device and `numpy` on CPU. If a third-party op lacks MPS kernels, set `PYTORCH_ENABLE_MPS_FALLBACK=1`.
+- **macOS MPS float64 error:** PyTorch MPS does not support `float64`; `ccbg` uses `float32`/`bfloat16` tensors on device and `numpy` on CPU. If a third-party op lacks MPS kernels, set `PYTORCH_ENABLE_MPS_FALLBACK=1`.
