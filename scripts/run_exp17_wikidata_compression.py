@@ -786,17 +786,27 @@ def extract_s_key_cos_max(
     prompts: Sequence[str],
     *,
     batch_size: int = 16,
+    egress_cos_mode: str = "first_layer_1pass",
 ) -> np.ndarray:
-    """Zero-oracle 1-pass `max_t max_k cos(u_t - a_mean, K_k - a_mean)` averaged across db_layers."""
+    """Zero-oracle 1-pass `max_t max_k cos(u_t - a_mean, K_k - a_mean)`.
+
+    When `egress_cos_mode == "first_layer_1pass"` (default), taps ONLY `min(db_layers)` where
+    the residual stream is bit-for-bit identical to unmounted `M_base` inside a single mounted
+    forward pass. When `"unmounted_band"`, averages across all `db_layers` (requires unmounted
+    capture when band length > 1).
+    """
+    if egress_cos_mode not in ("first_layer_1pass", "unmounted_band"):
+        raise ValueError(f"Unknown egress_cos_mode: {egress_cos_mode!r}")
     all_layers = get_transformer_layers(model)
     dev = get_model_device(model)
     db_layers = sorted(cartridge.layers)
+    tap_layers = [min(db_layers)] if egress_cos_mode == "first_layer_1pass" else list(db_layers)
     pad_id = tok.pad_token_id if getattr(tok, "pad_token_id", None) is not None else 0
     k_raw = cartridge.metadata.get("K_train", {})
     m_raw = cartridge.metadata.get("a_anchor_mean", {})
     k_map: Dict[int, torch.Tensor] = {}
     m_map: Dict[int, torch.Tensor] = {}
-    for li in db_layers:
+    for li in tap_layers:
         ldev = all_layers[li].mlp.down_proj.weight.device
         if li in k_raw:
             k_map[li] = torch.as_tensor(k_raw[li], dtype=torch.float32, device=ldev)
@@ -806,7 +816,7 @@ def extract_s_key_cos_max(
     use_mlp_u = cartridge.metadata.get("key_space") == "mlp_u"
     seqs = [tok.encode(p, add_special_tokens=True) for p in prompts]
     out_scores: List[float] = []
-    max_l = max(db_layers)
+    max_l = max(tap_layers)
 
     class _Stop(Exception):
         pass
@@ -824,7 +834,7 @@ def extract_s_key_cos_max(
 
         k_buf: Dict[int, torch.Tensor] = {}
         handles: List[Any] = []
-        for li in db_layers:
+        for li in tap_layers:
             if use_mlp_u and hasattr(all_layers[li].mlp, "up_proj"):
                 hook_mod = all_layers[li].mlp.up_proj
             elif use_mlp_u:
@@ -853,7 +863,7 @@ def extract_s_key_cos_max(
 
         for bi, slen in enumerate(lens):
             per_l: List[float] = []
-            for li in db_layers:
+            for li in tap_layers:
                 if li not in k_map or k_map[li].shape[1] == 0:
                     continue
                 kv = k_buf[li][bi, :slen, :]
@@ -1373,6 +1383,7 @@ def evaluate_wiki_mixed_bus(
     in_db_ns_facts: Sequence[Any],
     *,
     egress_cos: Optional[LocalMidBandEgress] = None,
+    egress_cos_mode: str = "first_layer_1pass",
     max_new_tokens: int = 96,
 ) -> Dict[str, Any]:
     """Evaluate `option_a_bus_hit_miss` vs `baseline_hard_abort` on 24 real Wikidata mixed prompts."""
@@ -1412,7 +1423,10 @@ def evaluate_wiki_mixed_bus(
         stock_hit = stock_val >= float(local_egress.tau_c)
 
         if egress_cos is not None:
-            sc_cos = extract_s_key_cos_max(model, tok, cartridge, [lookup_prompt], batch_size=1)
+            sc_cos = extract_s_key_cos_max(
+                model, tok, cartridge, [lookup_prompt],
+                batch_size=1, egress_cos_mode=egress_cos_mode,
+            )
             _c2a, _c2b, c_loc_cos = egress_cos.predict_components(
                 sc_cos, lf["rel_write_last"], lf["rel_write_max"], lf["vocab_margin"], lf["H_out"]
             )
@@ -1496,12 +1510,13 @@ def evaluate_wiki_mixed_bus(
         if any_miss:
             out_b = hard_abort_msg
         else:
-            out_b = _generate_text(
-                spliced, tok, it["prompt"],
-                max_new_tokens=max_new_tokens,
-                use_chat_template=True,
-                system_prompt=sys_p_base,
-            )
+            with _attach_cartridge_parallel(model, cartridge):
+                out_b = _generate_text(
+                    model, tok, it["prompt"],
+                    max_new_tokens=max_new_tokens,
+                    use_chat_template=True,
+                    system_prompt=sys_p_base,
+                )
         base_lat.append(resolve_ms + (time.perf_counter() - t_b0) * 1000.0)
 
         out_b_norm = normalize_answer(out_b.replace("\n", " "))
@@ -1578,6 +1593,7 @@ def _evaluate_run(
     seed: int = 7,
     eval_batch_size: int = 32,
     run_bus_eval: bool = False,
+    egress_cos_mode: str = "first_layer_1pass",
 ) -> Dict[str, Any]:
     n_facts = len(facts)
     unique_ent_facts: List[Dict[str, Any]] = []
@@ -1737,14 +1753,14 @@ def _evaluate_run(
     f_cal_kn = extract_local_egress_features(model, tok, cartridge, known_ent_neg_anchors, special_ids=special_ids, batch_size=ebs, ingress_gate=pre_gate, apply_ingress_scale=False)
     f_cal_f = extract_local_egress_features(model, tok, cartridge, [it.prompt for it in bench["F_cal"]], special_ids=special_ids, batch_size=ebs, ingress_gate=pre_gate, apply_ingress_scale=False)
 
-    f_in["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, eval_prompts, batch_size=ebs)
-    f_ood["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, ood_prompts, batch_size=ebs)
-    f_old["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, old_prompts, batch_size=ebs)
-    f_p5["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, pool5_prompts, batch_size=ebs)
-    f_cp["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, cal_in_prompts, batch_size=ebs)
-    f_cal_null["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, cal_null_anchors, batch_size=ebs)
-    f_cal_kn["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, known_ent_neg_anchors, batch_size=ebs)
-    f_cal_f["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, [it.prompt for it in bench["F_cal"]], batch_size=ebs)
+    f_in["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, eval_prompts, batch_size=ebs, egress_cos_mode=egress_cos_mode)
+    f_ood["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, ood_prompts, batch_size=ebs, egress_cos_mode=egress_cos_mode)
+    f_old["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, old_prompts, batch_size=ebs, egress_cos_mode=egress_cos_mode)
+    f_p5["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, pool5_prompts, batch_size=ebs, egress_cos_mode=egress_cos_mode)
+    f_cp["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, cal_in_prompts, batch_size=ebs, egress_cos_mode=egress_cos_mode)
+    f_cal_null["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, cal_null_anchors, batch_size=ebs, egress_cos_mode=egress_cos_mode)
+    f_cal_kn["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, known_ent_neg_anchors, batch_size=ebs, egress_cos_mode=egress_cos_mode)
+    f_cal_f["s_key_cos_max"] = extract_s_key_cos_max(model, tok, cartridge, [it.prompt for it in bench["F_cal"]], batch_size=ebs, egress_cos_mode=egress_cos_mode)
 
     egress_cos = fit_local_midband_egress_cos(f_cp, f_cal_null, f_cal_kn, f_cal_f)
     _, _, c_in_cos = egress_cos.predict_components(f_in["s_key_cos_max"], f_in["rel_write_last"], f_in["rel_write_max"], f_in["vocab_margin"], f_in["H_out"])
@@ -1893,7 +1909,7 @@ def _evaluate_run(
         egress_cos.tau_c = float(pareto_cos["cal_tpr_90"]["tau_c"])
         bus_eval = evaluate_wiki_mixed_bus(
             model, tok, cartridge, pre_gate, local_egress, snapshot, bench, in_db_ns_facts,
-            egress_cos=egress_cos,
+            egress_cos=egress_cos, egress_cos_mode=egress_cos_mode,
         )
 
     return {
@@ -1994,6 +2010,7 @@ def _evaluate_run(
             "fpr90_axis2_ungated_pool5": fpr90_p5_raw,
             "pareto_table": pareto_table,
             "egress_cos": {
+                "mode": egress_cos_mode,
                 "auroc_2stage_in_vs_ood": au_ood_cos_g,
                 "fpr90_ood": fpr90_ood_cos_g,
                 "auroc_2stage_in_vs_old": au_old_cos_g,
@@ -2041,6 +2058,10 @@ def _evaluate_cf_run(
 
     orig_preds_base = _batched_greedy_generate(model, tok, eval_prompts, max_new_tokens=12, batch_size=eval_batch_size)
     orig_em_base = float(np.mean([int(normalize_answer(p) == normalize_answer(g)) for p, g in zip(orig_preds_base, orig_values)]))
+    dev = get_model_device(model)
+    with torch.no_grad():
+        chk_ids = torch.tensor([tok.encode(eval_prompts[0], add_special_tokens=True)[:64]], dtype=torch.long, device=dev)
+        lg_pre = model(input_ids=chk_ids, use_cache=False).logits.float()
 
     with patch.parallel_hooks(gamma=1.0):
         cf_preds = _batched_greedy_generate(model, tok, eval_prompts, max_new_tokens=12, batch_size=eval_batch_size)
@@ -2049,6 +2070,9 @@ def _evaluate_cf_run(
 
     with patch.parallel_hooks(gamma=0.0):
         restored_preds = _batched_greedy_generate(model, tok, eval_prompts, max_new_tokens=12, batch_size=eval_batch_size)
+        with torch.no_grad():
+            lg_post = model(input_ids=chk_ids, use_cache=False).logits.float()
+    max_abs_restore_diff = float((lg_post - lg_pre).abs().max().item())
     orig_em_restored = float(np.mean([int(normalize_answer(p) == normalize_answer(g)) for p, g in zip(restored_preds, orig_values)]))
 
     cf_override_em = float(np.mean([int(normalize_answer(p) == normalize_answer(g)) for p, g in zip(cf_preds, cf_values)]))
@@ -2074,6 +2098,7 @@ def _evaluate_cf_run(
             "orig_em_base": round(orig_em_base, 4),
             "orig_em_restored": round(orig_em_restored, 4),
             "restoration_exact": abs(orig_em_restored - orig_em_base) == 0.0,
+            "max_abs_restore_diff": round(max_abs_restore_diff, 8),
         },
         "core_integrity": {
             "prose_ppl": round(ppl, 4),
@@ -2219,6 +2244,14 @@ def main() -> None:
     ap.add_argument("--dtype", type=str, default="float16", choices=("float16", "float32"), help="Backbone dtype (NEVER bfloat16 on gfx1030; use float32 if eager fp16 NaNs)")
     ap.add_argument("--attn-impl", type=str, default="eager", choices=("eager", "sdpa"), help="Attention implementation (sdpa avoids gfx1030 fp16 eager left-pad NaNs)")
     ap.add_argument("--force-bus", action="store_true", help="Force WIKI_MIXED_BUS eval on all non-CF runs")
+    ap.add_argument("--run-bus-eval", action="store_true", help="Alias for --force-bus")
+    ap.add_argument(
+        "--egress-cos-mode",
+        type=str,
+        default="first_layer_1pass",
+        choices=("unmounted_band", "first_layer_1pass"),
+        help="LocalMidBandEgressCos tap mode (first_layer_1pass taps only min(db_layers) for true 1-pass mounted equivalence)",
+    )
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--smoke", action="store_true")
@@ -2347,6 +2380,7 @@ def main() -> None:
             "matrix_preset": args.matrix_preset,
             "backbone_dtype": backbone_dtype,
             "attn_impl": attn_impl,
+            "egress_cos_mode": args.egress_cos_mode,
             "adapter_dtype": "float32",
             "snapshot_path": str(args.snapshot),
             "snapshot_sha256": snapshot.get("sha256", ""),
@@ -2425,7 +2459,8 @@ def main() -> None:
                 model, tok, patch, in_db_facts, snapshot, bench, special_ids, base_cache, pre_gate_cache[g_key],
                 run_id=run_id, phase=spec["phase"], depth_band=spec["depth"],
                 train_meta=tr_meta, seed=spec["seed"], eval_batch_size=args.eval_batch_size,
-                run_bus_eval=bool(args.force_bus or spec.get("bus", False)),
+                run_bus_eval=bool(args.force_bus or args.run_bus_eval or spec.get("bus", False)),
+                egress_cos_mode=str(args.egress_cos_mode),
             )
             ec = res["gating"].get("egress_cos", {})
             print(
