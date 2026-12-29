@@ -15,9 +15,9 @@ Read [docs/STATUS.md](docs/STATUS.md) (handoff state) and [docs/README.md](docs/
 - `ccbg/__init__.py` — Public CCBG package exports.
 - `ccbg/__main__.py` — `python3 -m ccbg` entrypoint.
 - `ccbg/atlas.py` — Activation Atlas diagnostics (Core vs. DB vs. Conflict vs. Language).
-- `ccbg/baselines.py` — Steel-manned decoupled baselines (LoRA+Gate, MEMIT, AlphaEdit, RAG).
+- `ccbg/baselines.py` — Re-export facade over `baselines_common.py`, `baselines_adapters.py` (LoRA/MEMIT/AlphaEdit + CCBG gate), and `baselines_rag.py` (BM25/Dense/RAG counterfactual gate).
 - `ccbg/benchmarks.py` — Zero-overlap synthetic benchmarks and multi-token exact scoring.
-- `ccbg/bus_controller.py` — `PreBandIngressGate`, `LocalMidBandEgress`, `KeyMatchCausalGate`, Scoped Memory-Bus.
+- `ccbg/bus_controller.py` — Re-export facade over `_bus_common.py`, `ccbg/gates/` (`ingress.py`, `keymatch.py`, `egress.py`), and `ccbg/bus/steer.py`.
 - `ccbg/cli.py` — Unified CLI (`smoke`, `queue`, `watch`, `results`, `status`, `recipe`, `lint-bib`, etc.).
 - `ccbg/decomposer.py` — Frozen-core query decomposer for implicit multi-hop bus queries (exp18).
 - `ccbg/env.py` — Device, dtype, storage-aware HF cache, and model loading utilities.
