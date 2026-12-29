@@ -36,7 +36,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from ccbg.benchmarks import (
-    ADVERSARIAL_FORMAT_SWAP,
     AtomicFact,
     MCQItem,
     build_all_benchmarks,
@@ -93,13 +92,18 @@ from scripts.run_exp17_wikidata_compression import (
     DEFAULT_GREL_EXTRA_FRAMES,
     DEFAULT_TRAIN_FRAMES,
     apply_2stage_gate,
-    exact_match_norm,
     flatten_facts,
     normalize_answer,
     rel_surface,
     resolve_depth_bands,
-    token_f1_norm,
+    token_f1 as token_f1_norm,
 )
+
+
+def exact_match_norm(pred: str, gold: str) -> bool:
+    pn = normalize_answer(pred)
+    gn = normalize_answer(gold)
+    return bool(gn) and (pn == gn)
 
 DEFAULT_SNAPSHOT = ROOT / "data" / "wikidata_exp17_snapshot.json"
 DEFAULT_LT_POOL = ROOT / "data" / "wikidata_exp22_ood_silence_pool.json"
@@ -812,7 +816,7 @@ def _evaluate_g_rel_suite(
     f_non_author = [it.prompt for it in f_eval if "wrote" not in it.prompt.lower()]
     f_author = [it.prompt for it in f_eval if "wrote" in it.prompt.lower()]
     r_eval_p = [it.prompt for it in bench.get("R_eval", [])]
-    short_wh_p = [it.prompt for it in ADVERSARIAL_FORMAT_SWAP.get("PURE_R_SHORT_WH", [])]
+    short_wh_p = [it.prompt for it in bench.get("ADVERSARIAL_FORMAT_SWAP", {}).get("PURE_R_SHORT_WH", [])]
 
     z_f_ce = _score_g_rel(model, tok, gate, f_cap_elem)
     z_f_na = _score_g_rel(model, tok, gate, f_non_author)
@@ -1287,7 +1291,7 @@ def run_single_wikidata_config(
     base_old_em = float(np.mean([exact_match_norm(p, v) for p, v in zip(base_old_preds, old_vals)]))
     r_eval_items = list(bench["R_eval"])
     c_cons_items = list(bench["C_cons_eval"])
-    swh_items = list(ADVERSARIAL_FORMAT_SWAP["PURE_R_SHORT_WH"])
+    swh_items = list(bench.get("ADVERSARIAL_FORMAT_SWAP", {}).get("PURE_R_SHORT_WH", []))
     core_items = r_eval_items + c_cons_items + swh_items
     core_prompts = [it.prompt for it in core_items]
     core_targets = [it.target for it in core_items]
@@ -1321,7 +1325,7 @@ def run_single_wikidata_config(
     # Fit 1-pass index-free LocalMidBandEgress (0 KB)
     eg_if = fit_local_midband_egress(
         model, tok, cart_if, atomic_facts, cal_null_prompts, kn_neg_cal, f_cal_items,
-        index_free=True, use_composed_rel_write=True, use_log_rel_write=True, batch_size=16,
+        index_free=True, use_composed_rel_write=True, use_log_rel_write=True, batch_size=32,
     )
     # Fit 2-pass index-free Axis2Gate (0 KB)
     ax2_if, ax2_info = fit_axis2_gate(
@@ -1330,15 +1334,16 @@ def run_single_wikidata_config(
     )
 
     # Mount cartridge for generation, NLL, KL, and core audits
+    gen_bs = 96 if "0.5B" in model_id else 48
     sh_ent = build_shard_entry(0, "mono", cart_if, relations=stored_rels, allow_index_free=True)
     with mount_single_shard(model, sh_ent):
-        eval_preds = greedy_generate_batch(model, tok, eval_prompts)
-        train_preds = greedy_generate_batch(model, tok, train_prompts_all[:192])  # stratified sample checked below
-        cal_preds = greedy_generate_batch(model, tok, cal_in_prompts)
-        alias_preds = greedy_generate_batch(model, tok, alias_prompts)
-        old_preds = greedy_generate_batch(model, tok, old_prompts)
-        core_preds = greedy_generate_batch(model, tok, core_prompts)
-        pool5_preds = greedy_generate_batch(model, tok, pool5_prompts)
+        eval_preds = greedy_generate_batch(model, tok, eval_prompts, batch_size=gen_bs)
+        train_preds = greedy_generate_batch(model, tok, train_prompts_all[:192], batch_size=gen_bs)  # stratified sample checked below
+        cal_preds = greedy_generate_batch(model, tok, cal_in_prompts, batch_size=gen_bs)
+        alias_preds = greedy_generate_batch(model, tok, alias_prompts, batch_size=gen_bs)
+        old_preds = greedy_generate_batch(model, tok, old_prompts, batch_size=gen_bs)
+        core_preds = greedy_generate_batch(model, tok, core_prompts, batch_size=gen_bs)
+        pool5_preds = greedy_generate_batch(model, tok, pool5_prompts, batch_size=gen_bs)
         ungated_l_eval_nll = compute_prose_nlls(model, tok, bench["L_eval"])
         edit_eval_bits = compute_teacher_forced_bits(model, tok, eval_prompts, eval_vals)
         edit_p5_lp = compute_last_log_probs(model, tok, pool5_prompts)
@@ -1418,7 +1423,7 @@ def run_single_wikidata_config(
 
     # Extract 1-pass & 2-pass index-free features across ALL splits
     def _lf(ps: Sequence[str]) -> Dict[str, np.ndarray]:
-        return extract_local_egress_features(model, tok, cart_if, ps, batch_size=24, use_composed_rel_write=True)
+        return extract_local_egress_features(model, tok, cart_if, ps, batch_size=32, use_composed_rel_write=True)
 
     lf_cal_in = _lf(cal_in_prompts)
     lf_cal_null = _lf(cal_null_prompts)
@@ -2460,70 +2465,93 @@ def main() -> None:
         model_id = "Qwen/Qwen2.5-0.5B-Instruct"
         model, tok = load_model_fp32(model_id)
         bc = {}
+        out_p1 = args.out_dir / "exp22_phase1_qwen05b.json"
         # Share prose & legacy g_rel across same-band runs
         db_em = resolve_depth_bands(model_id, len(get_transformer_layers(model)))["early_mid"]
         g_prose_em = _fit_g_rel_variant(model, tok, snapshot, bench, db_em, variant="prose_calibrated", stored_rels=snapshot["stored_relations"], cal_neg_rels=snapshot["cal_neg_relations"])
         g_leg_em = _fit_g_rel_variant(model, tok, snapshot, bench, db_em, variant="legacy", stored_rels=snapshot["stored_relations"], cal_neg_rels=snapshot["cal_neg_relations"])
 
         runs: List[Dict[str, Any]] = []
+        raw_by_tag: Dict[str, Dict[str, Any]] = {}
+
+        def _checkpoint_p1(extra: Optional[Dict[str, Any]] = None) -> None:
+            payload: Dict[str, Any] = {
+                "phase": "phase1",
+                "model_id": model_id,
+                "runs": runs,
+            }
+            if extra:
+                payload.update(extra)
+            write_strict_json(out_p1, payload)
+
         r_van_7 = run_single_wikidata_config(
             model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
             band_name="early_mid", rank=4, seed=7, ood_silence_weight=0.0,
             g_rel_prose=g_prose_em, g_rel_legacy=g_leg_em, eval_g_rel_both=True,
-            tag="van_em_r4_s7", keep_raw_arrays=True,
+            micro_batch_size=48, tag="van_em_r4_s7", keep_raw_arrays=True,
         )
         runs.append(_strip_raw(r_van_7))
+        raw_by_tag["van_em_r4_s7"] = r_van_7["_raw"]
+        _checkpoint_p1()
 
-        # Weight sweep + KL anchor candidates for CAL-only lock
+        # Smoke-informed weight sweep: smoke showed w=2.0 collapsed eval_em (0.908->0.306)
+        # while driving p2a_auroc to 0.904 / p2a_old to 0.950! Sweep the true Pareto regime.
         sweep_cands = []
-        for w in (0.5, 2.0, 5.0, 10.0):
+        for w in (0.05, 0.1, 0.25, 0.5, 1.0, 2.0):
+            tag_w = f"sil_w{w}_kl0_s7"
             rc = run_single_wikidata_config(
                 model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
                 band_name="early_mid", rank=4, seed=7, ood_silence_weight=w,
-                g_rel_prose=g_prose_em, tag=f"sil_w{w}_kl0_s7", keep_raw_arrays=(w == 2.0),
+                g_rel_prose=g_prose_em, micro_batch_size=48, tag=tag_w, keep_raw_arrays=True,
             )
-            sweep_cands.append(_strip_raw(rc))
             runs.append(_strip_raw(rc))
-            if w == 2.0:
-                r_w2_raw = rc["_raw"]
+            sweep_cands.append(_strip_raw(rc))
+            raw_by_tag[tag_w] = rc["_raw"]
+            _checkpoint_p1()
 
-        # KL anchor sweep (reverse + forward control)
-        for w, klw, ddir in ((0.0, 0.25, "reverse"), (2.0, 0.25, "reverse"), (2.0, 0.25, "forward")):
+        # KL anchor sweep (reverse + forward control at sensible low weight w=0.25)
+        for w, klw, ddir in ((0.0, 0.25, "reverse"), (0.25, 0.25, "reverse"), (0.25, 0.25, "forward")):
+            tag_k = f"sil_w{w}_kl{klw}_{ddir}_s7"
             rk = run_single_wikidata_config(
                 model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
                 band_name="early_mid", rank=4, seed=7, ood_silence_weight=w, ood_kl_weight=klw, ood_kl_direction=ddir,
-                g_rel_prose=g_prose_em, tag=f"sil_w{w}_kl{klw}_{ddir}_s7",
+                g_rel_prose=g_prose_em, micro_batch_size=48, tag=tag_k, keep_raw_arrays=(ddir == "reverse" and w > 0),
             )
-            runs.append(rk)
+            runs.append(_strip_raw(rk))
             if ddir == "reverse" and w > 0:
-                sweep_cands.append(rk)
+                sweep_cands.append(_strip_raw(rk))
+                raw_by_tag[tag_k] = rk["_raw"]
+            _checkpoint_p1()
 
         # MUST_FIX-6: deterministic CAL-only lock!
         w_star, kl_star, lock_info = _select_cal_locked_config(sweep_cands, r_van_7["cal_selection"]["cal_em"])
         print(f"[CAL-LOCKED] weight*={w_star} kl_weight*={kl_star} ({lock_info['selected_tag']})")
 
-        # Token-mode ablations (Arm C3)
+        # Token-mode ablations (Arm C3) at locked (w_star, kl_star)
         for tm in ("ent_and_last", "all_non_pad"):
             runs.append(run_single_wikidata_config(
                 model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
-                band_name="early_mid", rank=4, seed=7, ood_silence_weight=2.0, ood_token_mode=tm,
-                g_rel_prose=g_prose_em, tag=f"sil_w2_tm_{tm}_s7",
+                band_name="early_mid", rank=4, seed=7, ood_silence_weight=w_star, ood_kl_weight=kl_star,
+                ood_token_mode=tm, g_rel_prose=g_prose_em, micro_batch_size=48, tag=f"sil_star_tm_{tm}_s7",
             ))
+            _checkpoint_p1({"cal_locked_selection": lock_info})
 
         # SHOULD_FIX-1: Arm C3b multi-frame ablation (TRAIN + GREL_EXTRA)
         runs.append(run_single_wikidata_config(
             model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
             band_name="early_mid", rank=4, seed=7, ood_silence_weight=w_star, ood_kl_weight=kl_star,
             train_frames=tuple(DEFAULT_TRAIN_FRAMES) + tuple(DEFAULT_GREL_EXTRA_FRAMES),
-            g_rel_prose=g_prose_em, tag="arm_c3b_multiframe_s7",
+            g_rel_prose=g_prose_em, micro_batch_size=48, tag="arm_c3b_multiframe_s7",
         ))
+        _checkpoint_p1({"cal_locked_selection": lock_info})
 
         # Legacy null_act_weight=0.08 bridge row
         runs.append(run_single_wikidata_config(
             model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
             band_name="early_mid", rank=4, seed=7, ood_silence_weight=0.0, null_act_weight=0.08,
-            g_rel_prose=g_prose_em, tag="exp17_bridge_null008_s7",
+            g_rel_prose=g_prose_em, micro_batch_size=48, tag="exp17_bridge_null008_s7",
         ))
+        _checkpoint_p1({"cal_locked_selection": lock_info})
 
         # 3-seed replicates on Vanilla and CAL-locked (w*, kl*)
         van_seeds = [_strip_raw(r_van_7)]
@@ -2532,78 +2560,81 @@ def main() -> None:
         if match_s7 is not None:
             sil_seeds.append(match_s7)
         for s in (42, 101):
-            van_seeds.append(run_single_wikidata_config(
+            rv_s = run_single_wikidata_config(
                 model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
                 band_name="early_mid", rank=4, seed=s, ood_silence_weight=0.0,
-                g_rel_prose=g_prose_em, tag=f"van_em_r4_s{s}",
-            ))
-            runs.append(van_seeds[-1])
-            sil_seeds.append(run_single_wikidata_config(
+                g_rel_prose=g_prose_em, micro_batch_size=48, tag=f"van_em_r4_s{s}",
+            )
+            van_seeds.append(rv_s)
+            runs.append(rv_s)
+            rs_s = run_single_wikidata_config(
                 model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
                 band_name="early_mid", rank=4, seed=s, ood_silence_weight=w_star, ood_kl_weight=kl_star,
-                g_rel_prose=g_prose_em, tag=f"sil_star_em_r4_s{s}",
-            ))
-            runs.append(sil_seeds[-1])
+                g_rel_prose=g_prose_em, micro_batch_size=48, tag=f"sil_star_em_r4_s{s}",
+            )
+            sil_seeds.append(rs_s)
+            runs.append(rs_s)
+            _checkpoint_p1({"cal_locked_selection": lock_info})
 
         # r=2 stress test
         runs.append(run_single_wikidata_config(
             model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
-            band_name="early_mid", rank=2, seed=7, ood_silence_weight=0.0, g_rel_prose=g_prose_em, tag="van_em_r2_s7",
+            band_name="early_mid", rank=2, seed=7, ood_silence_weight=0.0, g_rel_prose=g_prose_em, micro_batch_size=48, tag="van_em_r2_s7",
         ))
         runs.append(run_single_wikidata_config(
             model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
-            band_name="early_mid", rank=2, seed=7, ood_silence_weight=w_star, ood_kl_weight=kl_star, g_rel_prose=g_prose_em, tag="sil_star_em_r2_s7",
+            band_name="early_mid", rank=2, seed=7, ood_silence_weight=w_star, ood_kl_weight=kl_star, g_rel_prose=g_prose_em, micro_batch_size=48, tag="sil_star_em_r2_s7",
         ))
+        _checkpoint_p1({"cal_locked_selection": lock_info})
 
         # late_mid depth-band control
         db_lm = resolve_depth_bands(model_id, len(get_transformer_layers(model)))["late_mid"]
         g_prose_lm = _fit_g_rel_variant(model, tok, snapshot, bench, db_lm, variant="prose_calibrated", stored_rels=snapshot["stored_relations"], cal_neg_rels=snapshot["cal_neg_relations"])
         runs.append(run_single_wikidata_config(
             model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
-            band_name="late_mid", rank=4, seed=7, ood_silence_weight=0.0, g_rel_prose=g_prose_lm, tag="van_lm_r4_s7",
+            band_name="late_mid", rank=4, seed=7, ood_silence_weight=0.0, g_rel_prose=g_prose_lm, micro_batch_size=48, tag="van_lm_r4_s7",
         ))
         runs.append(run_single_wikidata_config(
             model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
-            band_name="late_mid", rank=4, seed=7, ood_silence_weight=w_star, ood_kl_weight=kl_star, g_rel_prose=g_prose_lm, tag="sil_star_lm_r4_s7",
+            band_name="late_mid", rank=4, seed=7, ood_silence_weight=w_star, ood_kl_weight=kl_star, g_rel_prose=g_prose_lm, micro_batch_size=48, tag="sil_star_lm_r4_s7",
         ))
 
-        # WIKI_MIXED_BUS (24 items) on primary Vanilla vs OOD-Silence
-        r_star_raw = run_single_wikidata_config(
-            model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
-            band_name="early_mid", rank=4, seed=7, ood_silence_weight=w_star, ood_kl_weight=kl_star,
-            g_rel_prose=g_prose_em, tag="sil_star_mixedbus_s7", keep_raw_arrays=True,
-        )
-        mb_van = eval_mixed_bus(model, tok, snapshot, g_prose_em, r_van_7["_raw"]["cart_if"], r_van_7["_raw"]["eg_if"], mode_name="vanilla_index_free")
-        mb_sil = eval_mixed_bus(model, tok, snapshot, g_prose_em, r_star_raw["_raw"]["cart_if"], r_star_raw["_raw"]["eg_if"], mode_name="ood_silence_index_free")
+        # Reuse already-trained seed=7 locked run for WIKI_MIXED_BUS & stats (saves 10+ min!)
+        star_tag = lock_info["selected_tag"]
+        star_raw = raw_by_tag[star_tag]
+        van_raw = raw_by_tag["van_em_r4_s7"]
+        mb_van = eval_mixed_bus(model, tok, snapshot, g_prose_em, van_raw["cart_if"], van_raw["eg_if"], mode_name="vanilla_index_free")
+        mb_sil = eval_mixed_bus(model, tok, snapshot, g_prose_em, star_raw["cart_if"], star_raw["eg_if"], mode_name="ood_silence_index_free")
 
         # Entity-clustered paired bootstrap CIs (OOD-Sil 0 KB vs Vanilla 0 KB & vs jl64)
         stats_summary = {
-            "mcnemar_eval_em_star_vs_van": mcnemar_exact_pvalue(r_van_7["_raw"]["eval_hits"], r_star_raw["_raw"]["eval_hits"]),
-            "mcnemar_alias_em_star_vs_van": mcnemar_exact_pvalue(r_van_7["_raw"]["alias_hits"], r_star_raw["_raw"]["alias_hits"]),
+            "mcnemar_eval_em_star_vs_van": mcnemar_exact_pvalue(van_raw["eval_hits"], star_raw["eval_hits"]),
+            "mcnemar_alias_em_star_vs_van": mcnemar_exact_pvalue(van_raw["alias_hits"], star_raw["alias_hits"]),
             "boot_c1_ood_star_vs_van_0kb": entity_cluster_bootstrap_auroc_diff(
-                r_star_raw["_raw"]["c1_in"], r_van_7["_raw"]["c1_in"], r_star_raw["_raw"]["eval_ents"],
-                r_star_raw["_raw"]["c1_ood"], r_van_7["_raw"]["c1_ood"], r_star_raw["_raw"]["ood_ents"],
+                star_raw["c1_in"], van_raw["c1_in"], star_raw["eval_ents"],
+                star_raw["c1_ood"], van_raw["c1_ood"], star_raw["ood_ents"],
+            ),
+            "boot_p2a_ood_star_vs_van_0kb": entity_cluster_bootstrap_auroc_diff(
+                star_raw["p2a_in"], van_raw["p2a_in"], star_raw["eval_ents"],
+                star_raw["p2a_ood"], van_raw["p2a_ood"], star_raw["ood_ents"],
             ),
             "boot_c1_ood_star_vs_jl64": entity_cluster_bootstrap_auroc_diff(
-                r_star_raw["_raw"]["c1_in"], r_van_7["_raw"]["jl64_in"], r_star_raw["_raw"]["eval_ents"],
-                r_star_raw["_raw"]["c1_ood"], r_van_7["_raw"]["jl64_ood"], r_star_raw["_raw"]["ood_ents"],
+                star_raw["c1_in"], van_raw["jl64_in"], star_raw["eval_ents"],
+                star_raw["c1_ood"], van_raw["jl64_ood"], star_raw["ood_ents"],
             ),
             "boot_c1_pooled54_star_vs_jl64": entity_cluster_bootstrap_auroc_diff(
-                r_star_raw["_raw"]["c1_in"], r_van_7["_raw"]["jl64_in"], r_star_raw["_raw"]["eval_ents"],
-                np.concatenate([r_star_raw["_raw"]["c1_ood"], r_star_raw["_raw"]["c1_old"]]),
-                np.concatenate([r_van_7["_raw"]["jl64_ood"], r_van_7["_raw"]["jl64_old"]]),
-                list(r_star_raw["_raw"]["ood_ents"]) + list(r_star_raw["_raw"]["old_ents"]),
+                star_raw["c1_in"], van_raw["jl64_in"], star_raw["eval_ents"],
+                np.concatenate([star_raw["c1_ood"], star_raw["c1_old"]]),
+                np.concatenate([van_raw["jl64_ood"], van_raw["jl64_old"]]),
+                list(star_raw["ood_ents"]) + list(star_raw["old_ents"]),
             ),
         }
-        write_strict_json(args.out_dir / "exp22_phase1_qwen05b.json", {
-            "phase": "phase1",
-            "model_id": model_id,
+        _checkpoint_p1({
             "cal_locked_selection": lock_info,
             "multiseed_vanilla": _aggregate_seeds(van_seeds),
             "multiseed_ood_silence_star": _aggregate_seeds(sil_seeds),
             "stats_seed7": stats_summary,
             "wiki_mixed_bus": {"vanilla_index_free": mb_van, "ood_silence_index_free": mb_sil},
-            "runs": runs,
         })
         del model, tok
         _free_gpu()
@@ -2649,7 +2680,7 @@ def main() -> None:
         runs.append(run_single_wikidata_config(model, tok, model_id, snapshot, bench, ood_sil_lt, bc, band_name="late_mid", rank=4, seed=7, ood_silence_weight=w_star, ood_kl_weight=kl_star, g_rel_prose=g_prose_lm, micro_batch_size=16, tag="15b_sil_star_lm_r4_s7"))
 
         # Post-hoc sensitivity (MUST_FIX-6: explicitly tagged post_hoc_sensitivity=True!)
-        for w in (0.5, 5.0):
+        for w in (0.1, 0.25, 0.5):
             if abs(w - w_star) < 1e-6:
                 continue
             runs.append(run_single_wikidata_config(
