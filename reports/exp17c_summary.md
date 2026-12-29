@@ -51,3 +51,18 @@ All 3 models ran on Colab GPU (`snapshot_sha256 = e5a384d21f9f4267...`, strict R
 | **Qwen2.5-0.5B** | `dense_model` | `0.089` (`0.040`) | `0.129` (`0.040`) | `0.825 / 0.133` | `0.862 / 0.033` | `None / None` | `0.000 / 0.000` |
 
 *Caveats:* `hybrid_bm25_entity` `1.000` `POOL5` relies on exact-keyword closed-schema matching (zero leakage, fragile to paraphrased queries); `dense_model` uses uncentered raw decoder hidden states + `cal_qas` template shift, collapsing abstention despite `0.77–0.93` AUROC; small Qwen-Instruct models emit verbose answers under raw `Context:` prompts (`k3 recall@3 = 1.000` vs `EM = 0.10–0.62`).
+
+---
+
+## 4. Synthesis & Next-Step Recommendations (Exp 17 → 17b → 17c)
+
+`N=360` Wikidata evaluation is complete and merged on `main` (`780b057`). Do **not** run additional `N=360` sweeps — every core claim is already established:
+- **Gating closes `Old Ret`:** `Llama-3.2-1B` jumps from `0.311–0.622` (ungated) to **`0.978–1.022`** (gated, `73–99%` abstain); `Qwen2.5-1.5B early_mid` holds **`1.000–1.368`** (`81–95%` abstain).
+- **CCBG beats iso-param LoRA** on `eval_em`, `ent_first`, `alias_em`, `R_ret`, and causal 1-pass gating across all 3 models.
+- **CCBG beats working MEMIT v2** (`Qwen2.5-1.5B early_mid`: `0.849` vs `0.331` EM, **+51.8 pp** at ~100× smaller footprint) and beats even strong `hybrid_bm25_entity` RAG on `Qwen2.5-1.5B` (**+22.5 pp**) and `Qwen2.5-0.5B` (**+76.0 pp**).
+
+### Recommended Next Steps
+1. **Wait for `exp21` (decoupled causal tap depths) before running more Wikidata sweeps.** On `Qwen2.5-1.5B`, `early_mid` gives `au_1s = 0.990` (`95%` abstain on `OLD_WORLD`) while `late_mid` gives better `eval_em` (`0.817` vs `0.719`) and `alias_em` (`0.339` vs `0.177`) but opens `100%` (`au_1s = 0.582`) — direct empirical motivation for `l_key < l_rel < L_write`.
+2. **Scale up on real data (`N=2K–10K`) after `exp21` lands** using `exp20`'s recipe (`lr=2.5e-3`, stop on `ce < 0.01`, generous rank headroom) + decoupled tap depths, since `N=360` already saturates `Llama-3.2-1B` (`0.944` EM).
+3. **One targeted reviewer-proofing run (if submitting to a venue):** on `Llama-3.2-1B` only, re-run **MEMIT v2 with a real WikiText `C_0`** (instead of `l_cal_only` `545–557` tokens) and compare against a **contrastive dense retriever (BGE/E5)** to close the two remaining Neon caveats in [exp17c_neon_review.md](exp17c_neon_review.md).
+4. **Housekeeping:** push local `main` when ready to back up Exp 17b, Exp 17c, and the `ccbg/gcp.py` TPU scope fix (`2abcac0`).
