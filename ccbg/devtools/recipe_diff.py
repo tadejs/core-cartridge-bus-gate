@@ -103,6 +103,8 @@ def diff_script(path: Path, ref: Recipe) -> List[str]:
                 if ok and val != ref_vals[k]:
                     issues.append(f"{k}={val!r} (recipe {ref_vals[k]!r})")
             elif not has_star and fname == "build_value_masked_kl_mlp_db":
+                if fdefaults and k not in fdefaults:
+                    continue  # this checkout's build function has no such kwarg
                 fd = fdefaults.get(k, "<required>")
                 if fd != ref_vals[k]:
                     issues.append(f"{k} omitted -> function default {fd!r} (recipe {ref_vals[k]!r})")
@@ -149,7 +151,7 @@ def cmd_recipe(args) -> int:
     if action == "list":
         for name, r in RECIPES.items():
             mark = " (default)" if name == CANONICAL else ""
-            print(f"{name:<12}{mark:<10} {r.description}")
+            print(f"{name + mark:<28} {r.description}")
         return 0
     if action == "show":
         if args.json:

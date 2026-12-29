@@ -16,12 +16,29 @@ from ccbg.devtools import bib, context_pack, preflight, queue, recipe_diff, resu
 
 
 # ---------------------------------------------------------------- recipes
-def test_canonical_recipe_matches_exp07_v2_objective():
+def test_canonical_recipe_tracks_latest_exp22_runs():
     canon, hist = recipes.RECIPES["canonical"], recipes.RECIPES["exp07_v2"]
-    for k in ("rank", "lr", "kl_weight", "null_act_weight", "batch_size", "core_nullspace_k", "target_steps"):
-        assert getattr(canon, k) == getattr(hist, k)
-    assert canon.arch == "gate_up_down" and hist.arch == "down_only"
-    assert canon.kl_weight == 3.5 and canon.null_act_weight == 0.08
+    assert canon.tunables() == recipes.RECIPES["exp22_4f_revkl"].tunables()
+    assert (canon.arch, canon.rank, canon.epochs, canon.min_steps, canon.kl_weight) == ("gate_up_down", 4, 24, 450, 3.5)
+    assert (canon.ood_silence_weight, canon.ood_kl_weight, canon.train_frames) == (0.0, 0.25, 4)
+    assert canon.uses_ood and not recipes.RECIPES["exp22_4f_vanilla"].uses_ood
+    assert hist.arch == "down_only" and hist.kl_weight == 3.5 and hist.null_act_weight == 0.08
+    assert hist.min_steps == 0 and not hist.cosine_lr and not hist.uses_ood
+
+
+def test_build_kwargs_filters_to_signature():
+    def old_fn(model, tok, facts, arch="x", rank=1, epochs=1, lr=1.0, kl_weight=1.0, null_act_weight=0.0,
+               batch_size=1, anchors_per_step=1, weight_decay=0.0, kl_tail_tokens=1, core_nullspace_proj=False,
+               core_nullspace_k=1, include_qa_paraphrases=True, supervise_stop_token=True, seed=0):
+        pass
+    kw = recipes.RECIPES["exp07_v2"].build_kwargs(old_fn)
+    assert "min_steps" not in kw and kw["kl_weight"] == 3.5
+    with pytest.raises(TypeError):
+        recipes.RECIPES["canonical"].build_kwargs(old_fn)  # min_steps=450 etc. would be silently lost
+    with pytest.raises(ValueError):
+        recipes.RECIPES["canonical"].ood_kwargs(None, None)
+    assert recipes.RECIPES["exp22_4f_vanilla"].ood_kwargs(["p"], ["e"]) == {
+        "ood_silence_prompts": None, "ood_silence_entities": None}
 
 
 def test_recipe_overrides_are_recorded():
@@ -38,10 +55,10 @@ def test_add_recipe_args_respects_existing_flags():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kl-weight", type=float, default=2.0)
     recipes.add_recipe_args(ap)
-    args = ap.parse_args(["--rank", "4"])
+    args = ap.parse_args(["--rank", "6"])
     r = recipes.resolve_recipe(args)
-    assert r.rank == 4 and r.kl_weight == 2.0
-    assert r.overrides == {"rank": 4, "kl_weight": 2.0}
+    assert r.rank == 6 and r.kl_weight == 2.0
+    assert r.overrides == {"rank": 6, "kl_weight": 2.0}
 
 
 def test_recipe_diff_flags_literal_and_omitted_kwargs(tmp_path):
@@ -59,6 +76,7 @@ def test_recipe_diff_flags_literal_and_omitted_kwargs(tmp_path):
     assert "null_act_weight=1.0" in text
     assert "kl_weight omitted -> function default 2.5" in text  # function default differs from canonical 3.5
     assert "epochs omitted -> function default 14" in text
+    assert "min_steps omitted" not in text or "function default 0" in text
 
 
 def test_function_defaults_resolve_module_constants():

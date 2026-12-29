@@ -64,7 +64,7 @@ line numbers) or `python3 -m ccbg context-pack --symbol <name>` and read only th
 ## 3. Proven Cartridge & Gate Training Recipe
 
 Hyper-parameters live in `ccbg/recipes.py` (`python3 -m ccbg recipe show canonical`). Note that
-`build_value_masked_kl_mlp_db` itself defaults to `kl_weight=2.5, epochs=14`, which differs from the canonical
+`canonical` = latest validated runs (exp22 4-frame + reverse-KL OOD silence; needs `recipe.ood_kwargs`). `build_value_masked_kl_mlp_db` itself defaults to `kl_weight=2.5, epochs=14`, which differs from the canonical
 `3.5 / 10`. Always pass `**recipe.build_kwargs()` and log `recipe.record()`; check scripts with
 `python3 -m ccbg recipe diff scripts/<exp>.py`.
 

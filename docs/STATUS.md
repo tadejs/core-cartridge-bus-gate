@@ -13,12 +13,12 @@ regenerate the AUTO block with `python3 -m ccbg status --write`.
 - exp22 OOD-silence / index-free provenance: branch `exp/exp22-ood-silence` (unmerged). 4-frame training + w=0 rev-KL gave 0.00 KB index; 0.5B/1.5B done, sharding arm was still running.
 - exp21 decoupled tap depths: worktree `decoupled_causal_tap_depths`. Gate 0 + Phase 1 atlas done; Phase 2/3 blocked by GPU1 contention and GCP CPU timeouts.
 - exp20 capacity ceiling: branch `exp/exp20-capacity-ceiling` (unmerged, Colab L4 reports).
-- exp18 CounterFact/MQuAKE: pueue group `gpub` is PAUSED; tasks 38 (llama32-1b) and 39 (smollm2-1p7b) queued; qwen runs 33/37 were killed.
+- exp18 CounterFact/MQuAKE: pueue group `gpub` resumed; tasks 38 (llama32-1b) and 39 (smollm2-1p7b); qwen runs 33/37 were killed.
 - paper: branch `paper/ccbg-v3-paper` (unmerged).
 
 ## Next decisions
-- Confirm `ccbg/recipes.py` canonical recipe (exp07_v2 objective + gate_up_down; rank must be set explicitly for iso-param runs).
-- Resume or drop the paused `gpub` queue (`pueue start -g gpub` / `pueue remove 38 39`).
+- `canonical` recipe = exp22 4-frame + reverse-KL (w=0, kl=0.25, r=4, 24 ep/min 450 steps); needs the exp22 branch merged for the OOD/optimiser kwargs.
+- `gpub` queue resumed 2026-12-29 (exp18 llama/smollm tasks 38/39).
 
 ## Handoff notes (newest first, keep <= 10 lines)
 - 2026-12-29: agent-efficiency tooling landed (`ccbg smoke|queue|watch|results|status|context-pack|lint-bib|recipe`, gcp `--preflight-only`/`--quiet`); process rules in `.agents/skills/ccbg-experiment-protocol`.
