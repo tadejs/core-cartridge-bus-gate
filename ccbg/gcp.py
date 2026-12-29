@@ -997,7 +997,9 @@ def _create_tpu_vm(
             f"--zone={zone}",
             f"--accelerator-type={accelerator_type}",
             f"--version={version}",
+            "--scopes=https://www.googleapis.com/auth/cloud-platform",
             f"--metadata-from-file=startup-script={startup_script_path}",
+            f"--tags={PRIVATE_VM_TAG}",
             "--quiet",
         ]
         if private_only:
