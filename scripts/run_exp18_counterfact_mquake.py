@@ -1104,91 +1104,92 @@ def run_counterfact_exp18(
             _save_checkpoint()
             _log_cf_arm(res, time.time() - t0)
 
-        # 2. LoRA_all_KL (exact SAME training pairs + matched step budget vs CCBG!)
-        n_lora_pairs = len(build_positive_pairs(facts, include_paraphrases=True))
-        matched_lora_steps = int(args.epochs) * max(1, math.ceil(n_lora_pairs / max(1, int(args.eff_batch))))
-        lora_steps = max(int(args.max_steps), matched_lora_steps) if int(args.max_steps) >= 10 else int(args.max_steps)
-        t0 = time.time()
-        lora = train_lora_all_kl(
-            model,
-            tok,
-            facts,
-            anchor_texts=anchors,
-            rank=int(args.lora_rank),
-            steps=lora_steps,
-            eff_batch=int(args.eff_batch),
-            micro_batch=int(args.micro_batch),
-            lambda_kl=float(args.kl_weight),
-            seed=int(args.seed),
-            label="LoRA_all_KL",
-            include_paraphrases=True,
-        )
-        c_sec = time.time() - t0
-        lora_res = _eval_parametric_arm_counterfact(
-            model, tok, lora, ds, ingress_gate, base_metrics, compile_sec=c_sec, eval_n=eval_n
-        )
-        lora_res["lora_steps"] = int(lora_steps)
-        lora_res["lora_n_train_pairs"] = int(n_lora_pairs)
-        arms["LoRA_all_KL"] = lora_res
-        _save_checkpoint()
-        _log_cf_arm(lora_res, time.time() - t0)
+        if not bool(getattr(args, "skip_baselines", False)):
+            # 2. LoRA_all_KL (exact SAME training pairs + matched step budget vs CCBG!)
+            n_lora_pairs = len(build_positive_pairs(facts, include_paraphrases=True))
+            matched_lora_steps = int(args.epochs) * max(1, math.ceil(n_lora_pairs / max(1, int(args.eff_batch))))
+            lora_steps = max(int(args.max_steps), matched_lora_steps) if int(args.max_steps) >= 10 else int(args.max_steps)
+            t0 = time.time()
+            lora = train_lora_all_kl(
+                model,
+                tok,
+                facts,
+                anchor_texts=anchors,
+                rank=int(args.lora_rank),
+                steps=lora_steps,
+                eff_batch=int(args.eff_batch),
+                micro_batch=int(args.micro_batch),
+                lambda_kl=float(args.kl_weight),
+                seed=int(args.seed),
+                label="LoRA_all_KL",
+                include_paraphrases=True,
+            )
+            c_sec = time.time() - t0
+            lora_res = _eval_parametric_arm_counterfact(
+                model, tok, lora, ds, ingress_gate, base_metrics, compile_sec=c_sec, eval_n=eval_n
+            )
+            lora_res["lora_steps"] = int(lora_steps)
+            lora_res["lora_n_train_pairs"] = int(n_lora_pairs)
+            arms["LoRA_all_KL"] = lora_res
+            _save_checkpoint()
+            _log_cf_arm(lora_res, time.time() - t0)
 
-        # 3. AlphaEdit (float64 Woodbury (N, N) solve + lr=0.3 targets + CAL-tuned (thr, lam_n))
-        t0 = time.time()
-        c0_map = collect_key_covariance(model, tok, anchors, mid_band)
-        base_l_cal_ppl = evaluate_perplexity(model, tok, anchors[:16])
-        targets = compute_memit_targets(
-            model,
-            tok,
-            facts,
-            top_layer=mid_band[-1],
-            anchor_texts=anchors,
-            n_steps=int(args.edit_target_steps),
-            lr=0.3,
-        )
-        alpha = select_best_editing_hp(
-            model,
-            tok,
-            facts,
-            mid_band,
-            c0_map,
-            targets,
-            l_cal_texts=anchors,
-            base_l_cal_ppl=float(base_l_cal_ppl),
-            method="alphaedit",
-        )
-        c_sec = time.time() - t0
-        alpha_res = _eval_parametric_arm_counterfact(
-            model, tok, alpha, ds, ingress_gate, base_metrics, compile_sec=c_sec, eval_n=eval_n
-        )
-        arms["AlphaEdit"] = alpha_res
-        _save_checkpoint()
-        _log_cf_arm(alpha_res, time.time() - t0)
+            # 3. AlphaEdit (float64 Woodbury (N, N) solve + lr=0.3 targets + CAL-tuned (thr, lam_n))
+            t0 = time.time()
+            c0_map = collect_key_covariance(model, tok, anchors, mid_band)
+            base_l_cal_ppl = evaluate_perplexity(model, tok, anchors[:16])
+            targets = compute_memit_targets(
+                model,
+                tok,
+                facts,
+                top_layer=mid_band[-1],
+                anchor_texts=anchors,
+                n_steps=int(args.edit_target_steps),
+                lr=0.3,
+            )
+            alpha = select_best_editing_hp(
+                model,
+                tok,
+                facts,
+                mid_band,
+                c0_map,
+                targets,
+                l_cal_texts=anchors,
+                base_l_cal_ppl=float(base_l_cal_ppl),
+                method="alphaedit",
+            )
+            c_sec = time.time() - t0
+            alpha_res = _eval_parametric_arm_counterfact(
+                model, tok, alpha, ds, ingress_gate, base_metrics, compile_sec=c_sec, eval_n=eval_n
+            )
+            arms["AlphaEdit"] = alpha_res
+            _save_checkpoint()
+            _log_cf_arm(alpha_res, time.time() - t0)
 
-        # 4. RAG_BM25 + RAG_Dense (layer-0 corpus-mean-centered)
-        docs = [
-            FactDocument(f.fact_id, f.entity, f.relation_id, f.value, f.paraphrases[0])
-            for f in facts
-        ]
-        t0 = time.time()
-        bm25 = BM25Index()
-        b_sec = bm25.build(docs)
-        bm25_res = _eval_rag_arm_counterfact(
-            model, tok, bm25, "RAG_BM25", ds, base_metrics, compile_sec=b_sec, eval_n=eval_n
-        )
-        arms["RAG_BM25"] = bm25_res
-        _save_checkpoint()
-        _log_cf_arm(bm25_res, time.time() - t0)
+            # 4. RAG_BM25 + RAG_Dense (layer-0 corpus-mean-centered)
+            docs = [
+                FactDocument(f.fact_id, f.entity, f.relation_id, f.value, f.paraphrases[0])
+                for f in facts
+            ]
+            t0 = time.time()
+            bm25 = BM25Index()
+            b_sec = bm25.build(docs)
+            bm25_res = _eval_rag_arm_counterfact(
+                model, tok, bm25, "RAG_BM25", ds, base_metrics, compile_sec=b_sec, eval_n=eval_n
+            )
+            arms["RAG_BM25"] = bm25_res
+            _save_checkpoint()
+            _log_cf_arm(bm25_res, time.time() - t0)
 
-        t0 = time.time()
-        dense = DenseHiddenRetriever(model, tok, layer_idx=0, center=True, strip_qa_wrapper=True)
-        d_sec = dense.build(docs)
-        dense_res = _eval_rag_arm_counterfact(
-            model, tok, dense, "RAG_Dense", ds, base_metrics, compile_sec=d_sec, eval_n=eval_n
-        )
-        arms["RAG_Dense"] = dense_res
-        _save_checkpoint()
-        _log_cf_arm(dense_res, time.time() - t0)
+            t0 = time.time()
+            dense = DenseHiddenRetriever(model, tok, layer_idx=0, center=True, strip_qa_wrapper=True)
+            d_sec = dense.build(docs)
+            dense_res = _eval_rag_arm_counterfact(
+                model, tok, dense, "RAG_Dense", ds, base_metrics, compile_sec=d_sec, eval_n=eval_n
+            )
+            arms["RAG_Dense"] = dense_res
+            _save_checkpoint()
+            _log_cf_arm(dense_res, time.time() - t0)
 
         results_by_size[str(n_cf)] = {
             "N": len(facts),
@@ -1631,6 +1632,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p.add_argument("--lora-rank", type=int, default=4)
     p.add_argument("--edit-target-steps", type=int, default=20)
     p.add_argument("--out-dir", default="reports")
+    p.add_argument("--skip-baselines", action="store_true", help="Run only CCBG arms in CounterFact (skip LoRA/AlphaEdit/RAG baselines).")
     p.add_argument("--counterfact-path", default=DEFAULT_COUNTERFACT_PATH)
     p.add_argument("--mquake-path", default=DEFAULT_MQUAKE_PATH)
     return p.parse_args(argv)

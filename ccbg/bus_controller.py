@@ -1469,6 +1469,9 @@ class KeyMatchCausalGate:
             s_t = torch.zeros(du_n.shape[:-1], dtype=torch.float32, device=u.device)
         else:
             cos_t = torch.matmul(du_n, k_norm_t).max(dim=-1).values  # (B, T)
+            if cos_t.shape[1] >= 1:
+                cos_t = cos_t.clone()
+                cos_t[:, 0] = -1.0  # exclude BOS / position-0 attention sink
             w = max(1, int(self.causal_window))
             if w > 1 and cos_t.shape[1] > 1:
                 padded = F.pad(cos_t.unsqueeze(1), (w - 1, 0), value=-1e9)
@@ -1911,10 +1914,15 @@ def extract_local_egress_features(
                         dK = K_m - a_mean.unsqueeze(1)
                         da_n = da / torch.linalg.norm(da, dim=-1, keepdim=True).clamp_min(1e-8)
                         dK_n = dK / torch.linalg.norm(dK, dim=0, keepdim=True).clamp_min(1e-8)
-                        cos_mat = torch.clamp(da_n @ dK_n, min=0.0)
+                        raw_cos = da_n @ dK_n
+                        raw_cos_ns = raw_cos[1:, :] if raw_cos.shape[0] > 1 else raw_cos
+                        cos_mat = torch.clamp(raw_cos, min=0.0)
+                        if cos_mat.shape[0] > 1:
+                            cos_mat = cos_mat.clone()
+                            cos_mat[0, :] = 0.0
                         max_cos = cos_mat.max(dim=-1).values
                         if li == first_db_layer:
-                            skey_cos_first = float((da_n @ dK_n).max().item())
+                            skey_cos_first = float(raw_cos_ns.max().item())
                         skey_layers.append((max_cos * w_norm).cpu())
 
                 s_key_cos_list.append(skey_cos_first)

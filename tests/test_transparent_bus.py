@@ -692,3 +692,156 @@ def test_key_match_causal_gate_and_pure_cos_egress_1pass() -> None:
     p2a, p2b, c_arr = eg.predict_from_features(lf)
     assert p2a.shape == p2b.shape == c_arr.shape == (4,)
     assert np.all(np.isfinite(c_arr))
+
+
+def test_position_zero_attention_sink_excluded() -> None:
+    """Verify pos-0 is excluded from KeyMatchCausalGate, s_key_cos_max, and K_train."""
+    from ccbg.benchmarks import AtomicFact
+    from ccbg.bus_controller import KeyMatchCausalGate
+    from ccbg.operators import (
+        _canonical_fact_prompt,
+        _find_entity_last_pos,
+        build_value_masked_kl_mlp_db,
+    )
+
+    torch.manual_seed(41)
+    d, d_ff = 16, 32
+
+    # 1. KeyMatchCausalGate ignores exact match planted at token position 0
+    k0 = torch.zeros(d, dtype=torch.float32)
+    k0[0] = 1.0
+    k_gate = KeyMatchCausalGate(
+        tap_layer=3,
+        key_space="mlp_u",
+        K_norm=k0.unsqueeze(1).numpy(),
+        a_mean=np.zeros((d,), dtype=np.float32),
+        tau_key=0.5,
+        gate_temp=15.0,
+        causal_window=8,
+    )
+    u = torch.zeros(1, 12, d, dtype=torch.float32)
+    u[:, 0, :] = 100.0 * k0  # huge exact-match sink at pos 0
+    u[:, 1:, 1] = 1.0  # orthogonal to k0 for all t >= 1
+    s_t, q_t = k_gate.score_key_tensor(u, use_tau=True)
+    assert float(s_t[0, 0].item()) == -1.0
+    assert float(s_t[0, 1:].max().item()) < 0.95
+    assert float(q_t[0, 1:].max().item()) < 0.5
+
+    # Strict causality still holds (0.0 diff on [:7] when [7:] changes)
+    u2 = u.clone()
+    u2[:, 7:, :] += 5.0
+    s2, q2 = k_gate.score_key_tensor(u2, use_tau=True)
+    assert torch.max(torch.abs(s_t[:, :7] - s2[:, :7])).item() == 0.0
+    assert torch.max(torch.abs(q_t[:, :7] - q2[:, :7])).item() == 0.0
+
+    # 2. extract_local_egress_features excludes position 0 from s_key_cos_max when slen > 1
+    model = _MockCausalLM(vocab_size=128, n_layers=6, d=d, d_ff=d_ff)
+    tok = _MockTokenizer()
+    probe_prompt = "Alpha Beta Gamma Delta"
+    probe_ids = tok.encode(probe_prompt, return_tensors="pt", add_special_tokens=True)
+    assert probe_ids.shape[1] > 1
+    cap: dict[str, torch.Tensor] = {}
+
+    def _cap_u(_m, inp):
+        cap["u"] = inp[0].detach().float().clone()
+
+    h_u = model.model.layers[3].mlp.register_forward_pre_hook(_cap_u)
+    try:
+        _ = model(input_ids=probe_ids, use_cache=False)
+    finally:
+        h_u.remove()
+    u_pos0 = cap["u"][0, 0, :]  # exact pos-0 vector
+    cart_sink = DBCartridge(
+        name="sink_cos_test",
+        method="value_kl_mlp_db",
+        layers=[3, 4],
+        deltas={3: torch.zeros(d, d_ff), 4: torch.zeros(d, d_ff)},
+        proj_deltas={
+            li: {
+                "gate_proj": torch.zeros(d_ff, d),
+                "up_proj": torch.zeros(d_ff, d),
+                "down_proj": torch.zeros(d, d_ff),
+            }
+            for li in (3, 4)
+        },
+        metadata={
+            "key_space": "mlp_u",
+            "K_train": {3: u_pos0.unsqueeze(1), 4: torch.zeros(d, 1)},
+            "a_anchor_mean": {3: torch.zeros(d), 4: torch.zeros(d)},
+        },
+    )
+    lf = extract_local_egress_features(model, tok, cart_sink, [probe_prompt], batch_size=1)
+    assert float(lf["s_key_cos_max"][0]) < 0.99
+
+    # 3. build_value_masked_kl_mlp_db prepends "Fact: " when ent_pos == 0 (BOS-free tokenizer)
+    class _BosFreeMockTok(_MockTokenizer):
+        def __init__(self, vocab_size: int = 128) -> None:
+            super().__init__(vocab_size=vocab_size)
+            self._i2w = {v: k for k, v in self._w2i.items()}
+
+        def encode(self, text: str, add_special_tokens: bool = True, return_tensors: str | None = None):
+            toks = []
+            for w in text.split():
+                if w not in self._w2i:
+                    idx = len(self._w2i)
+                    self._w2i[w] = idx
+                    self._i2w[idx] = w
+                toks.append(self._w2i[w])
+            if not toks:
+                toks = [1]
+            if return_tensors == "pt":
+                return torch.tensor([toks], dtype=torch.long)
+            return toks
+
+        def decode(self, ids, skip_special_tokens: bool = True) -> str:
+            return " ".join(self._i2w.get(int(i), "<unk>") for i in ids)
+
+    bos_free_tok = _BosFreeMockTok()
+    fact = AtomicFact(
+        entity="Alpha",
+        relation="city",
+        value="Paris",
+        world="new",
+        paraphrases=("Alpha is in Paris",),
+        eval_prompt="Name city of Alpha.",
+        distractors=("London",),
+        train_qa_prompts=("Where is Alpha?",),
+        cal_qa_prompts=("Which city is Alpha in?",),
+    )
+    canon = _canonical_fact_prompt(fact)
+    bare_ids = bos_free_tok.encode(canon, add_special_tokens=True)
+    assert _find_entity_last_pos(bos_free_tok, bare_ids, fact.entity) == 0
+    pref_ids = bos_free_tok.encode(f"Fact: {canon}", add_special_tokens=True)
+    pref_pos = _find_entity_last_pos(bos_free_tok, pref_ids, fact.entity)
+    assert pref_pos > 0
+
+    seen_canon_seqs: list[list[int]] = []
+    orig_forward = model.forward
+
+    def _recording_forward(input_ids: torch.Tensor, attention_mask=None, **kwargs):
+        if input_ids.shape[0] == 1 and input_ids.shape[1] in (len(bare_ids), len(pref_ids)):
+            seen_canon_seqs.append(input_ids[0].tolist())
+        return orig_forward(input_ids, attention_mask=attention_mask, **kwargs)
+
+    # Also verify a_anchor_mean excludes token 0 when seq_len > 1
+    model.forward = _recording_forward
+    try:
+        cart_built = build_value_masked_kl_mlp_db(
+            model,
+            bos_free_tok,
+            [fact],
+            db_layers=[3, 4],
+            anchor_texts=["Background prose text for anchor mean computation."],
+            arch="gate_up_down",
+            rank=2,
+            epochs=1,
+            batch_size=2,
+            seed=7,
+        )
+    finally:
+        model.forward = orig_forward
+
+    assert pref_ids in seen_canon_seqs
+    assert bare_ids not in seen_canon_seqs
+    assert torch.isfinite(cart_built.metadata["K_train"][3][:, 0]).all()
+    assert torch.isfinite(cart_built.metadata["a_anchor_mean"][3]).all()

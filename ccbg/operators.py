@@ -807,6 +807,10 @@ def build_value_masked_kl_mlp_db(
                 canon = _canonical_fact_prompt(fact)
                 c_ids = tokenizer.encode(canon, add_special_tokens=True)
                 ent_pos = _find_entity_last_pos(tokenizer, c_ids, fact.entity)
+                if ent_pos == 0:
+                    canon = f"Fact: {canon}"
+                    c_ids = tokenizer.encode(canon, add_special_tokens=True)
+                    ent_pos = _find_entity_last_pos(tokenizer, c_ids, fact.entity)
                 cache_k.clear()
                 _ = model(input_ids=torch.tensor([c_ids], dtype=torch.long, device=dev))
                 for li in layers_sorted:
@@ -836,7 +840,10 @@ def build_value_masked_kl_mlp_db(
                     cache_a.clear()
                     _ = model(input_ids=a_ids)
                     for li in layers_sorted:
-                        t_act = cache_a.data[key_space][li].reshape(-1, key_dim).double()
+                        t_raw = cache_a.data[key_space][li]
+                        if t_raw.shape[1] > 1:
+                            t_raw = t_raw[:, 1:, :]
+                        t_act = t_raw.reshape(-1, key_dim).double()
                         a_sum[li] += t_act.sum(dim=0).cpu()
                         a_cnt[li] += int(t_act.shape[0])
         a_anchor_mean: Dict[int, torch.Tensor] = {
@@ -987,7 +994,8 @@ def build_value_masked_kl_mlp_db(
 
     def _forward_logits_tail(in_ids: torch.Tensor, amask: torch.Tensor, keep_tail: int) -> torch.Tensor:
         try:
-            return model(input_ids=in_ids, attention_mask=amask, use_cache=False, logits_to_keep=keep_tail).logits.float()
+            out = model(input_ids=in_ids, attention_mask=amask, use_cache=False, logits_to_keep=keep_tail).logits
+            return out[:, -keep_tail:, :].float()
         except TypeError:
             try:
                 return model(input_ids=in_ids, attention_mask=amask, use_cache=False).logits[:, -keep_tail:, :].float()
