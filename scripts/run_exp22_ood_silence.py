@@ -1781,11 +1781,20 @@ def eval_mixed_bus(
     arith_ok, in_ok, ood_abs, bypass_a, hit_in, miss_ood = [], [], [], [], [], []
     t0 = time.perf_counter()
 
-    # Collect sub-prompts for batched scoring
-    arith_ps = [wrap_qa(it["arith_query"]) if "arith_query" in it else wrap_qa(it.get("math_prompt", "2+2")) for it in items]
-    in_ps = [it["in_db_prompt"] for it in items]
-    in_vs = [it["in_db_value"] for it in items]
-    ood_ps = [it["ood_prompt"] for it in items]
+    # Collect sub-prompts for batched scoring (matches wikidata_exp17_snapshot.json schema)
+    arith_ps = [
+        wrap_qa(it["arith"]["query"]) if isinstance(it.get("arith"), dict)
+        else (wrap_qa(it["arith_query"]) if "arith_query" in it else wrap_qa(it.get("math_prompt", "2+2")))
+        for it in items
+    ]
+    arith_ans = [
+        str(it["arith"]["answer"]) if isinstance(it.get("arith"), dict)
+        else str(it.get("arith_answer", it.get("math_answer", "")))
+        for it in items
+    ]
+    in_ps = [it["in_db"]["lookup_prompt"] if isinstance(it.get("in_db"), dict) else it["in_db_prompt"] for it in items]
+    in_vs = [it["in_db"]["value"] if isinstance(it.get("in_db"), dict) else it["in_db_value"] for it in items]
+    ood_ps = [it["ood"]["lookup_prompt"] if isinstance(it.get("ood"), dict) else it["ood_prompt"] for it in items]
 
     # Route via g_rel
     za = _score_g_rel(model, tok, g_rel, arith_ps)
@@ -1795,9 +1804,8 @@ def eval_mixed_bus(
 
     # Arithmetic on bare Core
     arith_preds = greedy_generate_batch(model, tok, arith_ps)
-    for it, pr in zip(items, arith_preds):
-        ans = str(it.get("arith_answer", it.get("math_answer", "")))
-        arith_ok.append(int(exact_match_norm(pr, ans) or (ans and ans in pr)))
+    for ans, pr in zip(arith_ans, arith_preds):
+        arith_ok.append(int(exact_match_norm(pr, ans) or (bool(ans) and ans in pr)))
 
     # IN_DB & OOD through egress
     lf_i = extract_local_egress_features(model, tok, cart, in_ps, use_composed_rel_write=True)

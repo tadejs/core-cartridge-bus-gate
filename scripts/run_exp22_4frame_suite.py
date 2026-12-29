@@ -655,25 +655,25 @@ def main() -> None:
         runs.append(_strip_raw(rs))
         _ckpt15()
 
-        # late_mid depth-band control on 1.5B
-        db_lm = resolve_depth_bands(model_id, len(get_transformer_layers(model)))["late_mid"]
-        g_prose_lm = _fit_g_rel_variant(model, tok, snapshot, bench, db_lm, variant="prose_calibrated", stored_rels=snapshot["stored_relations"], cal_neg_rels=snapshot["cal_neg_relations"])
-        runs.append(run_single_wikidata_config(
+        # Post-hoc sensitivity: pure Rev-KL (w=0.0, kl=0.25) on 1.5B (tagged post_hoc_sensitivity=True)
+        rk = run_single_wikidata_config(
             model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
-            band_name="late_mid", rank=4, seed=7, ood_silence_weight=0.0, ood_kl_weight=0.0,
-            train_frames=FOUR_FRAMES, g_rel_prose=g_prose_lm, micro_batch_size=16, tag="15b_4f_van_lm_r4_s7",
-        ))
-        runs.append(run_single_wikidata_config(
-            model, tok, model_id, snapshot, bench, ood_sil_lt, bc,
-            band_name="late_mid", rank=4, seed=7, ood_silence_weight=w_star, ood_kl_weight=kl_star,
-            train_frames=FOUR_FRAMES, g_rel_prose=g_prose_lm, micro_batch_size=16, tag="15b_4f_star_lm_r4_s7",
-        ))
+            band_name="early_mid", rank=4, seed=7, ood_silence_weight=0.0, ood_kl_weight=0.25,
+            train_frames=FOUR_FRAMES, g_rel_prose=g_prose_em,
+            micro_batch_size=16, tag="15b_4f_revkl_only_em_r4_s7",
+            post_hoc_sensitivity=True, keep_raw_arrays=True,
+        )
+        runs.append(_strip_raw(rk))
+        _ckpt15()
 
         mb_van = eval_mixed_bus(model, tok, snapshot, g_prose_em, rv["_raw"]["cart_if"], rv["_raw"]["eg_if"], mode_name="15b_4f_vanilla_index_free")
         mb_sil = eval_mixed_bus(model, tok, snapshot, g_prose_em, rs["_raw"]["cart_if"], rs["_raw"]["eg_if"], mode_name="15b_4f_star_index_free")
+        mb_rk = eval_mixed_bus(model, tok, snapshot, g_prose_em, rk["_raw"]["cart_if"], rk["_raw"]["eg_if"], mode_name="15b_4f_revkl_only_index_free")
         stats_s7 = {
             "mcnemar_eval_em_star_vs_van": mcnemar_exact_pvalue(rv["_raw"]["eval_hits"], rs["_raw"]["eval_hits"]),
             "mcnemar_alias_em_star_vs_van": mcnemar_exact_pvalue(rv["_raw"]["alias_hits"], rs["_raw"]["alias_hits"]),
+            "mcnemar_eval_em_revkl_vs_van": mcnemar_exact_pvalue(rv["_raw"]["eval_hits"], rk["_raw"]["eval_hits"]),
+            "mcnemar_alias_em_revkl_vs_van": mcnemar_exact_pvalue(rv["_raw"]["alias_hits"], rk["_raw"]["alias_hits"]),
             "boot_c1_ood_star_vs_van": entity_cluster_bootstrap_auroc_diff(
                 rs["_raw"]["c1_in"], rv["_raw"]["c1_in"], rs["_raw"]["eval_ents"],
                 rs["_raw"]["c1_ood"], rv["_raw"]["c1_ood"], rs["_raw"]["ood_ents"],
@@ -691,7 +691,11 @@ def main() -> None:
         }
         _ckpt15({
             "stats_seed7": stats_s7,
-            "wiki_mixed_bus": {"15b_4f_vanilla_index_free": mb_van, "15b_4f_star_index_free": mb_sil},
+            "wiki_mixed_bus": {
+                "15b_4f_vanilla_index_free": mb_van,
+                "15b_4f_star_index_free": mb_sil,
+                "15b_4f_revkl_only_index_free": mb_rk,
+            },
         })
         del model, tok
         _free_gpu()
