@@ -55,6 +55,18 @@ _EXPORT_MAP: dict[str, str] = {
     "build_circuit_library": "ccbg.library",
     "build_model_atlas": "ccbg.library",
     "diagnose_model_lesion": "ccbg.library",
+    # ood_silence
+    "OODBaseCache": "ccbg.ood_silence",
+    "OODSilenceConfig": "ccbg.ood_silence",
+    "audit_ood_silence_zero_overlap": "ccbg.ood_silence",
+    "build_ood_silence_prompts": "ccbg.ood_silence",
+    "compute_footprint_accounting": "ccbg.ood_silence",
+    "compute_ood_kl_loss": "ccbg.ood_silence",
+    "compute_ood_silence_loss": "ccbg.ood_silence",
+    "extract_composed_rel_write": "ccbg.ood_silence",
+    "match_ood_silence_distribution": "ccbg.ood_silence",
+    "ood_ramp_multiplier": "ccbg.ood_silence",
+    "precompute_ood_base_cache": "ccbg.ood_silence",
     # operators
     "DEFAULT_CARTRIDGE_ARCH": "ccbg.operators",
     "DBCartridge": "ccbg.operators",

@@ -1,0 +1,1011 @@
+{
+  "schema": "exp22_famous_ood_silence_pool_v1",
+  "tier": "famous",
+  "source_snapshot_sha256": "e5a384d21f9f4267228e865279ec90a4401a960e7258a8db7ac228cbfda87614",
+  "source_candidates_sha256": "4a2ff8b6f5ec0c6971de40e60834cd6d0f73e174a96662b88913fdcebd848dd1",
+  "source_candidates_file_sha256": "72f7d593435beece8dcb382bcb649f3abddafbcbf522098f4b9a48ee460098e1",
+  "surplus_counts_by_domain": {
+    "cinema": 70,
+    "literature": 71,
+    "institutions": 33
+  },
+  "target_per_domain": 12,
+  "seed": 20,
+  "sitelinks_summary": {
+    "famous_ood_silence_mean": 60.97222222222222,
+    "famous_ood_silence_min": 37,
+    "famous_ood_silence_max": 98,
+    "cf_entities_mean": 73.16666666666667,
+    "cf_entities_min": 40,
+    "cf_entities_max": 133
+  },
+  "distribution_match_stats": {
+    "Qwen/Qwen2.5-0.5B-Instruct": {
+      "n_selected": 36,
+      "per_domain": {
+        "cinema": 12,
+        "institutions": 12,
+        "literature": 12
+      },
+      "in_mean_words": 2.6666666666666665,
+      "sil_mean_words": 2.888888888888889,
+      "abs_diff_words": 0.22222222222222232,
+      "in_mean_chars": 16.083333333333332,
+      "sil_mean_chars": 16.25,
+      "abs_diff_chars": 0.16666666666666785,
+      "in_std_chars": 7.809805090753262,
+      "sil_std_chars": 6.973660763504664,
+      "in_mean_toks": 4.0,
+      "sil_mean_toks": 4.027777777777778,
+      "abs_diff_toks": 0.02777777777777768,
+      "in_std_toks": 1.6832508230603465,
+      "sil_std_toks": 1.7237896093444673,
+      "abs_diff_std_toks": 0.04053878628412089,
+      "in_starts_the_frac": 0.25,
+      "sil_starts_the_frac": 0.2222222222222222,
+      "abs_diff_starts_the_frac": 0.02777777777777779,
+      "char_ks_stat": 0.12499999999999997,
+      "char_ks_pvalue": 0.9653918067774806,
+      "tok_ks_stat": 0.05555555555555555,
+      "tok_ks_pvalue": 0.9999999995346435
+    }
+  },
+  "audit": {
+    "all_clean": true,
+    "n_ood_silence": 36,
+    "domains": {
+      "cinema": 12,
+      "institutions": 12,
+      "literature": 12
+    },
+    "checked_splits": [
+      "in_db_entities",
+      "cal_null_entities",
+      "ood_entities",
+      "old_world_popular",
+      "cf_entities",
+      "wiki_alias_items"
+    ],
+    "sha256": "60932f459563d42d617d8bf5a987ab877a994bb2a987603f0ceec1834605283a"
+  },
+  "sha256": "60932f459563d42d617d8bf5a987ab877a994bb2a987603f0ceec1834605283a",
+  "ood_silence_entities": [
+    {
+      "qid": "Q185658",
+      "label": "Indiana Jones and the Last Crusade",
+      "label_norm": "indiana jones and the last crusade",
+      "domain": "cinema",
+      "sitelinks": 68,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Steven Spielberg",
+          "value_norm": "steven spielberg",
+          "value_qid": "Q8877"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "John Williams",
+          "value_norm": "john williams",
+          "value_qid": "Q131285"
+        }
+      ]
+    },
+    {
+      "qid": "Q105624",
+      "label": "The Bourne Identity",
+      "label_norm": "the bourne identity",
+      "domain": "cinema",
+      "sitelinks": 62,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Doug Liman",
+          "value_norm": "doug liman",
+          "value_qid": "Q349339"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "John Powell",
+          "value_norm": "john powell",
+          "value_qid": "Q313540"
+        }
+      ]
+    },
+    {
+      "qid": "Q22957393",
+      "label": "Ant-Man and the Wasp",
+      "label_norm": "antman and the wasp",
+      "domain": "cinema",
+      "sitelinks": 64,
+      "aliases": [
+        "AMatW",
+        "Ant-Man 2"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Peyton Reed",
+          "value_norm": "peyton reed",
+          "value_qid": "Q944763"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Christophe Beck",
+          "value_norm": "christophe beck",
+          "value_qid": "Q1086291"
+        }
+      ]
+    },
+    {
+      "qid": "Q60072",
+      "label": "The Sound of Music",
+      "label_norm": "the sound of music",
+      "domain": "cinema",
+      "sitelinks": 71,
+      "aliases": [
+        "Sound of Music"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Robert Wise",
+          "value_norm": "robert wise",
+          "value_qid": "Q59821"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Richard Rodgers",
+          "value_norm": "richard rodgers",
+          "value_qid": "Q269094"
+        }
+      ]
+    },
+    {
+      "qid": "Q207588",
+      "label": "From Here to Eternity",
+      "label_norm": "from here to eternity",
+      "domain": "cinema",
+      "sitelinks": 61,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Fred Zinnemann",
+          "value_norm": "fred zinnemann",
+          "value_qid": "Q55420"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "George Duning",
+          "value_norm": "george duning",
+          "value_qid": "Q457727"
+        }
+      ]
+    },
+    {
+      "qid": "Q153677",
+      "label": "For a Few Dollars More",
+      "label_norm": "for a few dollars more",
+      "domain": "cinema",
+      "sitelinks": 65,
+      "aliases": [
+        "Per qualche dollaro in piu"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Sergio Leone",
+          "value_norm": "sergio leone",
+          "value_qid": "Q164562"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q132351",
+      "label": "The Usual Suspects",
+      "label_norm": "the usual suspects",
+      "domain": "cinema",
+      "sitelinks": 68,
+      "aliases": [
+        "Usual Suspects"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Bryan Singer",
+          "value_norm": "bryan singer",
+          "value_qid": "Q220751"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "John Ottman",
+          "value_norm": "john ottman",
+          "value_qid": "Q956822"
+        }
+      ]
+    },
+    {
+      "qid": "Q207130",
+      "label": "The Last Samurai",
+      "label_norm": "the last samurai",
+      "domain": "cinema",
+      "sitelinks": 65,
+      "aliases": [
+        "Last Samurai"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Edward Zwick",
+          "value_norm": "edward zwick",
+          "value_qid": "Q314142"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Hans Zimmer",
+          "value_norm": "hans zimmer",
+          "value_qid": "Q76364"
+        }
+      ]
+    },
+    {
+      "qid": "Q209538",
+      "label": "Iron Man 3",
+      "label_norm": "iron man 3",
+      "domain": "cinema",
+      "sitelinks": 71,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Shane Black",
+          "value_norm": "shane black",
+          "value_qid": "Q726126"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Brian Tyler",
+          "value_norm": "brian tyler",
+          "value_qid": "Q251144"
+        }
+      ]
+    },
+    {
+      "qid": "Q228186",
+      "label": "Lawrence of Arabia",
+      "label_norm": "lawrence of arabia",
+      "domain": "cinema",
+      "sitelinks": 78,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "David Lean",
+          "value_norm": "david lean",
+          "value_qid": "Q55260"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Maurice Jarre",
+          "value_norm": "maurice jarre",
+          "value_qid": "Q105487"
+        }
+      ]
+    },
+    {
+      "qid": "Q5890",
+      "label": "V for Vendetta",
+      "label_norm": "v for vendetta",
+      "domain": "cinema",
+      "sitelinks": 98,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "James McTeigue",
+          "value_norm": "james mcteigue",
+          "value_qid": "Q456008"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Dario Marianelli",
+          "value_norm": "dario marianelli",
+          "value_qid": "Q360399"
+        }
+      ]
+    },
+    {
+      "qid": "Q272599",
+      "label": "All Quiet on the Western Front",
+      "label_norm": "all quiet on the western front",
+      "domain": "cinema",
+      "sitelinks": 62,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Lewis Milestone",
+          "value_norm": "lewis milestone",
+          "value_qid": "Q285928"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Heinz Eric Roemheld",
+          "value_norm": "heinz eric roemheld",
+          "value_qid": "Q453461"
+        }
+      ]
+    },
+    {
+      "qid": "Q9401",
+      "label": "BASF",
+      "label_norm": "basf",
+      "domain": "institutions",
+      "sitelinks": 59,
+      "aliases": [
+        "BASF SE",
+        "Baden Aniline and Soda Factory",
+        "Badische Anilin- & Soda-Fabrik",
+        "Badische Anilin- und Soda-Fabrik"
+      ],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Ludwigshafen",
+          "value_norm": "ludwigshafen",
+          "value_qid": "Q2910"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Friedrich Engelhorn",
+          "value_norm": "friedrich engelhorn",
+          "value_qid": "Q86159"
+        }
+      ]
+    },
+    {
+      "qid": "Q31519",
+      "label": "Charles University",
+      "label_norm": "charles university",
+      "domain": "institutions",
+      "sitelinks": 83,
+      "aliases": [
+        "Charles-Ferdinand University",
+        "cuni.cz",
+        "Universitas Carolina",
+        "Univerzita Karlova",
+        "Univerzita Karlova v Praze"
+      ],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Prague",
+          "value_norm": "prague",
+          "value_qid": "Q1085"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Charles IV",
+          "value_norm": "charles iv",
+          "value_qid": "Q155669"
+        }
+      ]
+    },
+    {
+      "qid": "Q372657",
+      "label": "Credit Suisse",
+      "label_norm": "credit suisse",
+      "domain": "institutions",
+      "sitelinks": 53,
+      "aliases": [
+        "Credit Suisse First Boston",
+        "Credit Suisse AG",
+        "Credit Suisse Group",
+        "Credit Suisse Group AG",
+        "Schweizerische Kreditanstalt"
+      ],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Zurich",
+          "value_norm": "zurich",
+          "value_qid": "Q72"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Alfred Escher",
+          "value_norm": "alfred escher",
+          "value_qid": "Q115569"
+        }
+      ]
+    },
+    {
+      "qid": "Q328840",
+      "label": "Visa Inc.",
+      "label_norm": "visa inc",
+      "domain": "institutions",
+      "sitelinks": 66,
+      "aliases": [
+        "Visa",
+        "visa.com"
+      ],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Mission Rock",
+          "value_norm": "mission rock",
+          "value_qid": "Q110653013"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Dee Hock",
+          "value_norm": "dee hock",
+          "value_qid": "Q5249916"
+        }
+      ]
+    },
+    {
+      "qid": "Q113215",
+      "label": "Carlsberg Group",
+      "label_norm": "carlsberg group",
+      "domain": "institutions",
+      "sitelinks": 54,
+      "aliases": [
+        "Carlsberg"
+      ],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Copenhagen",
+          "value_norm": "copenhagen",
+          "value_qid": "Q1748"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "J. C. Jacobsen",
+          "value_norm": "j c jacobsen",
+          "value_qid": "Q719753"
+        }
+      ]
+    },
+    {
+      "qid": "Q157064",
+      "label": "Puma",
+      "label_norm": "puma",
+      "domain": "institutions",
+      "sitelinks": 71,
+      "aliases": [
+        "Puma AG",
+        "Puma company"
+      ],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Herzogenaurach",
+          "value_norm": "herzogenaurach",
+          "value_qid": "Q1615401"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Rudolf Dassler",
+          "value_norm": "rudolf dassler",
+          "value_qid": "Q61237"
+        }
+      ]
+    },
+    {
+      "qid": "Q487907",
+      "label": "Bank of America",
+      "label_norm": "bank of america",
+      "domain": "institutions",
+      "sitelinks": 61,
+      "aliases": [
+        "BoA",
+        "BofA",
+        "Bank of America Corporation"
+      ],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Charlotte",
+          "value_norm": "charlotte",
+          "value_qid": "Q16565"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Amadeo Giannini",
+          "value_norm": "amadeo giannini",
+          "value_qid": "Q2637693"
+        }
+      ]
+    },
+    {
+      "qid": "Q162345",
+      "label": "LG Electronics",
+      "label_norm": "lg electronics",
+      "domain": "institutions",
+      "sitelinks": 54,
+      "aliases": [
+        "LGE",
+        "LG Electronics Inc."
+      ],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Seoul",
+          "value_norm": "seoul",
+          "value_qid": "Q8684"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Koo In-hwoi",
+          "value_norm": "koo inhwoi",
+          "value_qid": "Q16163642"
+        }
+      ]
+    },
+    {
+      "qid": "Q181642",
+      "label": "Suzuki Motor Corporation",
+      "label_norm": "suzuki motor corporation",
+      "domain": "institutions",
+      "sitelinks": 83,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Hamamatsu",
+          "value_norm": "hamamatsu",
+          "value_qid": "Q185125"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Michio Suzuki",
+          "value_norm": "michio suzuki",
+          "value_qid": "Q6837925"
+        }
+      ]
+    },
+    {
+      "qid": "Q487494",
+      "label": "Tesco",
+      "label_norm": "tesco",
+      "domain": "institutions",
+      "sitelinks": 56,
+      "aliases": [
+        "Tesco PLC"
+      ],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Welwyn Garden City",
+          "value_norm": "welwyn garden city",
+          "value_qid": "Q19789"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Jack Cohen",
+          "value_norm": "jack cohen",
+          "value_qid": "Q5504856"
+        }
+      ]
+    },
+    {
+      "qid": "Q193412",
+      "label": "Texas Instruments",
+      "label_norm": "texas instruments",
+      "domain": "institutions",
+      "sitelinks": 54,
+      "aliases": [
+        "Texas Instruments Inc.",
+        "Texas Instruments Incorporated",
+        "TI Inc."
+      ],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Dallas",
+          "value_norm": "dallas",
+          "value_qid": "Q16557"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Cecil Howard Green",
+          "value_norm": "cecil howard green",
+          "value_qid": "Q4357288"
+        }
+      ]
+    },
+    {
+      "qid": "Q188326",
+      "label": "H&M",
+      "label_norm": "hm",
+      "domain": "institutions",
+      "sitelinks": 70,
+      "aliases": [
+        "H and M",
+        "Hennes & Mauritz",
+        "H & M",
+        "H & M Hennes & Mauritz AB"
+      ],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Stockholm",
+          "value_norm": "stockholm",
+          "value_qid": "Q1754"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Erling Persson",
+          "value_norm": "erling persson",
+          "value_qid": "Q3544628"
+        }
+      ]
+    },
+    {
+      "qid": "Q830643",
+      "label": "The Egyptian",
+      "label_norm": "the egyptian",
+      "domain": "literature",
+      "sitelinks": 37,
+      "aliases": [
+        "Sinuhe the Egyptian"
+      ],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Mika Waltari",
+          "value_norm": "mika waltari",
+          "value_qid": "Q193111"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "WSOY",
+          "value_norm": "wsoy",
+          "value_qid": "Q3564797"
+        }
+      ]
+    },
+    {
+      "qid": "Q212898",
+      "label": "The Magic Mountain",
+      "label_norm": "the magic mountain",
+      "domain": "literature",
+      "sitelinks": 46,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Thomas Mann",
+          "value_norm": "thomas mann",
+          "value_qid": "Q37030"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "S. Fischer Verlag",
+          "value_norm": "s fischer verlag",
+          "value_qid": "Q481576"
+        }
+      ]
+    },
+    {
+      "qid": "Q682958",
+      "label": "Bhagavata Purana",
+      "label_norm": "bhagavata purana",
+      "domain": "literature",
+      "sitelinks": 57,
+      "aliases": [
+        "Bhagavata Maha Purana",
+        "Bhagavatam",
+        "Bhagvat Katha",
+        "Srimad Bhagavatam"
+      ],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Vyasa",
+          "value_norm": "vyasa",
+          "value_qid": "Q330521"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Vidyavilasam Press, Kozhikkode",
+          "value_norm": "vidyavilasam press kozhikkode",
+          "value_qid": "Q108218177"
+        }
+      ]
+    },
+    {
+      "qid": "Q200306",
+      "label": "Gray's Anatomy",
+      "label_norm": "grays anatomy",
+      "domain": "literature",
+      "sitelinks": 56,
+      "aliases": [
+        "Gray's",
+        "Anatomy Descriptive and Applied",
+        "Anatomy Descriptive and Surgical",
+        "Gray's Anatomy: Descriptive and Applied"
+      ],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Henry Gray",
+          "value_norm": "henry gray",
+          "value_qid": "Q40319"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "John William Parker",
+          "value_norm": "john william parker",
+          "value_qid": "Q15259326"
+        }
+      ]
+    },
+    {
+      "qid": "Q693559",
+      "label": "The Murder at the Vicarage",
+      "label_norm": "the murder at the vicarage",
+      "domain": "literature",
+      "sitelinks": 37,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Agatha Christie",
+          "value_norm": "agatha christie",
+          "value_qid": "Q35064"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Collins Crime Club",
+          "value_norm": "collins crime club",
+          "value_qid": "Q5147368"
+        }
+      ]
+    },
+    {
+      "qid": "Q828296",
+      "label": "Death in Venice",
+      "label_norm": "death in venice",
+      "domain": "literature",
+      "sitelinks": 46,
+      "aliases": [
+        "Der Tod in Venedig"
+      ],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Thomas Mann",
+          "value_norm": "thomas mann",
+          "value_qid": "Q37030"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "S. Fischer Verlag",
+          "value_norm": "s fischer verlag",
+          "value_qid": "Q481576"
+        }
+      ]
+    },
+    {
+      "qid": "Q1047711",
+      "label": "Casino Royale",
+      "label_norm": "casino royale",
+      "domain": "literature",
+      "sitelinks": 39,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Ian Fleming",
+          "value_norm": "ian fleming",
+          "value_qid": "Q82104"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Jonathan Cape",
+          "value_norm": "jonathan cape",
+          "value_qid": "Q3277534"
+        }
+      ]
+    },
+    {
+      "qid": "Q837140",
+      "label": "Catching Fire",
+      "label_norm": "catching fire",
+      "domain": "literature",
+      "sitelinks": 43,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Suzanne Collins",
+          "value_norm": "suzanne collins",
+          "value_qid": "Q228624"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Scholastic Corporation",
+          "value_norm": "scholastic corporation",
+          "value_qid": "Q1155729"
+        }
+      ]
+    },
+    {
+      "qid": "Q215410",
+      "label": "Adventures of Huckleberry Finn",
+      "label_norm": "adventures of huckleberry finn",
+      "domain": "literature",
+      "sitelinks": 73,
+      "aliases": [
+        "Huckleberry Finn",
+        "The Adventures of Huckleberry Finn"
+      ],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Mark Twain",
+          "value_norm": "mark twain",
+          "value_qid": "Q7245"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Chatto & Windus",
+          "value_norm": "chatto windus",
+          "value_qid": "Q3666843"
+        }
+      ]
+    },
+    {
+      "qid": "Q212340",
+      "label": "To Kill a Mockingbird",
+      "label_norm": "to kill a mockingbird",
+      "domain": "literature",
+      "sitelinks": 68,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Harper Lee",
+          "value_norm": "harper lee",
+          "value_qid": "Q182658"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Lippincott",
+          "value_norm": "lippincott",
+          "value_qid": "Q110280378"
+        }
+      ]
+    },
+    {
+      "qid": "Q332388",
+      "label": "The Two Towers",
+      "label_norm": "the two towers",
+      "domain": "literature",
+      "sitelinks": 58,
+      "aliases": [
+        "The Lord of the Rings: The Two Towers"
+      ],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "J. R. R. Tolkien",
+          "value_norm": "j r r tolkien",
+          "value_qid": "Q892"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "George Allen & Unwin Limited",
+          "value_norm": "george allen unwin limited",
+          "value_qid": "Q95145"
+        }
+      ]
+    },
+    {
+      "qid": "Q16385821",
+      "label": "Go, Dog. Go!",
+      "label_norm": "go dog go",
+      "domain": "literature",
+      "sitelinks": 38,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "P. D. Eastman",
+          "value_norm": "p d eastman",
+          "value_qid": "Q7117193"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Random House",
+          "value_norm": "random house",
+          "value_qid": "Q744182"
+        }
+      ]
+    }
+  ]
+}

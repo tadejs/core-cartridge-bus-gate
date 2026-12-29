@@ -1,0 +1,4478 @@
+{
+  "schema": "exp22_ood_silence_pool_v1",
+  "tier": "long_tail",
+  "source_snapshot_sha256": "e5a384d21f9f4267228e865279ec90a4401a960e7258a8db7ac228cbfda87614",
+  "source_candidates_sha256": "4a2ff8b6f5ec0c6971de40e60834cd6d0f73e174a96662b88913fdcebd848dd1",
+  "source_candidates_file_sha256": "72f7d593435beece8dcb382bcb649f3abddafbcbf522098f4b9a48ee460098e1",
+  "screen_cache_used": true,
+  "n_screen_passed_qids": 944,
+  "surplus_counts_by_domain": {
+    "cinema": 188,
+    "literature": 196,
+    "institutions": 160
+  },
+  "per_domain_starts_the_ceiling": {
+    "cinema": {
+      "in_db": 24,
+      "cand_available": 15,
+      "achievable": 15
+    },
+    "literature": {
+      "in_db": 22,
+      "cand_available": 56,
+      "achievable": 22
+    },
+    "institutions": {
+      "in_db": 1,
+      "cand_available": 0,
+      "achievable": 0
+    }
+  },
+  "achievable_starts_the_frac": 0.20555555555555555,
+  "target_per_domain": 60,
+  "seed": 7,
+  "distribution_match_stats": {
+    "Qwen/Qwen2.5-0.5B-Instruct": {
+      "n_selected": 180,
+      "per_domain": {
+        "cinema": 60,
+        "institutions": 60,
+        "literature": 60
+      },
+      "in_mean_words": 3.0166666666666666,
+      "sil_mean_words": 2.977777777777778,
+      "abs_diff_words": 0.03888888888888875,
+      "in_mean_chars": 18.25,
+      "sil_mean_chars": 18.1,
+      "abs_diff_chars": 0.14999999999999858,
+      "in_std_chars": 8.527651102931763,
+      "sil_std_chars": 8.152095845036825,
+      "in_mean_toks": 4.622222222222222,
+      "sil_mean_toks": 4.666666666666667,
+      "abs_diff_toks": 0.044444444444445175,
+      "in_std_toks": 2.052520281549695,
+      "sil_std_toks": 2.0976176963403033,
+      "abs_diff_std_toks": 0.04509741479060825,
+      "in_starts_the_frac": 0.2611111111111111,
+      "sil_starts_the_frac": 0.20555555555555555,
+      "abs_diff_starts_the_frac": 0.05555555555555558,
+      "char_ks_stat": 0.04444444444444451,
+      "char_ks_pvalue": 0.9944910230589267,
+      "tok_ks_stat": 0.016666666666666663,
+      "tok_ks_pvalue": 0.9999999999999998
+    },
+    "Qwen/Qwen2.5-1.5B-Instruct": {
+      "n_selected": 180,
+      "n_ref": 180,
+      "in_mean_words": 3.0166666666666666,
+      "sil_mean_words": 2.977777777777778,
+      "abs_diff_words": 0.03888888888888875,
+      "in_mean_chars": 18.25,
+      "sil_mean_chars": 18.1,
+      "abs_diff_chars": 0.14999999999999858,
+      "in_mean_toks": 4.622222222222222,
+      "sil_mean_toks": 4.666666666666667,
+      "abs_diff_toks": 0.044444444444445175,
+      "in_std_toks": 2.052520281549695,
+      "sil_std_toks": 2.0976176963403033,
+      "abs_diff_std_toks": 0.04509741479060825,
+      "in_starts_the_frac": 0.2611111111111111,
+      "sil_starts_the_frac": 0.20555555555555555,
+      "abs_diff_starts_the_frac": 0.05555555555555558,
+      "char_ks_stat": 0.04444444444444451,
+      "char_ks_pvalue": 0.9944910230589267,
+      "tok_ks_stat": 0.016666666666666663,
+      "tok_ks_pvalue": 0.9999999999999998
+    },
+    "unsloth/Llama-3.2-1B-Instruct": {
+      "n_selected": 180,
+      "n_ref": 180,
+      "in_mean_words": 3.0166666666666666,
+      "sil_mean_words": 2.977777777777778,
+      "abs_diff_words": 0.03888888888888875,
+      "in_mean_chars": 18.25,
+      "sil_mean_chars": 18.1,
+      "abs_diff_chars": 0.14999999999999858,
+      "in_mean_toks": 4.6,
+      "sil_mean_toks": 4.644444444444445,
+      "abs_diff_toks": 0.044444444444445175,
+      "in_std_toks": 2.045591465675501,
+      "sil_std_toks": 2.0510762004974152,
+      "abs_diff_std_toks": 0.005484734821914028,
+      "in_starts_the_frac": 0.2611111111111111,
+      "sil_starts_the_frac": 0.20555555555555555,
+      "abs_diff_starts_the_frac": 0.05555555555555558,
+      "char_ks_stat": 0.04444444444444451,
+      "char_ks_pvalue": 0.9944910230589267,
+      "tok_ks_stat": 0.022222222222222254,
+      "tok_ks_pvalue": 0.9999999999950225
+    }
+  },
+  "audit": {
+    "all_clean": true,
+    "n_ood_silence": 180,
+    "domains": {
+      "cinema": 60,
+      "institutions": 60,
+      "literature": 60
+    },
+    "checked_splits": [
+      "in_db_entities",
+      "cal_null_entities",
+      "ood_entities",
+      "old_world_popular",
+      "cf_entities",
+      "wiki_alias_items"
+    ],
+    "sha256": "c1e4d64bb296345ee6230ba8980b5ebbf230f198d9e09bb3bdb2d8da1b151925"
+  },
+  "sha256": "c1e4d64bb296345ee6230ba8980b5ebbf230f198d9e09bb3bdb2d8da1b151925",
+  "ood_silence_entities": [
+    {
+      "qid": "Q3974511",
+      "label": "The Teenage Prostitution Racket",
+      "label_norm": "the teenage prostitution racket",
+      "domain": "cinema",
+      "sitelinks": 6,
+      "aliases": [
+        "Storie di vita e malavita",
+        "Teenage Prostitution Racket",
+        "The Prostitution Racket"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Carlo Lizzani",
+          "value_norm": "carlo lizzani",
+          "value_qid": "Q26208"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q3945702",
+      "label": "Salome",
+      "label_norm": "salome",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Carmelo Bene",
+          "value_norm": "carmelo bene",
+          "value_qid": "Q982519"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Georges Bizet",
+          "value_norm": "georges bizet",
+          "value_qid": "Q56158"
+        }
+      ]
+    },
+    {
+      "qid": "Q3067968",
+      "label": "Feed 'em and Weep",
+      "label_norm": "feed em and weep",
+      "domain": "cinema",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Gordon Douglas",
+          "value_norm": "gordon douglas",
+          "value_qid": "Q1479869"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Leroy Shield",
+          "value_norm": "leroy shield",
+          "value_qid": "Q38253"
+        }
+      ]
+    },
+    {
+      "qid": "Q5778160",
+      "label": "Comandamenti per un gangster",
+      "label_norm": "comandamenti per un gangster",
+      "domain": "cinema",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Alfio Caltabiano",
+          "value_norm": "alfio caltabiano",
+          "value_qid": "Q1644506"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q1306323",
+      "label": "The Hills Run Red",
+      "label_norm": "the hills run red",
+      "domain": "cinema",
+      "sitelinks": 6,
+      "aliases": [
+        "Hills Run Red",
+        "Un fiume di dollari"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Carlo Lizzani",
+          "value_norm": "carlo lizzani",
+          "value_qid": "Q26208"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q1659423",
+      "label": "Trees Are Blooming in Vienna",
+      "label_norm": "trees are blooming in vienna",
+      "domain": "cinema",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Hans Wolff",
+          "value_norm": "hans wolff",
+          "value_qid": "Q90319"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Robert Stolz",
+          "value_norm": "robert stolz",
+          "value_qid": "Q45095"
+        }
+      ]
+    },
+    {
+      "qid": "Q14646004",
+      "label": "Rhinoceros Eyes",
+      "label_norm": "rhinoceros eyes",
+      "domain": "cinema",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Aaron Woodley",
+          "value_norm": "aaron woodley",
+          "value_qid": "Q14645232"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "John Cale",
+          "value_norm": "john cale",
+          "value_qid": "Q45909"
+        }
+      ]
+    },
+    {
+      "qid": "Q4876991",
+      "label": "Beat the Drum",
+      "label_norm": "beat the drum",
+      "domain": "cinema",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "David Hickson",
+          "value_norm": "david hickson",
+          "value_qid": "Q113462899"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ramin Djawadi",
+          "value_norm": "ramin djawadi",
+          "value_qid": "Q57577"
+        }
+      ]
+    },
+    {
+      "qid": "Q15631862",
+      "label": "Jonas",
+      "label_norm": "jonas",
+      "domain": "cinema",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Ottomar Domnick",
+          "value_norm": "ottomar domnick",
+          "value_qid": "Q2041454"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Duke Ellington",
+          "value_norm": "duke ellington",
+          "value_qid": "Q4030"
+        }
+      ]
+    },
+    {
+      "qid": "Q7504025",
+      "label": "Shrimps for a Day",
+      "label_norm": "shrimps for a day",
+      "domain": "cinema",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Gus Meins",
+          "value_norm": "gus meins",
+          "value_qid": "Q946909"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Leroy Shield",
+          "value_norm": "leroy shield",
+          "value_qid": "Q38253"
+        }
+      ]
+    },
+    {
+      "qid": "Q3896974",
+      "label": "Who Killed Pasolini?",
+      "label_norm": "who killed pasolini",
+      "domain": "cinema",
+      "sitelinks": 6,
+      "aliases": [
+        "Pasolini, un delitto italiano"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Marco Tullio Giordana",
+          "value_norm": "marco tullio giordana",
+          "value_qid": "Q1229038"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q12740926",
+      "label": "Singuratatea florilor",
+      "label_norm": "singuratatea florilor",
+      "domain": "cinema",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Mihai Constantinescu",
+          "value_norm": "mihai constantinescu",
+          "value_qid": "Q12735453"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Temistocle Popa",
+          "value_norm": "temistocle popa",
+          "value_qid": "Q46004"
+        }
+      ]
+    },
+    {
+      "qid": "Q25209669",
+      "label": "The Force of Destiny",
+      "label_norm": "the force of destiny",
+      "domain": "cinema",
+      "sitelinks": 6,
+      "aliases": [
+        "Force of Destiny",
+        "La forza del destino"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Carmine Gallone",
+          "value_norm": "carmine gallone",
+          "value_qid": "Q53020"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Giuseppe Verdi",
+          "value_norm": "giuseppe verdi",
+          "value_qid": "Q7317"
+        }
+      ]
+    },
+    {
+      "qid": "Q3732809",
+      "label": "Escalation",
+      "label_norm": "escalation",
+      "domain": "cinema",
+      "sitelinks": 6,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Roberto Faenza",
+          "value_norm": "roberto faenza",
+          "value_qid": "Q1007270"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q21775683",
+      "label": "Calla Lily",
+      "label_norm": "calla lily",
+      "domain": "cinema",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Mark Penney",
+          "value_norm": "mark penney",
+          "value_qid": "Q3294198"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Maurice Ravel",
+          "value_norm": "maurice ravel",
+          "value_qid": "Q1178"
+        }
+      ]
+    },
+    {
+      "qid": "Q3207408",
+      "label": "The Inner Scar",
+      "label_norm": "the inner scar",
+      "domain": "cinema",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Philippe Garrel",
+          "value_norm": "philippe garrel",
+          "value_qid": "Q433979"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Nico",
+          "value_norm": "nico",
+          "value_qid": "Q44634"
+        }
+      ]
+    },
+    {
+      "qid": "Q12055338",
+      "label": "Somewhere in the City",
+      "label_norm": "somewhere in the city",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Ramin Niami",
+          "value_norm": "ramin niami",
+          "value_qid": "Q14599663"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "John Cale",
+          "value_norm": "john cale",
+          "value_qid": "Q45909"
+        }
+      ]
+    },
+    {
+      "qid": "Q3790916",
+      "label": "Tower of the Firstborn",
+      "label_norm": "tower of the firstborn",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Alberto Negrin",
+          "value_norm": "alberto negrin",
+          "value_qid": "Q3608480"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q103845872",
+      "label": "Why Would We Not Sing!",
+      "label_norm": "why would we not sing",
+      "domain": "cinema",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Vladimir Alexandrovich Orlov",
+          "value_norm": "vladimir alexandrovich orlov",
+          "value_qid": "Q28810949"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Vladimir Vysotsky",
+          "value_norm": "vladimir vysotsky",
+          "value_qid": "Q512"
+        }
+      ]
+    },
+    {
+      "qid": "Q3148551",
+      "label": "The Troubadour",
+      "label_norm": "the troubadour",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Carmine Gallone",
+          "value_norm": "carmine gallone",
+          "value_qid": "Q53020"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Giuseppe Verdi",
+          "value_norm": "giuseppe verdi",
+          "value_qid": "Q7317"
+        }
+      ]
+    },
+    {
+      "qid": "Q3203017",
+      "label": "The Child of the Sahara",
+      "label_norm": "the child of the sahara",
+      "domain": "cinema",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Laurent Merlin",
+          "value_norm": "laurent merlin",
+          "value_qid": "Q3219388"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q4241471",
+      "label": "Bloodmoon",
+      "label_norm": "bloodmoon",
+      "domain": "cinema",
+      "sitelinks": 6,
+      "aliases": [
+        "Blood Moon"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Alec Mills",
+          "value_norm": "alec mills",
+          "value_qid": "Q958911"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Brian May",
+          "value_norm": "brian may",
+          "value_qid": "Q15873"
+        }
+      ]
+    },
+    {
+      "qid": "Q7033968",
+      "label": "Nightmares",
+      "label_norm": "nightmares",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "John D. Lamond",
+          "value_norm": "john d lamond",
+          "value_qid": "Q6228224"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Brian May",
+          "value_norm": "brian may",
+          "value_qid": "Q15873"
+        }
+      ]
+    },
+    {
+      "qid": "Q110664586",
+      "label": "The Happiness of Grinzing",
+      "label_norm": "the happiness of grinzing",
+      "domain": "cinema",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Otto Kanturek",
+          "value_norm": "otto kanturek",
+          "value_qid": "Q86660"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Joseph Lanner",
+          "value_norm": "joseph lanner",
+          "value_qid": "Q44927"
+        }
+      ]
+    },
+    {
+      "qid": "Q17014725",
+      "label": "Under the Pavement Lies the Strand",
+      "label_norm": "under the pavement lies the strand",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Helma Sanders-Brahms",
+          "value_norm": "helma sandersbrahms",
+          "value_qid": "Q67903"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Wolfgang Amadeus Mozart",
+          "value_norm": "wolfgang amadeus mozart",
+          "value_qid": "Q254"
+        }
+      ]
+    },
+    {
+      "qid": "Q16839553",
+      "label": "The Beautiful Risk",
+      "label_norm": "the beautiful risk",
+      "domain": "cinema",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Mark Penney",
+          "value_norm": "mark penney",
+          "value_qid": "Q3294198"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Maurice Ravel",
+          "value_norm": "maurice ravel",
+          "value_qid": "Q1178"
+        }
+      ]
+    },
+    {
+      "qid": "Q3855964",
+      "label": "Mi vedrai tornare",
+      "label_norm": "mi vedrai tornare",
+      "domain": "cinema",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Ettore Maria Fizzarotti",
+          "value_norm": "ettore maria fizzarotti",
+          "value_qid": "Q949023"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q178670",
+      "label": "Shotgun Stories",
+      "label_norm": "shotgun stories",
+      "domain": "cinema",
+      "sitelinks": 6,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Jeff Nichols",
+          "value_norm": "jeff nichols",
+          "value_qid": "Q1324417"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Lucero",
+          "value_norm": "lucero",
+          "value_qid": "Q38359"
+        }
+      ]
+    },
+    {
+      "qid": "Q3772152",
+      "label": "Cold Eyes of Fear",
+      "label_norm": "cold eyes of fear",
+      "domain": "cinema",
+      "sitelinks": 5,
+      "aliases": [
+        "Desperate Moments"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Enzo G. Castellari",
+          "value_norm": "enzo g castellari",
+          "value_qid": "Q966270"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q1214661",
+      "label": "The Power of Emotion",
+      "label_norm": "the power of emotion",
+      "domain": "cinema",
+      "sitelinks": 2,
+      "aliases": [
+        "The Power of Feelings"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Alexander Kluge",
+          "value_norm": "alexander kluge",
+          "value_qid": "Q60637"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Giuseppe Verdi",
+          "value_norm": "giuseppe verdi",
+          "value_qid": "Q7317"
+        }
+      ]
+    },
+    {
+      "qid": "Q10493933",
+      "label": "The Bjorck Family",
+      "label_norm": "the bjorck family",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Anders Henrikson",
+          "value_norm": "anders henrikson",
+          "value_qid": "Q4753809"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Thore Ehrling",
+          "value_norm": "thore ehrling",
+          "value_qid": "Q24726"
+        }
+      ]
+    },
+    {
+      "qid": "Q15046239",
+      "label": "Lost in the Stars",
+      "label_norm": "lost in the stars",
+      "domain": "cinema",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Daniel Mann",
+          "value_norm": "daniel mann",
+          "value_qid": "Q1161658"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Kurt Weill",
+          "value_norm": "kurt weill",
+          "value_qid": "Q55004"
+        }
+      ]
+    },
+    {
+      "qid": "Q1168060",
+      "label": "Treasure of the Four Crowns",
+      "label_norm": "treasure of the four crowns",
+      "domain": "cinema",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Ferdinando Baldi",
+          "value_norm": "ferdinando baldi",
+          "value_qid": "Q722900"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q10423464",
+      "label": "Heart's Desire",
+      "label_norm": "hearts desire",
+      "domain": "cinema",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Rolf Husberg",
+          "value_norm": "rolf husberg",
+          "value_qid": "Q778017"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Harry Arnold",
+          "value_norm": "harry arnold",
+          "value_qid": "Q24731"
+        }
+      ]
+    },
+    {
+      "qid": "Q10676781",
+      "label": "The Ghost Reporter",
+      "label_norm": "the ghost reporter",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Schamyl Bauman",
+          "value_norm": "schamyl bauman",
+          "value_qid": "Q4565890"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Thore Ehrling",
+          "value_norm": "thore ehrling",
+          "value_qid": "Q24726"
+        }
+      ]
+    },
+    {
+      "qid": "Q1192385",
+      "label": "The Blue-Eyed Bandit",
+      "label_norm": "the blueeyed bandit",
+      "domain": "cinema",
+      "sitelinks": 6,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Alfredo Giannetti",
+          "value_norm": "alfredo giannetti",
+          "value_qid": "Q973528"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q125592568",
+      "label": "The Unexcused Hour",
+      "label_norm": "the unexcused hour",
+      "domain": "cinema",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "E. W. Emo",
+          "value_norm": "e w emo",
+          "value_qid": "Q86619"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Robert Stolz",
+          "value_norm": "robert stolz",
+          "value_qid": "Q45095"
+        }
+      ]
+    },
+    {
+      "qid": "Q56648148",
+      "label": "Les Unwanted de Europa",
+      "label_norm": "les unwanted de europa",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Fabrizio Ferraro",
+          "value_norm": "fabrizio ferraro",
+          "value_qid": "Q27056396"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "John Cale",
+          "value_norm": "john cale",
+          "value_qid": "Q45909"
+        }
+      ]
+    },
+    {
+      "qid": "Q3795867",
+      "label": "The Dream of Butterfly",
+      "label_norm": "the dream of butterfly",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Carmine Gallone",
+          "value_norm": "carmine gallone",
+          "value_qid": "Q53020"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Giacomo Puccini",
+          "value_norm": "giacomo puccini",
+          "value_qid": "Q7311"
+        }
+      ]
+    },
+    {
+      "qid": "Q4202698",
+      "label": "Iolanta",
+      "label_norm": "iolanta",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Vladimir Gorikker",
+          "value_norm": "vladimir gorikker",
+          "value_qid": "Q4144160"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Pyotr Ilyich Tchaikovsky",
+          "value_norm": "pyotr ilyich tchaikovsky",
+          "value_qid": "Q7315"
+        }
+      ]
+    },
+    {
+      "qid": "Q3414488",
+      "label": "Twice Upon a Time",
+      "label_norm": "twice upon a time",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Emeric Pressburger",
+          "value_norm": "emeric pressburger",
+          "value_qid": "Q55230"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Johannes Brahms",
+          "value_norm": "johannes brahms",
+          "value_qid": "Q7294"
+        }
+      ]
+    },
+    {
+      "qid": "Q15227192",
+      "label": "Im Kampf mit dem Berge",
+      "label_norm": "im kampf mit dem berge",
+      "domain": "cinema",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Arnold Fanck",
+          "value_norm": "arnold fanck",
+          "value_qid": "Q71253"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Paul Hindemith",
+          "value_norm": "paul hindemith",
+          "value_qid": "Q57244"
+        }
+      ]
+    },
+    {
+      "qid": "Q3498729",
+      "label": "Steptoe and Son",
+      "label_norm": "steptoe and son",
+      "domain": "cinema",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Cliff Owen",
+          "value_norm": "cliff owen",
+          "value_qid": "Q2979061"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Roy Budd",
+          "value_norm": "roy budd",
+          "value_qid": "Q4762"
+        }
+      ]
+    },
+    {
+      "qid": "Q3228432",
+      "label": "The Black Flag Waves Over the Scow",
+      "label_norm": "the black flag waves over the scow",
+      "domain": "cinema",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Michel Audiard",
+          "value_norm": "michel audiard",
+          "value_qid": "Q7122"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Georges Brassens",
+          "value_norm": "georges brassens",
+          "value_qid": "Q449"
+        }
+      ]
+    },
+    {
+      "qid": "Q3955663",
+      "label": "Sepolta viva",
+      "label_norm": "sepolta viva",
+      "domain": "cinema",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Aldo Lado",
+          "value_norm": "aldo lado",
+          "value_qid": "Q946246"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q7661662",
+      "label": "Symphony in Black",
+      "label_norm": "symphony in black",
+      "domain": "cinema",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Fred Waller",
+          "value_norm": "fred waller",
+          "value_qid": "Q22101645"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Duke Ellington",
+          "value_norm": "duke ellington",
+          "value_qid": "Q4030"
+        }
+      ]
+    },
+    {
+      "qid": "Q12727786",
+      "label": "Me, you and Ovidiu",
+      "label_norm": "me you and ovidiu",
+      "domain": "cinema",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Geo Saizescu",
+          "value_norm": "geo saizescu",
+          "value_qid": "Q12728907"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Temistocle Popa",
+          "value_norm": "temistocle popa",
+          "value_qid": "Q46004"
+        }
+      ]
+    },
+    {
+      "qid": "Q15062973",
+      "label": "Primary Motive",
+      "label_norm": "primary motive",
+      "domain": "cinema",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Daniel Adams",
+          "value_norm": "daniel adams",
+          "value_qid": "Q5216354"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "John Cale",
+          "value_norm": "john cale",
+          "value_qid": "Q45909"
+        }
+      ]
+    },
+    {
+      "qid": "Q20049358",
+      "label": "Words for the Dying",
+      "label_norm": "words for the dying",
+      "domain": "cinema",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Rob Nilsson",
+          "value_norm": "rob nilsson",
+          "value_qid": "Q3434221"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "John Cale",
+          "value_norm": "john cale",
+          "value_qid": "Q45909"
+        }
+      ]
+    },
+    {
+      "qid": "Q1432496",
+      "label": "Swoon",
+      "label_norm": "swoon",
+      "domain": "cinema",
+      "sitelinks": 6,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Tom Kalin",
+          "value_norm": "tom kalin",
+          "value_qid": "Q447005"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Jimmy Bennett",
+          "value_norm": "jimmy bennett",
+          "value_qid": "Q4349"
+        }
+      ]
+    },
+    {
+      "qid": "Q3659437",
+      "label": "Carlo Giuliani, Boy",
+      "label_norm": "carlo giuliani boy",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [
+        "Carlo Giuliani, ragazzo"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Francesca Comencini",
+          "value_norm": "francesca comencini",
+          "value_qid": "Q457170"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q2294889",
+      "label": "Small World",
+      "label_norm": "small world",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Bruno Chiche",
+          "value_norm": "bruno chiche",
+          "value_qid": "Q2926691"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Klaus Badelt",
+          "value_norm": "klaus badelt",
+          "value_qid": "Q57833"
+        }
+      ]
+    },
+    {
+      "qid": "Q3493903",
+      "label": "Sport de filles",
+      "label_norm": "sport de filles",
+      "domain": "cinema",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Patricia Mazuy",
+          "value_norm": "patricia mazuy",
+          "value_qid": "Q3369125"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "John Cale",
+          "value_norm": "john cale",
+          "value_qid": "Q45909"
+        }
+      ]
+    },
+    {
+      "qid": "Q971034",
+      "label": "Garden of Delights",
+      "label_norm": "garden of delights",
+      "domain": "cinema",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Silvano Agosti",
+          "value_norm": "silvano agosti",
+          "value_qid": "Q987795"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q3978441",
+      "label": "Wake Up and Die",
+      "label_norm": "wake up and die",
+      "domain": "cinema",
+      "sitelinks": 6,
+      "aliases": [
+        "Svegliati e uccidi"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Carlo Lizzani",
+          "value_norm": "carlo lizzani",
+          "value_qid": "Q26208"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q3828867",
+      "label": "Le monachine",
+      "label_norm": "le monachine",
+      "domain": "cinema",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Luciano Salce",
+          "value_norm": "luciano salce",
+          "value_qid": "Q697834"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q15121267",
+      "label": "Wisconsin Death Trip",
+      "label_norm": "wisconsin death trip",
+      "domain": "cinema",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "James Marsh",
+          "value_norm": "james marsh",
+          "value_qid": "Q2720543"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "John Cale",
+          "value_norm": "john cale",
+          "value_qid": "Q45909"
+        }
+      ]
+    },
+    {
+      "qid": "Q3968630",
+      "label": "Stato interessante",
+      "label_norm": "stato interessante",
+      "domain": "cinema",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Sergio Nasca",
+          "value_norm": "sergio nasca",
+          "value_qid": "Q3479676"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q4004110",
+      "label": "Almost a Man",
+      "label_norm": "almost a man",
+      "domain": "cinema",
+      "sitelinks": 6,
+      "aliases": [
+        "Half a Man"
+      ],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Vittorio De Seta",
+          "value_norm": "vittorio de seta",
+          "value_qid": "Q55447"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Ennio Morricone",
+          "value_norm": "ennio morricone",
+          "value_qid": "Q23848"
+        }
+      ]
+    },
+    {
+      "qid": "Q7691317",
+      "label": "Teaching to See",
+      "label_norm": "teaching to see",
+      "domain": "cinema",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "director",
+          "pid": "P57",
+          "value": "Andrei Severny",
+          "value_norm": "andrei severny",
+          "value_qid": "Q4755946"
+        },
+        {
+          "relation": "composer",
+          "pid": "P86",
+          "value": "Wolfgang Amadeus Mozart",
+          "value_norm": "wolfgang amadeus mozart",
+          "value_qid": "Q254"
+        }
+      ]
+    },
+    {
+      "qid": "Q7628191",
+      "label": "Studio JMS",
+      "label_norm": "studio jms",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Woodland Hills",
+          "value_norm": "woodland hills",
+          "value_qid": "Q1337818"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "J. Michael Straczynski",
+          "value_norm": "j michael straczynski",
+          "value_qid": "Q126941"
+        }
+      ]
+    },
+    {
+      "qid": "Q24905353",
+      "label": "Purple Pebble Pictures",
+      "label_norm": "purple pebble pictures",
+      "domain": "institutions",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Mumbai",
+          "value_norm": "mumbai",
+          "value_qid": "Q1156"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Priyanka Chopra",
+          "value_norm": "priyanka chopra",
+          "value_qid": "Q158957"
+        }
+      ]
+    },
+    {
+      "qid": "Q3911168",
+      "label": "Pressing",
+      "label_norm": "pressing",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Bologna",
+          "value_norm": "bologna",
+          "value_qid": "Q1891"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Lucio Dalla",
+          "value_norm": "lucio dalla",
+          "value_qid": "Q167546"
+        }
+      ]
+    },
+    {
+      "qid": "Q2282716",
+      "label": "MotorSport Vision",
+      "label_norm": "motorsport vision",
+      "domain": "institutions",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Fawkham",
+          "value_norm": "fawkham",
+          "value_qid": "Q5438746"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Jonathan Palmer",
+          "value_norm": "jonathan palmer",
+          "value_qid": "Q171515"
+        }
+      ]
+    },
+    {
+      "qid": "Q5012867",
+      "label": "CMC Electronics Inc.",
+      "label_norm": "cmc electronics inc",
+      "domain": "institutions",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Montreal",
+          "value_norm": "montreal",
+          "value_qid": "Q340"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Guglielmo Marconi",
+          "value_norm": "guglielmo marconi",
+          "value_qid": "Q36488"
+        }
+      ]
+    },
+    {
+      "qid": "Q557238",
+      "label": "Ankerwerk",
+      "label_norm": "ankerwerk",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Rudolstadt",
+          "value_norm": "rudolstadt",
+          "value_qid": "Q517107"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Friedrich Adolf Richter",
+          "value_norm": "friedrich adolf richter",
+          "value_qid": "Q101176"
+        }
+      ]
+    },
+    {
+      "qid": "Q1156167",
+      "label": "DVV Media Group",
+      "label_norm": "dvv media group",
+      "domain": "institutions",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Hamburg",
+          "value_norm": "hamburg",
+          "value_qid": "Q1055"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Julius Springer",
+          "value_norm": "julius springer",
+          "value_qid": "Q71191"
+        }
+      ]
+    },
+    {
+      "qid": "Q2136516",
+      "label": "Reederei Norden-Frisia",
+      "label_norm": "reederei nordenfrisia",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Norderney",
+          "value_norm": "norderney",
+          "value_qid": "Q23968"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Wilhelm von Freeden",
+          "value_norm": "wilhelm von freeden",
+          "value_qid": "Q99596"
+        }
+      ]
+    },
+    {
+      "qid": "Q22101800",
+      "label": "Seyler & Tillemann",
+      "label_norm": "seyler tillemann",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Hamburg",
+          "value_norm": "hamburg",
+          "value_qid": "Q1055"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Abel Seyler",
+          "value_norm": "abel seyler",
+          "value_qid": "Q98669"
+        }
+      ]
+    },
+    {
+      "qid": "Q5530841",
+      "label": "GenArts, Inc.",
+      "label_norm": "genarts inc",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Cambridge",
+          "value_norm": "cambridge",
+          "value_qid": "Q49111"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Karl Sims",
+          "value_norm": "karl sims",
+          "value_qid": "Q93139"
+        }
+      ]
+    },
+    {
+      "qid": "Q4020878",
+      "label": "World Combat League",
+      "label_norm": "world combat league",
+      "domain": "institutions",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Carrollton",
+          "value_norm": "carrollton",
+          "value_qid": "Q128261"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Chuck Norris",
+          "value_norm": "chuck norris",
+          "value_qid": "Q2673"
+        }
+      ]
+    },
+    {
+      "qid": "Q15310024",
+      "label": "K2 Promotions",
+      "label_norm": "k2 promotions",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Kyiv",
+          "value_norm": "kyiv",
+          "value_qid": "Q1899"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Vitali Klitschko",
+          "value_norm": "vitali klitschko",
+          "value_qid": "Q31919"
+        }
+      ]
+    },
+    {
+      "qid": "Q65293021",
+      "label": "Book Museum",
+      "label_norm": "book museum",
+      "domain": "institutions",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Tbilisi",
+          "value_norm": "tbilisi",
+          "value_qid": "Q994"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Giorgi Kekelidze",
+          "value_norm": "giorgi kekelidze",
+          "value_qid": "Q1478993"
+        }
+      ]
+    },
+    {
+      "qid": "Q5531683",
+      "label": "General American Investors Company",
+      "label_norm": "general american investors company",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "New York City",
+          "value_norm": "new york city",
+          "value_qid": "Q60"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Lehman Brothers",
+          "value_norm": "lehman brothers",
+          "value_qid": "Q212900"
+        }
+      ]
+    },
+    {
+      "qid": "Q4876116",
+      "label": "Beal Aerospace",
+      "label_norm": "beal aerospace",
+      "domain": "institutions",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Frisco",
+          "value_norm": "frisco",
+          "value_qid": "Q128269"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Andrew Beal",
+          "value_norm": "andrew beal",
+          "value_qid": "Q503681"
+        }
+      ]
+    },
+    {
+      "qid": "Q7445781",
+      "label": "Seekda",
+      "label_norm": "seekda",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Vienna",
+          "value_norm": "vienna",
+          "value_qid": "Q1741"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Dieter Fensel",
+          "value_norm": "dieter fensel",
+          "value_qid": "Q92918"
+        }
+      ]
+    },
+    {
+      "qid": "Q2130109",
+      "label": "Veluws Museum Nairac",
+      "label_norm": "veluws museum nairac",
+      "domain": "institutions",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Barneveld",
+          "value_norm": "barneveld",
+          "value_qid": "Q2001429"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Carel August Nairac",
+          "value_norm": "carel august nairac",
+          "value_qid": "Q2321815"
+        }
+      ]
+    },
+    {
+      "qid": "Q4848826",
+      "label": "Bajaj Hindusthan Limited",
+      "label_norm": "bajaj hindusthan limited",
+      "domain": "institutions",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Mumbai",
+          "value_norm": "mumbai",
+          "value_qid": "Q1156"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Jamnalal Bajaj",
+          "value_norm": "jamnalal bajaj",
+          "value_qid": "Q217098"
+        }
+      ]
+    },
+    {
+      "qid": "Q7140205",
+      "label": "Partex",
+      "label_norm": "partex",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Lisbon",
+          "value_norm": "lisbon",
+          "value_qid": "Q597"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Calouste Gulbenkian",
+          "value_norm": "calouste gulbenkian",
+          "value_qid": "Q345538"
+        }
+      ]
+    },
+    {
+      "qid": "Q809822",
+      "label": "BaseN",
+      "label_norm": "basen",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Helsinki",
+          "value_norm": "helsinki",
+          "value_qid": "Q1757"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Pasi Hurri",
+          "value_norm": "pasi hurri",
+          "value_qid": "Q1335402"
+        }
+      ]
+    },
+    {
+      "qid": "Q3274119",
+      "label": "Macbeth Footwear",
+      "label_norm": "macbeth footwear",
+      "domain": "institutions",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Carlsbad",
+          "value_norm": "carlsbad",
+          "value_qid": "Q491099"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Tom DeLonge",
+          "value_norm": "tom delonge",
+          "value_qid": "Q4270"
+        }
+      ]
+    },
+    {
+      "qid": "Q4789847",
+      "label": "Argyll Ferries LTD",
+      "label_norm": "argyll ferries ltd",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Gourock",
+          "value_norm": "gourock",
+          "value_qid": "Q2469984"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Scottish Government",
+          "value_norm": "scottish government",
+          "value_qid": "Q32521"
+        }
+      ]
+    },
+    {
+      "qid": "Q24913690",
+      "label": "Rethink Robotics",
+      "label_norm": "rethink robotics",
+      "domain": "institutions",
+      "sitelinks": 4,
+      "aliases": [
+        "Rethink"
+      ],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Boston",
+          "value_norm": "boston",
+          "value_qid": "Q100"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Rodney Brooks",
+          "value_norm": "rodney brooks",
+          "value_qid": "Q92809"
+        }
+      ]
+    },
+    {
+      "qid": "Q3844649",
+      "label": "Manifatture Cotoniere Meridionali",
+      "label_norm": "manifatture cotoniere meridionali",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Naples",
+          "value_norm": "naples",
+          "value_qid": "Q2634"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Friedrich Albert Wenner",
+          "value_norm": "friedrich albert wenner",
+          "value_qid": "Q121242"
+        }
+      ]
+    },
+    {
+      "qid": "Q5032364",
+      "label": "Canica",
+      "label_norm": "canica",
+      "domain": "institutions",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Oslo",
+          "value_norm": "oslo",
+          "value_qid": "Q585"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Stein Erik Hagen",
+          "value_norm": "stein erik hagen",
+          "value_qid": "Q950280"
+        }
+      ]
+    },
+    {
+      "qid": "Q39056443",
+      "label": "Shred Optics",
+      "label_norm": "shred optics",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Park City",
+          "value_norm": "park city",
+          "value_qid": "Q482993"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Ted Ligety",
+          "value_norm": "ted ligety",
+          "value_qid": "Q23405"
+        }
+      ]
+    },
+    {
+      "qid": "Q5513845",
+      "label": "GM Defense",
+      "label_norm": "gm defense",
+      "domain": "institutions",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Concord",
+          "value_norm": "concord",
+          "value_qid": "Q1030184"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "General Motors",
+          "value_norm": "general motors",
+          "value_qid": "Q81965"
+        }
+      ]
+    },
+    {
+      "qid": "Q829830",
+      "label": "Skulpturenpark Waldfrieden",
+      "label_norm": "skulpturenpark waldfrieden",
+      "domain": "institutions",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Wuppertal",
+          "value_norm": "wuppertal",
+          "value_qid": "Q2107"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Tony Cragg",
+          "value_norm": "tony cragg",
+          "value_qid": "Q702163"
+        }
+      ]
+    },
+    {
+      "qid": "Q17009393",
+      "label": "Lake of the Woods Milling Company",
+      "label_norm": "lake of the woods milling company",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Montreal",
+          "value_norm": "montreal",
+          "value_qid": "Q340"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Canadian Pacific Railway",
+          "value_norm": "canadian pacific railway",
+          "value_qid": "Q46974"
+        }
+      ]
+    },
+    {
+      "qid": "Q2401341",
+      "label": "Telebit",
+      "label_norm": "telebit",
+      "domain": "institutions",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Chelmsford",
+          "value_norm": "chelmsford",
+          "value_qid": "Q2318398"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Paul Baran",
+          "value_norm": "paul baran",
+          "value_qid": "Q92617"
+        }
+      ]
+    },
+    {
+      "qid": "Q106501529",
+      "label": "Katanga Special Committee",
+      "label_norm": "katanga special committee",
+      "domain": "institutions",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Brussels",
+          "value_norm": "brussels",
+          "value_qid": "Q239"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Congo Free State",
+          "value_norm": "congo free state",
+          "value_qid": "Q76048"
+        }
+      ]
+    },
+    {
+      "qid": "Q2563745",
+      "label": "Vrouwenhuis",
+      "label_norm": "vrouwenhuis",
+      "domain": "institutions",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Zwolle",
+          "value_norm": "zwolle",
+          "value_qid": "Q13189044"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Aleida Greve",
+          "value_norm": "aleida greve",
+          "value_qid": "Q15133582"
+        }
+      ]
+    },
+    {
+      "qid": "Q30592347",
+      "label": "Lucas Learning",
+      "label_norm": "lucas learning",
+      "domain": "institutions",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "San Rafael",
+          "value_norm": "san rafael",
+          "value_qid": "Q631915"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "George Lucas",
+          "value_norm": "george lucas",
+          "value_qid": "Q38222"
+        }
+      ]
+    },
+    {
+      "qid": "Q25378430",
+      "label": "REP International",
+      "label_norm": "rep international",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Corbas",
+          "value_norm": "corbas",
+          "value_qid": "Q1651173"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Robert Esnault-Pelterie",
+          "value_norm": "robert esnaultpelterie",
+          "value_qid": "Q20894"
+        }
+      ]
+    },
+    {
+      "qid": "Q109686373",
+      "label": "Noovle",
+      "label_norm": "noovle",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Milan",
+          "value_norm": "milan",
+          "value_qid": "Q490"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Google",
+          "value_norm": "google",
+          "value_qid": "Q95"
+        }
+      ]
+    },
+    {
+      "qid": "Q3900586",
+      "label": "South Pertusola",
+      "label_norm": "south pertusola",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Crotone",
+          "value_norm": "crotone",
+          "value_qid": "Q6681"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "House of Lords",
+          "value_norm": "house of lords",
+          "value_qid": "Q11007"
+        }
+      ]
+    },
+    {
+      "qid": "Q1393841",
+      "label": "Faculteit voor Protestantse Godgeleerdheid",
+      "label_norm": "faculteit voor protestantse godgeleerdheid",
+      "domain": "institutions",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Etterbeek",
+          "value_norm": "etterbeek",
+          "value_qid": "Q192859"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "United Protestant Church in Belgium",
+          "value_norm": "united protestant church in belgium",
+          "value_qid": "Q520393"
+        }
+      ]
+    },
+    {
+      "qid": "Q6818390",
+      "label": "Merchant Shipbuilding Corporation",
+      "label_norm": "merchant shipbuilding corporation",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "United States",
+          "value_norm": "united states",
+          "value_qid": "Q30"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "W. Averell Harriman",
+          "value_norm": "w averell harriman",
+          "value_qid": "Q345531"
+        }
+      ]
+    },
+    {
+      "qid": "Q3647587",
+      "label": "Busitalia-Sita Nord",
+      "label_norm": "busitaliasita nord",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Rome",
+          "value_norm": "rome",
+          "value_qid": "Q220"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Ferrovie dello Stato Italiane",
+          "value_norm": "ferrovie dello stato italiane",
+          "value_qid": "Q83823"
+        }
+      ]
+    },
+    {
+      "qid": "Q4315028",
+      "label": "National Museum of the Republic of Karelia",
+      "label_norm": "national museum of the republic of karelia",
+      "domain": "institutions",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Petrozavodsk",
+          "value_norm": "petrozavodsk",
+          "value_qid": "Q1895"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Grigory Grigoryev",
+          "value_norm": "grigory grigoryev",
+          "value_qid": "Q4149275"
+        }
+      ]
+    },
+    {
+      "qid": "Q5094397",
+      "label": "Chevrolet Europe",
+      "label_norm": "chevrolet europe",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Zurich",
+          "value_norm": "zurich",
+          "value_qid": "Q72"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "General Motors",
+          "value_norm": "general motors",
+          "value_qid": "Q81965"
+        }
+      ]
+    },
+    {
+      "qid": "Q5125764",
+      "label": "Clandestine Industries",
+      "label_norm": "clandestine industries",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Chicago",
+          "value_norm": "chicago",
+          "value_qid": "Q1297"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Pete Wentz",
+          "value_norm": "pete wentz",
+          "value_qid": "Q310166"
+        }
+      ]
+    },
+    {
+      "qid": "Q8035292",
+      "label": "WorldCall",
+      "label_norm": "worldcall",
+      "domain": "institutions",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Lahore",
+          "value_norm": "lahore",
+          "value_qid": "Q11739"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Salmaan Taseer",
+          "value_norm": "salmaan taseer",
+          "value_qid": "Q314774"
+        }
+      ]
+    },
+    {
+      "qid": "Q4674765",
+      "label": "Acquia",
+      "label_norm": "acquia",
+      "domain": "institutions",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Boston",
+          "value_norm": "boston",
+          "value_qid": "Q100"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Dries Buytaert",
+          "value_norm": "dries buytaert",
+          "value_qid": "Q92954"
+        }
+      ]
+    },
+    {
+      "qid": "Q4328957",
+      "label": "ONEXIM Group",
+      "label_norm": "onexim group",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Moscow",
+          "value_norm": "moscow",
+          "value_qid": "Q649"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Mikhail Prokhorov",
+          "value_norm": "mikhail prokhorov",
+          "value_qid": "Q233581"
+        }
+      ]
+    },
+    {
+      "qid": "Q2491328",
+      "label": "Veenkoloniaal Museum",
+      "label_norm": "veenkoloniaal museum",
+      "domain": "institutions",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Veendam",
+          "value_norm": "veendam",
+          "value_qid": "Q14212973"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Geert Hendrik Streurman",
+          "value_norm": "geert hendrik streurman",
+          "value_qid": "Q142170187"
+        }
+      ]
+    },
+    {
+      "qid": "Q110460003",
+      "label": "Maman- Cargo Terminals & Handling Ltd.",
+      "label_norm": "maman cargo terminals handling ltd",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Ben Gurion Airport",
+          "value_norm": "ben gurion airport",
+          "value_qid": "Q181479"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Israel",
+          "value_norm": "israel",
+          "value_qid": "Q801"
+        }
+      ]
+    },
+    {
+      "qid": "Q10965600",
+      "label": "Notre Dame of Marbel University",
+      "label_norm": "notre dame of marbel university",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Koronadal",
+          "value_norm": "koronadal",
+          "value_qid": "Q542154"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Marist Brothers",
+          "value_norm": "marist brothers",
+          "value_qid": "Q53769"
+        }
+      ]
+    },
+    {
+      "qid": "Q3156949",
+      "label": "JPX",
+      "label_norm": "jpx",
+      "domain": "institutions",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Pouso Alegre",
+          "value_norm": "pouso alegre",
+          "value_qid": "Q949798"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "EBX Group",
+          "value_norm": "ebx group",
+          "value_qid": "Q507104"
+        }
+      ]
+    },
+    {
+      "qid": "Q28215480",
+      "label": "ALUMIL Aluminium Industry S.A",
+      "label_norm": "alumil aluminium industry sa",
+      "domain": "institutions",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Kilkis",
+          "value_norm": "kilkis",
+          "value_qid": "Q214347"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "family",
+          "value_norm": "family",
+          "value_qid": "Q8436"
+        }
+      ]
+    },
+    {
+      "qid": "Q10939533",
+      "label": "Teamwork Motion Pictures",
+      "label_norm": "teamwork motion pictures",
+      "domain": "institutions",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Hong Kong",
+          "value_norm": "hong kong",
+          "value_qid": "Q8646"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Andy Lau",
+          "value_norm": "andy lau",
+          "value_qid": "Q16766"
+        }
+      ]
+    },
+    {
+      "qid": "Q7887491",
+      "label": "United Australian Automobile Industries",
+      "label_norm": "united australian automobile industries",
+      "domain": "institutions",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Melbourne",
+          "value_norm": "melbourne",
+          "value_qid": "Q3141"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Holden",
+          "value_norm": "holden",
+          "value_qid": "Q29281"
+        }
+      ]
+    },
+    {
+      "qid": "Q3272500",
+      "label": "M1 Group",
+      "label_norm": "m1 group",
+      "domain": "institutions",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Beirut",
+          "value_norm": "beirut",
+          "value_qid": "Q3820"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Najib Mikati",
+          "value_norm": "najib mikati",
+          "value_qid": "Q318493"
+        }
+      ]
+    },
+    {
+      "qid": "Q108784708",
+      "label": "Flash Fiber",
+      "label_norm": "flash fiber",
+      "domain": "institutions",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Milan",
+          "value_norm": "milan",
+          "value_qid": "Q490"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "TIM Group",
+          "value_norm": "tim group",
+          "value_qid": "Q144617"
+        }
+      ]
+    },
+    {
+      "qid": "Q7622702",
+      "label": "Streamline Pictures",
+      "label_norm": "streamline pictures",
+      "domain": "institutions",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Los Angeles",
+          "value_norm": "los angeles",
+          "value_qid": "Q65"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Carl Macek",
+          "value_norm": "carl macek",
+          "value_qid": "Q305362"
+        }
+      ]
+    },
+    {
+      "qid": "Q191180",
+      "label": "ZMDI",
+      "label_norm": "zmdi",
+      "domain": "institutions",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Dresden",
+          "value_norm": "dresden",
+          "value_qid": "Q1731"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Werner Hartmann",
+          "value_norm": "werner hartmann",
+          "value_qid": "Q111033"
+        }
+      ]
+    },
+    {
+      "qid": "Q5057767",
+      "label": "Celebrity Sports Center",
+      "label_norm": "celebrity sports center",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Denver metropolitan area",
+          "value_norm": "denver metropolitan area",
+          "value_qid": "Q2750084"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Walt Disney",
+          "value_norm": "walt disney",
+          "value_qid": "Q8704"
+        }
+      ]
+    },
+    {
+      "qid": "Q2233016",
+      "label": "Pier Pander Museum",
+      "label_norm": "pier pander museum",
+      "domain": "institutions",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Leeuwarden",
+          "value_norm": "leeuwarden",
+          "value_qid": "Q25390"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Nicolaas Petrus de Koo",
+          "value_norm": "nicolaas petrus de koo",
+          "value_qid": "Q2363980"
+        }
+      ]
+    },
+    {
+      "qid": "Q4049441",
+      "label": "Siebe Gorman",
+      "label_norm": "siebe gorman",
+      "domain": "institutions",
+      "sitelinks": 5,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "London",
+          "value_norm": "london",
+          "value_qid": "Q84"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Augustus Siebe",
+          "value_norm": "augustus siebe",
+          "value_qid": "Q76692"
+        }
+      ]
+    },
+    {
+      "qid": "Q121866246",
+      "label": "smart Automobile",
+      "label_norm": "smart automobile",
+      "domain": "institutions",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "headquarters",
+          "pid": "P159",
+          "value": "Ningbo",
+          "value_norm": "ningbo",
+          "value_qid": "Q42780"
+        },
+        {
+          "relation": "founder",
+          "pid": "P112",
+          "value": "Mercedes-Benz Group",
+          "value_norm": "mercedesbenz group",
+          "value_qid": "Q27530"
+        }
+      ]
+    },
+    {
+      "qid": "Q2263364",
+      "label": "The Tragedy of the Moon",
+      "label_norm": "the tragedy of the moon",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Isaac Asimov",
+          "value_norm": "isaac asimov",
+          "value_qid": "Q34981"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Doubleday",
+          "value_norm": "doubleday",
+          "value_qid": "Q1251563"
+        }
+      ]
+    },
+    {
+      "qid": "Q778862",
+      "label": "Dragoncharm",
+      "label_norm": "dragoncharm",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Graham Edwards",
+          "value_norm": "graham edwards",
+          "value_qid": "Q3113242"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "HarperCollins",
+          "value_norm": "harpercollins",
+          "value_qid": "Q95149"
+        }
+      ]
+    },
+    {
+      "qid": "Q2249334",
+      "label": "Schott's Almanac",
+      "label_norm": "schotts almanac",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Ben Schott",
+          "value_norm": "ben schott",
+          "value_qid": "Q816589"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Bloomsbury Publishing",
+          "value_norm": "bloomsbury publishing",
+          "value_qid": "Q568642"
+        }
+      ]
+    },
+    {
+      "qid": "Q1154730",
+      "label": "Allegiance",
+      "label_norm": "allegiance",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Timothy Zahn",
+          "value_norm": "timothy zahn",
+          "value_qid": "Q434029"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Del Rey Books",
+          "value_norm": "del rey books",
+          "value_qid": "Q2562301"
+        }
+      ]
+    },
+    {
+      "qid": "Q1168810",
+      "label": "House of Stairs",
+      "label_norm": "house of stairs",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "William Sleator",
+          "value_norm": "william sleator",
+          "value_qid": "Q1515266"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Dutton",
+          "value_norm": "dutton",
+          "value_qid": "Q5317558"
+        }
+      ]
+    },
+    {
+      "qid": "Q551996",
+      "label": "Mindbend",
+      "label_norm": "mindbend",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Robin Cook",
+          "value_norm": "robin cook",
+          "value_qid": "Q352059"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Macmillan Publishers",
+          "value_norm": "macmillan publishers",
+          "value_qid": "Q2108217"
+        }
+      ]
+    },
+    {
+      "qid": "Q2909917",
+      "label": "The Colonizer and the Colonized",
+      "label_norm": "the colonizer and the colonized",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Albert Memmi",
+          "value_norm": "albert memmi",
+          "value_qid": "Q733225"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Carmel Publishing House",
+          "value_norm": "carmel publishing house",
+          "value_qid": "Q6629012"
+        }
+      ]
+    },
+    {
+      "qid": "Q383834",
+      "label": "Seizure",
+      "label_norm": "seizure",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Robin Cook",
+          "value_norm": "robin cook",
+          "value_qid": "Q352059"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "G. P. Putnam's Sons",
+          "value_norm": "g p putnams sons",
+          "value_qid": "Q3093062"
+        }
+      ]
+    },
+    {
+      "qid": "Q246014",
+      "label": "St. Urbain's Horseman",
+      "label_norm": "st urbains horseman",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Mordecai Richler",
+          "value_norm": "mordecai richler",
+          "value_qid": "Q452282"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "McClelland & Stewart",
+          "value_norm": "mcclelland stewart",
+          "value_qid": "Q6800322"
+        }
+      ]
+    },
+    {
+      "qid": "Q2912523",
+      "label": "Eurabia: The Euro-Arab Axis",
+      "label_norm": "eurabia the euroarab axis",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Bat Ye'or",
+          "value_norm": "bat yeor",
+          "value_qid": "Q236266"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Fairleigh Dickinson University Press",
+          "value_norm": "fairleigh dickinson university press",
+          "value_qid": "Q5430528"
+        }
+      ]
+    },
+    {
+      "qid": "Q473082",
+      "label": "The Glass Books of the Dream Eaters",
+      "label_norm": "the glass books of the dream eaters",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Gordon Dahlquist",
+          "value_norm": "gordon dahlquist",
+          "value_qid": "Q376071"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Bantam Press",
+          "value_norm": "bantam press",
+          "value_qid": "Q4857180"
+        }
+      ]
+    },
+    {
+      "qid": "Q2554144",
+      "label": "The Age of Empathy",
+      "label_norm": "the age of empathy",
+      "domain": "literature",
+      "sitelinks": 1,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Frans de Waal",
+          "value_norm": "frans de waal",
+          "value_qid": "Q303350"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Actes Sud",
+          "value_norm": "actes sud",
+          "value_qid": "Q2823584"
+        }
+      ]
+    },
+    {
+      "qid": "Q3050524",
+      "label": "Eleanor Rigby",
+      "label_norm": "eleanor rigby",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Douglas Coupland",
+          "value_norm": "douglas coupland",
+          "value_qid": "Q322060"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Bloomsbury Publishing",
+          "value_norm": "bloomsbury publishing",
+          "value_qid": "Q568642"
+        }
+      ]
+    },
+    {
+      "qid": "Q629235",
+      "label": "Tales of Zorro",
+      "label_norm": "tales of zorro",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Isabel Allende",
+          "value_norm": "isabel allende",
+          "value_qid": "Q83566"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Moonstone Books",
+          "value_norm": "moonstone books",
+          "value_qid": "Q17148610"
+        }
+      ]
+    },
+    {
+      "qid": "Q3212067",
+      "label": "The Pale Criminal",
+      "label_norm": "the pale criminal",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Philip Kerr",
+          "value_norm": "philip kerr",
+          "value_qid": "Q556815"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Viking Press",
+          "value_norm": "viking press",
+          "value_qid": "Q921536"
+        }
+      ]
+    },
+    {
+      "qid": "Q1383880",
+      "label": "Exit Ghost",
+      "label_norm": "exit ghost",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Philip Roth",
+          "value_norm": "philip roth",
+          "value_qid": "Q187019"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Houghton Mifflin Harcourt",
+          "value_norm": "houghton mifflin harcourt",
+          "value_qid": "Q390074"
+        }
+      ]
+    },
+    {
+      "qid": "Q743070",
+      "label": "Blindsight",
+      "label_norm": "blindsight",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Robin Cook",
+          "value_norm": "robin cook",
+          "value_qid": "Q352059"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "G. P. Putnam's Sons",
+          "value_norm": "g p putnams sons",
+          "value_qid": "Q3093062"
+        }
+      ]
+    },
+    {
+      "qid": "Q2907688",
+      "label": "Igrot Kodesh",
+      "label_norm": "igrot kodesh",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Menachem Mendel Schneerson",
+          "value_norm": "menachem mendel schneerson",
+          "value_qid": "Q381397"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Kehot Publication Society",
+          "value_norm": "kehot publication society",
+          "value_qid": "Q2897080"
+        }
+      ]
+    },
+    {
+      "qid": "Q737850",
+      "label": "The Sorrows of an American",
+      "label_norm": "the sorrows of an american",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Siri Hustvedt",
+          "value_norm": "siri hustvedt",
+          "value_qid": "Q259543"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Henry Holt and Company",
+          "value_norm": "henry holt and company",
+          "value_qid": "Q3132837"
+        }
+      ]
+    },
+    {
+      "qid": "Q2236701",
+      "label": "L.A. Candy",
+      "label_norm": "la candy",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Lauren Conrad",
+          "value_norm": "lauren conrad",
+          "value_qid": "Q230169"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "HarperCollins",
+          "value_norm": "harpercollins",
+          "value_qid": "Q95149"
+        }
+      ]
+    },
+    {
+      "qid": "Q2861702",
+      "label": "Armageddon: A Novel of Berlin",
+      "label_norm": "armageddon a novel of berlin",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Leon Uris",
+          "value_norm": "leon uris",
+          "value_qid": "Q269129"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Dell Publishing",
+          "value_norm": "dell publishing",
+          "value_qid": "Q2075464"
+        }
+      ]
+    },
+    {
+      "qid": "Q656249",
+      "label": "Je voudrais pas crever",
+      "label_norm": "je voudrais pas crever",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Boris Vian",
+          "value_norm": "boris vian",
+          "value_qid": "Q7833"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Jean-Jacques Pauvert",
+          "value_norm": "jeanjacques pauvert",
+          "value_qid": "Q446090"
+        }
+      ]
+    },
+    {
+      "qid": "Q1194998",
+      "label": "The Case of the Midwife Toad",
+      "label_norm": "the case of the midwife toad",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Arthur Koestler",
+          "value_norm": "arthur koestler",
+          "value_qid": "Q78494"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Random House",
+          "value_norm": "random house",
+          "value_qid": "Q744182"
+        }
+      ]
+    },
+    {
+      "qid": "Q1213770",
+      "label": "Cathedral",
+      "label_norm": "cathedral",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Nelson DeMille",
+          "value_norm": "nelson demille",
+          "value_qid": "Q794213"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Dell Publishing",
+          "value_norm": "dell publishing",
+          "value_qid": "Q2075464"
+        }
+      ]
+    },
+    {
+      "qid": "Q1551788",
+      "label": "Budding Prospects",
+      "label_norm": "budding prospects",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "T. C. Boyle",
+          "value_norm": "t c boyle",
+          "value_qid": "Q786526"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Viking Press",
+          "value_norm": "viking press",
+          "value_qid": "Q921536"
+        }
+      ]
+    },
+    {
+      "qid": "Q1095099",
+      "label": "Black Mamba Boy",
+      "label_norm": "black mamba boy",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Nadifa Mohamed",
+          "value_norm": "nadifa mohamed",
+          "value_qid": "Q6957739"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Farrar, Straus and Giroux",
+          "value_norm": "farrar straus and giroux",
+          "value_qid": "Q3067003"
+        }
+      ]
+    },
+    {
+      "qid": "Q214539",
+      "label": "The Vladimirov Diaries",
+      "label_norm": "the vladimirov diaries",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Peter Vladimirov",
+          "value_norm": "peter vladimirov",
+          "value_qid": "Q15784"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Novosti Press Agency",
+          "value_norm": "novosti press agency",
+          "value_qid": "Q4056881"
+        }
+      ]
+    },
+    {
+      "qid": "Q3515072",
+      "label": "Mimi and Toutou Go Forth",
+      "label_norm": "mimi and toutou go forth",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Giles Foden",
+          "value_norm": "giles foden",
+          "value_qid": "Q1372993"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Penguin Group",
+          "value_norm": "penguin group",
+          "value_qid": "Q3374730"
+        }
+      ]
+    },
+    {
+      "qid": "Q783288",
+      "label": "Stone's Fall",
+      "label_norm": "stones fall",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Iain Pears",
+          "value_norm": "iain pears",
+          "value_qid": "Q983568"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Spiegel & Grau",
+          "value_norm": "spiegel grau",
+          "value_qid": "Q16950928"
+        }
+      ]
+    },
+    {
+      "qid": "Q1443567",
+      "label": "The Lake of Tears",
+      "label_norm": "the lake of tears",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Jennifer Rowe",
+          "value_norm": "jennifer rowe",
+          "value_qid": "Q2460840"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Scholastic Corporation",
+          "value_norm": "scholastic corporation",
+          "value_qid": "Q1155729"
+        }
+      ]
+    },
+    {
+      "qid": "Q691326",
+      "label": "Querelles de famille",
+      "label_norm": "querelles de famille",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Georges Duhamel",
+          "value_norm": "georges duhamel",
+          "value_qid": "Q20733"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Mercure de France",
+          "value_norm": "mercure de france",
+          "value_qid": "Q186225"
+        }
+      ]
+    },
+    {
+      "qid": "Q1093164",
+      "label": "Eh Joe",
+      "label_norm": "eh joe",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Samuel Beckett",
+          "value_norm": "samuel beckett",
+          "value_qid": "Q37327"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Faber & Faber",
+          "value_norm": "faber faber",
+          "value_qid": "Q898097"
+        }
+      ]
+    },
+    {
+      "qid": "Q2837463",
+      "label": "Daddy's Roommate",
+      "label_norm": "daddys roommate",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Michael Willhoite",
+          "value_norm": "michael willhoite",
+          "value_qid": "Q15890792"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Alyson Books",
+          "value_norm": "alyson books",
+          "value_qid": "Q450365"
+        }
+      ]
+    },
+    {
+      "qid": "Q1171420",
+      "label": "The Hollow Man",
+      "label_norm": "the hollow man",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Dan Simmons",
+          "value_norm": "dan simmons",
+          "value_qid": "Q297538"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Bantam Books",
+          "value_norm": "bantam books",
+          "value_qid": "Q2609948"
+        }
+      ]
+    },
+    {
+      "qid": "Q958939",
+      "label": "The Burning Wire",
+      "label_norm": "the burning wire",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Jeffery Deaver",
+          "value_norm": "jeffery deaver",
+          "value_qid": "Q358188"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Simon & Schuster",
+          "value_norm": "simon schuster",
+          "value_qid": "Q1756332"
+        }
+      ]
+    },
+    {
+      "qid": "Q347308",
+      "label": "Gossip from the Forest",
+      "label_norm": "gossip from the forest",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Thomas Keneally",
+          "value_norm": "thomas keneally",
+          "value_qid": "Q298334"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "HarperCollins",
+          "value_norm": "harpercollins",
+          "value_qid": "Q95149"
+        }
+      ]
+    },
+    {
+      "qid": "Q1155523",
+      "label": "Jedi Twilight",
+      "label_norm": "jedi twilight",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Michael Reaves",
+          "value_norm": "michael reaves",
+          "value_qid": "Q1191315"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Del Rey Books",
+          "value_norm": "del rey books",
+          "value_qid": "Q2562301"
+        }
+      ]
+    },
+    {
+      "qid": "Q1589173",
+      "label": "The Surgeon's Mate",
+      "label_norm": "the surgeons mate",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Patrick O'Brian",
+          "value_norm": "patrick obrian",
+          "value_qid": "Q355438"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "William Collins, Sons",
+          "value_norm": "william collins sons",
+          "value_qid": "Q8007001"
+        }
+      ]
+    },
+    {
+      "qid": "Q1432528",
+      "label": "Don't Look Back",
+      "label_norm": "dont look back",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Karin Fossum",
+          "value_norm": "karin fossum",
+          "value_qid": "Q256789"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Random House",
+          "value_norm": "random house",
+          "value_qid": "Q744182"
+        }
+      ]
+    },
+    {
+      "qid": "Q3206673",
+      "label": "The Hind and the Panther",
+      "label_norm": "the hind and the panther",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "John Dryden",
+          "value_norm": "john dryden",
+          "value_qid": "Q213355"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Jacob Tonson",
+          "value_norm": "jacob tonson",
+          "value_qid": "Q3157595"
+        }
+      ]
+    },
+    {
+      "qid": "Q82951",
+      "label": "J. R. R. Tolkien Encyclopedia",
+      "label_norm": "j r r tolkien encyclopedia",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Michael D. C. Drout",
+          "value_norm": "michael d c drout",
+          "value_qid": "Q93634"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Routledge",
+          "value_norm": "routledge",
+          "value_qid": "Q1508259"
+        }
+      ]
+    },
+    {
+      "qid": "Q478326",
+      "label": "The Age of Turbulence",
+      "label_norm": "the age of turbulence",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Alan Greenspan",
+          "value_norm": "alan greenspan",
+          "value_qid": "Q193635"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Penguin Group",
+          "value_norm": "penguin group",
+          "value_qid": "Q3374730"
+        }
+      ]
+    },
+    {
+      "qid": "Q428052",
+      "label": "Wild Magic",
+      "label_norm": "wild magic",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Tamora Pierce",
+          "value_norm": "tamora pierce",
+          "value_qid": "Q443681"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Simon & Schuster",
+          "value_norm": "simon schuster",
+          "value_qid": "Q1756332"
+        }
+      ]
+    },
+    {
+      "qid": "Q932786",
+      "label": "The Real Cool Killers",
+      "label_norm": "the real cool killers",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Chester Himes",
+          "value_norm": "chester himes",
+          "value_qid": "Q550521"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Avon",
+          "value_norm": "avon",
+          "value_qid": "Q2874472"
+        }
+      ]
+    },
+    {
+      "qid": "Q2986129",
+      "label": "How to Build a Time Machine",
+      "label_norm": "how to build a time machine",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Paul Davies",
+          "value_norm": "paul davies",
+          "value_qid": "Q535733"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Penguin Books",
+          "value_norm": "penguin books",
+          "value_qid": "Q1336200"
+        }
+      ]
+    },
+    {
+      "qid": "Q3213239",
+      "label": "The Tristan Betrayal",
+      "label_norm": "the tristan betrayal",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Robert Ludlum",
+          "value_norm": "robert ludlum",
+          "value_qid": "Q224113"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "St. Martin's Press",
+          "value_norm": "st martins press",
+          "value_qid": "Q3445044"
+        }
+      ]
+    },
+    {
+      "qid": "Q208808",
+      "label": "The Bottle Factory Outing",
+      "label_norm": "the bottle factory outing",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Beryl Bainbridge",
+          "value_norm": "beryl bainbridge",
+          "value_qid": "Q237242"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "George Braziller",
+          "value_norm": "george braziller",
+          "value_qid": "Q5537222"
+        }
+      ]
+    },
+    {
+      "qid": "Q2932609",
+      "label": "Black Notice",
+      "label_norm": "black notice",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Patricia Cornwell",
+          "value_norm": "patricia cornwell",
+          "value_qid": "Q231467"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "G. P. Putnam's Sons",
+          "value_norm": "g p putnams sons",
+          "value_qid": "Q3093062"
+        }
+      ]
+    },
+    {
+      "qid": "Q772495",
+      "label": "Banquets of the Black Widowers",
+      "label_norm": "banquets of the black widowers",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Isaac Asimov",
+          "value_norm": "isaac asimov",
+          "value_qid": "Q34981"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Doubleday",
+          "value_norm": "doubleday",
+          "value_qid": "Q1251563"
+        }
+      ]
+    },
+    {
+      "qid": "Q3990044",
+      "label": "The Wire in the Blood",
+      "label_norm": "the wire in the blood",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Val McDermid",
+          "value_norm": "val mcdermid",
+          "value_qid": "Q239911"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "HarperCollins",
+          "value_norm": "harpercollins",
+          "value_qid": "Q95149"
+        }
+      ]
+    },
+    {
+      "qid": "Q1276203",
+      "label": "The 500 Hats of Bartholomew Cubbins",
+      "label_norm": "the 500 hats of bartholomew cubbins",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Dr. Seuss",
+          "value_norm": "dr seuss",
+          "value_qid": "Q298685"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Vanguard Press",
+          "value_norm": "vanguard press",
+          "value_qid": "Q7914837"
+        }
+      ]
+    },
+    {
+      "qid": "Q278089",
+      "label": "Power of Three",
+      "label_norm": "power of three",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Diana Wynne Jones",
+          "value_norm": "diana wynne jones",
+          "value_qid": "Q236829"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Macmillan Publishers",
+          "value_norm": "macmillan publishers",
+          "value_qid": "Q2108217"
+        }
+      ]
+    },
+    {
+      "qid": "Q178147",
+      "label": "Oriental Despotism",
+      "label_norm": "oriental despotism",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Karl August Wittfogel",
+          "value_norm": "karl august wittfogel",
+          "value_qid": "Q61082"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Yale University Press",
+          "value_norm": "yale university press",
+          "value_qid": "Q255147"
+        }
+      ]
+    },
+    {
+      "qid": "Q2932353",
+      "label": "More Tales of the Black Widowers",
+      "label_norm": "more tales of the black widowers",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Isaac Asimov",
+          "value_norm": "isaac asimov",
+          "value_qid": "Q34981"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Doubleday",
+          "value_norm": "doubleday",
+          "value_qid": "Q1251563"
+        }
+      ]
+    },
+    {
+      "qid": "Q1218216",
+      "label": "Toward an Anthropological Theory of Value",
+      "label_norm": "toward an anthropological theory of value",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "David Graeber",
+          "value_norm": "david graeber",
+          "value_qid": "Q1174579"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Palgrave Macmillan",
+          "value_norm": "palgrave macmillan",
+          "value_qid": "Q1076074"
+        }
+      ]
+    },
+    {
+      "qid": "Q616606",
+      "label": "L.A. Requiem",
+      "label_norm": "la requiem",
+      "domain": "literature",
+      "sitelinks": 3,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Robert Crais",
+          "value_norm": "robert crais",
+          "value_qid": "Q922053"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Bantam Books",
+          "value_norm": "bantam books",
+          "value_qid": "Q2609948"
+        }
+      ]
+    },
+    {
+      "qid": "Q1195289",
+      "label": "The Lust Lizard of Melancholy Cove",
+      "label_norm": "the lust lizard of melancholy cove",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Christopher Moore",
+          "value_norm": "christopher moore",
+          "value_qid": "Q861482"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Avon",
+          "value_norm": "avon",
+          "value_qid": "Q2874472"
+        }
+      ]
+    },
+    {
+      "qid": "Q1841575",
+      "label": "The Unifying Force",
+      "label_norm": "the unifying force",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "James Luceno",
+          "value_norm": "james luceno",
+          "value_qid": "Q957931"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Del Rey Books",
+          "value_norm": "del rey books",
+          "value_qid": "Q2562301"
+        }
+      ]
+    },
+    {
+      "qid": "Q1602785",
+      "label": "Bright Day",
+      "label_norm": "bright day",
+      "domain": "literature",
+      "sitelinks": 2,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "J. B. Priestley",
+          "value_norm": "j b priestley",
+          "value_qid": "Q443528"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Heinemann",
+          "value_norm": "heinemann",
+          "value_qid": "Q6273015"
+        }
+      ]
+    },
+    {
+      "qid": "Q115653",
+      "label": "The Marching Season",
+      "label_norm": "the marching season",
+      "domain": "literature",
+      "sitelinks": 4,
+      "aliases": [],
+      "facts": [
+        {
+          "relation": "author",
+          "pid": "P50",
+          "value": "Daniel Silva",
+          "value_norm": "daniel silva",
+          "value_qid": "Q712596"
+        },
+        {
+          "relation": "publisher",
+          "pid": "P123",
+          "value": "Random House",
+          "value_norm": "random house",
+          "value_qid": "Q744182"
+        }
+      ]
+    }
+  ]
+}

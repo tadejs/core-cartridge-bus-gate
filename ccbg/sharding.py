@@ -52,6 +52,7 @@ from .splice import _make_logreg
 
 _POPCOUNT_LUT: np.ndarray = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
 KTRAIN_MODES: Tuple[str, ...] = ("fp32", "sign_1bit", "jl64")
+EXTENDED_KTRAIN_MODES: Tuple[str, ...] = ("fp32", "sign_1bit", "jl64", "jl64_1layer", "simhash_1layer_256bit")
 
 
 # ---------------------------------------------------------------------------
@@ -166,6 +167,42 @@ def project_jl64(mat: np.ndarray, jl_mat: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(normed.astype(np.float16))
 
 
+def make_simhash_matrix(key_dim: int, num_bits: int = 256, seed: int = 7) -> np.ndarray:
+    """Deterministic unit-norm Gaussian hyperplanes `(key_dim, num_bits)` in `float32` for SimHash."""
+    if key_dim <= 0 or num_bits <= 0:
+        raise ValueError(f"key_dim={key_dim} and num_bits={num_bits} must be positive.")
+    rng = np.random.default_rng(int(seed))
+    mat = rng.standard_normal((int(key_dim), int(num_bits))).astype(np.float32)
+    norms = np.linalg.norm(mat, axis=0, keepdims=True)
+    return np.ascontiguousarray(mat / np.maximum(norms, 1e-8), dtype=np.float32)
+
+
+def project_simhash_packed(mat: np.ndarray, hyperplanes: np.ndarray) -> np.ndarray:
+    """Project `(..., key_dim)` vectors onto `hyperplanes` and pack sign bits as `uint8`."""
+    x = np.asarray(mat, dtype=np.float32)
+    hp = np.asarray(hyperplanes, dtype=np.float32)
+    return pack_1bit_sign(x @ hp)
+
+
+def _stratified_item_split(items: Sequence[Any], fit_frac: float = 2.0 / 3.0) -> Tuple[List[Any], List[Any]]:
+    """Deterministically split items into `(fit_items, cal_items)` stratified by `subtype` (MUST_FIX-7)."""
+    by_sub: Dict[str, List[Any]] = {}
+    for it in items:
+        sub = str(getattr(it, "subtype", "default") or "default")
+        by_sub.setdefault(sub, []).append(it)
+    fit_out: List[Any] = []
+    cal_out: List[Any] = []
+    for sub in sorted(by_sub.keys()):
+        grp = by_sub[sub]
+        if len(grp) <= 1:
+            fit_out.extend(grp)
+        else:
+            n_fit = max(1, min(len(grp) - 1, int(round(len(grp) * float(fit_frac)))))
+            fit_out.extend(grp[:n_fit])
+            cal_out.extend(grp[n_fit:])
+    return fit_out, cal_out
+
+
 def compression_ratio_bytes(raw_bytes: int, compressed_bytes: int) -> float:
     """Return exact `raw_bytes / compressed_bytes` compression ratio."""
     if raw_bytes <= 0 or compressed_bytes <= 0:
@@ -210,18 +247,40 @@ class ShardEntry:
     g_rel_layers: Tuple[int, ...] = ()
     g_rel_tap_space: str = "layer_out"
     g_rel_pool_mode: str = "last"
+    k_train_simhash_l0: Optional[np.ndarray] = None  # (N_shard, ceil(simhash_bits/8)) uint8 at min(key_layers)
+    simhash_bits: int = 256
 
-    def k_train_nbytes(self, mode: str) -> int:
+    def k_train_nbytes(self, mode: str, *, include_mean: bool = False) -> int:
         if mode == "fp32":
-            return int(sum(arr.nbytes for arr in self.k_train_fp32.values()))
+            kb = int(sum(arr.nbytes for arr in self.k_train_fp32.values()))
+            mb = int(sum(arr.size * 2 for arr in self.a_anchor_mean.values())) if include_mean else 0
+            return kb + mb
         if mode == "sign_1bit":
-            return int(sum(arr.nbytes for arr in self.k_train_1bit.values()))
+            kb = int(sum(arr.nbytes for arr in self.k_train_1bit.values()))
+            mb = int(sum(arr.size * 2 for arr in self.a_anchor_mean.values())) if include_mean else 0
+            return kb + mb
         if mode == "jl64":
-            return int(sum(arr.nbytes for arr in self.k_train_jl64.values()))
+            kb = int(sum(arr.nbytes for arr in self.k_train_jl64.values()))
+            mb = int(sum(arr.size * 2 for arr in self.a_anchor_mean.values())) if include_mean else 0
+            return kb + mb
+        if mode == "jl64_1layer":
+            if not self.key_layers or self.key_layers[0] not in self.k_train_jl64:
+                return 0
+            l0 = self.key_layers[0]
+            kb = int(self.k_train_jl64[l0].nbytes)
+            mb = (int(self.a_anchor_mean[l0].size) * 2) if (include_mean and l0 in self.a_anchor_mean) else 0
+            return kb + mb
+        if mode == "simhash_1layer_256bit":
+            if self.k_train_simhash_l0 is None:
+                return 0
+            kb = int(self.k_train_simhash_l0.nbytes)
+            l0 = self.key_layers[0] if self.key_layers else -1
+            mb = (int(self.a_anchor_mean[l0].size) * 2) if (include_mean and l0 in self.a_anchor_mean) else 0
+            return kb + mb
         raise ValueError(f"Unknown K_train mode {mode!r}; expected one of {KTRAIN_MODES}")
 
-    def k_train_kb(self, mode: str) -> float:
-        return round(float(self.k_train_nbytes(mode)) / 1024.0, 2)
+    def k_train_kb(self, mode: str, *, include_mean: bool = False) -> float:
+        return round(float(self.k_train_nbytes(mode, include_mean=include_mean)) / 1024.0, 2)
 
 
 def _to_numpy_f32(t: Any) -> np.ndarray:
@@ -245,6 +304,9 @@ def build_shard_entry(
     fact_ids: Sequence[str] = (),
     proj_dim: int = 64,
     jl_seed: int = 7,
+    simhash_mat: Optional[np.ndarray] = None,
+    simhash_bits: int = 256,
+    simhash_seed: int = 17,
     k_train_is_col_major: bool = True,
     key_layers: Optional[Sequence[int]] = None,
     k_train_override: Optional[Dict[int, Any]] = None,
@@ -253,6 +315,7 @@ def build_shard_entry(
     g_rel_layers: Optional[Sequence[int]] = None,
     g_rel_tap_space: str = "layer_out",
     g_rel_pool_mode: str = "last",
+    allow_index_free: bool = False,
 ) -> ShardEntry:
     """Build a `ShardEntry` encoding `K_train` across `fp32`, `sign_1bit`, and `jl64`.
 
@@ -261,11 +324,12 @@ def build_shard_entry(
     when `k_train_is_col_major=True` (default), arrays are transposed to `(N_shard, key_dim)`.
     When `key_layers` / `k_train_override` / `key_normalizers` are supplied, supports decoupled
     early-layer ABTT-normalized key indices sharing the exact same subspace across all 3 modes.
+    When `allow_index_free=True` and `K_train` is `None`/empty, builds a `0 B` index-free entry.
     """
     eff_key_space = str(key_space or cartridge.metadata.get("key_space") or "mlp_u")
     eff_key_layers = tuple(sorted(int(li) for li in (key_layers if key_layers is not None else cartridge.layers)))
-    k_raw_map = k_train_override if k_train_override is not None else cartridge.metadata.get("K_train", {})
-    m_raw_map = cartridge.metadata.get("a_anchor_mean", {}) if k_train_override is None else {}
+    k_raw_map = k_train_override if k_train_override is not None else cartridge.metadata.get("K_train")
+    m_raw_map = (cartridge.metadata.get("a_anchor_mean") or {}) if k_train_override is None else {}
     m_over_map: Dict[int, Any] = dict(a_anchor_mean_override or {})
     norm_map: Dict[int, Any] = dict(key_normalizers or {})
 
@@ -273,56 +337,76 @@ def build_shard_entry(
     k_1bit: Dict[int, np.ndarray] = {}
     k_jl64: Dict[int, np.ndarray] = {}
     a_means: Dict[int, np.ndarray] = {}
+    k_simhash_l0: Optional[np.ndarray] = None
 
     detected_dim = 0
     detected_n = 0
     shared_jl = jl_mat
+    shared_sh = simhash_mat
 
-    for li in eff_key_layers:
-        if li not in k_raw_map:
-            raise ValueError(f"Cartridge {cartridge.name!r} missing K_train for layer {li}.")
-        k_np = _to_numpy_f32(k_raw_map[li])
-        if k_np.ndim != 2:
-            raise ValueError(f"Expected 2D K_train at layer {li}, got shape {k_np.shape}.")
-        if k_train_is_col_major:
-            k_np = np.ascontiguousarray(k_np.T)  # (N_shard, key_dim)
-        n_rows, k_dim = int(k_np.shape[0]), int(k_np.shape[1])
-        if detected_dim == 0:
-            detected_dim = k_dim
-            detected_n = n_rows
-        elif k_dim != detected_dim:
-            raise ValueError(f"Inconsistent key_dim across layers: {k_dim} vs {detected_dim}.")
-
-        if li in norm_map and norm_map[li] is not None:
-            centered = norm_map[li].transform_np(k_np, normalize=False)
-            a_m = np.zeros((k_dim,), dtype=np.float32)
-        else:
-            if li in m_over_map and m_over_map[li] is not None:
-                a_m = _to_numpy_f32(m_over_map[li]).reshape(-1)
-                if a_m.shape[0] != k_dim:
-                    raise ValueError(f"a_anchor_mean_override dim {a_m.shape[0]} != key_dim {k_dim} at layer {li}.")
-            elif li in m_raw_map:
-                a_m = _to_numpy_f32(m_raw_map[li]).reshape(-1)
-                if a_m.shape[0] != k_dim:
-                    raise ValueError(f"a_anchor_mean dim {a_m.shape[0]} != key_dim {k_dim} at layer {li}.")
-            elif k_train_override is not None:
-                a_m = k_np.mean(axis=0).astype(np.float32)
-            else:
-                a_m = np.zeros((k_dim,), dtype=np.float32)
-            centered = k_np - a_m[None, :]
-
-        if shared_jl is None:
-            shared_jl = make_jl_matrix(k_dim, proj_dim=proj_dim, seed=jl_seed)
-        elif shared_jl.shape[0] != k_dim:
+    if not k_raw_map:
+        if not allow_index_free:
             raise ValueError(
-                f"jl_mat input dim {shared_jl.shape[0]} != key_dim {k_dim} (key_space={eff_key_space})."
+                f"Cartridge {cartridge.name!r} missing K_train; pass allow_index_free=True for 0 KB shards."
             )
+    else:
+        for li_pos, li in enumerate(eff_key_layers):
+            if li not in k_raw_map:
+                if allow_index_free:
+                    continue
+                raise ValueError(f"Cartridge {cartridge.name!r} missing K_train for layer {li}.")
+            k_np = _to_numpy_f32(k_raw_map[li])
+            if k_np.ndim != 2:
+                raise ValueError(f"Expected 2D K_train at layer {li}, got shape {k_np.shape}.")
+            if k_train_is_col_major:
+                k_np = np.ascontiguousarray(k_np.T)  # (N_shard, key_dim)
+            n_rows, k_dim = int(k_np.shape[0]), int(k_np.shape[1])
+            if detected_dim == 0:
+                detected_dim = k_dim
+                detected_n = n_rows
+            elif k_dim != detected_dim:
+                raise ValueError(f"Inconsistent key_dim across layers: {k_dim} vs {detected_dim}.")
 
-        centered = np.nan_to_num(centered, nan=0.0, posinf=1e4, neginf=-1e4)
-        a_means[li] = np.ascontiguousarray(a_m, dtype=np.float32)
-        k_fp32[li] = np.ascontiguousarray(_l2_normalize(centered), dtype=np.float32)
-        k_1bit[li] = pack_1bit_sign(centered)
-        k_jl64[li] = project_jl64(centered, shared_jl)
+            if li in norm_map and norm_map[li] is not None:
+                centered = norm_map[li].transform_np(k_np, normalize=False)
+                a_m = np.zeros((k_dim,), dtype=np.float32)
+            else:
+                if li in m_over_map and m_over_map[li] is not None:
+                    a_m = _to_numpy_f32(m_over_map[li]).reshape(-1)
+                    if a_m.shape[0] != k_dim:
+                        raise ValueError(f"a_anchor_mean_override dim {a_m.shape[0]} != key_dim {k_dim} at layer {li}.")
+                elif li in m_raw_map:
+                    a_m = _to_numpy_f32(m_raw_map[li]).reshape(-1)
+                    if a_m.shape[0] != k_dim:
+                        raise ValueError(f"a_anchor_mean dim {a_m.shape[0]} != key_dim {k_dim} at layer {li}.")
+                elif k_train_override is not None:
+                    a_m = k_np.mean(axis=0).astype(np.float32)
+                else:
+                    a_m = np.zeros((k_dim,), dtype=np.float32)
+                centered = k_np - a_m[None, :]
+
+            if shared_jl is None:
+                shared_jl = make_jl_matrix(k_dim, proj_dim=proj_dim, seed=jl_seed)
+            elif shared_jl.shape[0] != k_dim:
+                raise ValueError(
+                    f"jl_mat input dim {shared_jl.shape[0]} != key_dim {k_dim} (key_space={eff_key_space})."
+                )
+
+            if li_pos == 0:
+                if shared_sh is None:
+                    shared_sh = make_simhash_matrix(k_dim, num_bits=simhash_bits, seed=simhash_seed)
+                elif shared_sh.shape[0] != k_dim:
+                    raise ValueError(
+                        f"simhash_mat input dim {shared_sh.shape[0]} != key_dim {k_dim}."
+                    )
+
+            centered = np.nan_to_num(centered, nan=0.0, posinf=1e4, neginf=-1e4)
+            a_means[li] = np.ascontiguousarray(a_m, dtype=np.float32)
+            k_fp32[li] = np.ascontiguousarray(_l2_normalize(centered), dtype=np.float32)
+            k_1bit[li] = pack_1bit_sign(centered)
+            k_jl64[li] = project_jl64(centered, shared_jl)
+            if li_pos == 0 and shared_sh is not None:
+                k_simhash_l0 = project_simhash_packed(centered, shared_sh)
 
     eff_g_rel_layers = (
         tuple(int(x) for x in g_rel_layers)
@@ -352,6 +436,8 @@ def build_shard_entry(
         g_rel_layers=eff_g_rel_layers,
         g_rel_tap_space=str(g_rel_tap_space),
         g_rel_pool_mode=str(g_rel_pool_mode),
+        k_train_simhash_l0=k_simhash_l0,
+        simhash_bits=int(shared_sh.shape[1]) if shared_sh is not None else int(simhash_bits),
     )
 
 
@@ -449,6 +535,7 @@ def fit_shard_ingress_gate(
     neg_relations: Sequence[str] = (),
     *,
     cal_pos_prompts_for_tau: Optional[Sequence[str]] = None,
+    neg_cal_prompts: Optional[Sequence[str]] = None,
     bench: Optional[Dict[str, Any]] = None,
     include_post_tap: bool = False,
     gate_temp: float = 3.0,
@@ -464,7 +551,10 @@ def fit_shard_ingress_gate(
     Uses symmetric `TRAIN` templates (ZERO `EVAL` leakage!) for both `pos_relations` and
     `neg_relations`, and defensively excludes any `pos_relations` collision from
     `DEFAULT_CAL_NEG_RELATIONS`. Supports custom `g_rel_layers`, `tap_space='mlp_u'`, and
-    `rel_pool_mode in {'last', 'mean', 'max'}` for decoupled 1-pass backplanes.
+    `rel_pool_mode in {'last', 'mean', 'max'}` for decoupled 1-pass backplanes. Uses
+    subtype-stratified `F_cal`/`R_cal` splits (MUST_FIX-7), strict paragraph split on `L_cal`
+    (`[:8]` fit / `[8:]` cal), and disjoint `neg_cal_prompts` when provided (or `CAL_FRAMES` +
+    `L_cal[8:]` fallback) so `neg_cal` is never 100% in-sample.
     """
     layer_pre = max(0, int(min(mid_band)) - 1)
     layer_mid = int(max(mid_band))
@@ -476,11 +566,13 @@ def fit_shard_ingress_gate(
     pos_rel_set = {str(r).lower() for r in pos_relations}
     pos_prompts: List[str] = []
     neg_prompts: List[str] = []
+    auto_neg_cal: List[str] = []
     for ent in cal_null_entities:
         for rel in pos_relations:
             pos_prompts.extend(_relation_template_prompts(ent, rel, split="train"))
         for rel in neg_relations:
             neg_prompts.extend(_relation_template_prompts(ent, rel, split="train"))
+            auto_neg_cal.extend(_relation_template_prompts(ent, rel, split="cal"))
         for _rel, rf_t, ef_t in DEFAULT_CAL_NEG_RELATIONS:
             if _rel.lower() in pos_rel_set:
                 continue
@@ -489,11 +581,20 @@ def fit_shard_ingress_gate(
 
     if bench is not None:
         if "F_cal" in bench:
-            neg_prompts.extend([it.prompt for it in bench["F_cal"][:16]])
+            f_fit, f_cal = _stratified_item_split(bench["F_cal"], fit_frac=2.0 / 3.0)
+            neg_prompts.extend([it.prompt for it in f_fit])
+            auto_neg_cal.extend([it.prompt for it in f_cal])
         if "R_cal" in bench:
-            neg_prompts.extend([it.prompt for it in bench["R_cal"][:16]])
+            r_fit, r_cal = _stratified_item_split(bench["R_cal"], fit_frac=2.0 / 3.0)
+            neg_prompts.extend([it.prompt for it in r_fit])
+            auto_neg_cal.extend([it.prompt for it in r_cal])
         if "L_cal" in bench:
-            neg_prompts.extend([str(x)[:180] for x in bench["L_cal"][:8]])
+            l_all = [str(x) for x in bench["L_cal"]]
+            n_l_fit = max(1, min(8, (2 * len(l_all)) // 3)) if len(l_all) >= 2 else len(l_all)
+            l_fit = l_all[:n_l_fit]
+            l_cal = l_all[n_l_fit:]
+            neg_prompts.extend([x[:240] for x in l_fit])
+            auto_neg_cal.extend([x[:240] for x in l_cal])
 
     def _extract_fn(pr_list: Sequence[str]) -> np.ndarray:
         if tap_space == "mlp_u":
@@ -514,18 +615,28 @@ def fit_shard_ingress_gate(
     tr_logits = clf.decision_function(scaler.transform(X_all))
     tr_auroc = float(roc_auc_score(y_all, tr_logits)) if len(np.unique(y_all)) >= 2 else 0.5
     pos_cal_logits = tr_logits[: len(X_pos)]
-    neg_cal_logits = tr_logits[len(X_pos) :]
+    eff_neg_cal = list(neg_cal_prompts) if neg_cal_prompts is not None else auto_neg_cal
+    if eff_neg_cal:
+        X_neg_cal = _extract_hidden_states(model, tok, eff_neg_cal, layers, batch_size=batch_size)
+        assert isinstance(X_neg_cal, np.ndarray)
+        neg_cal_logits = clf.decision_function(scaler.transform(X_neg_cal))
+    else:
+        neg_cal_logits = tr_logits[len(X_pos) :]
     if cal_pos_prompts_for_tau:
         X_in_cal = _extract_fn(cal_pos_prompts_for_tau)
         pos_cal_logits = clf.decision_function(scaler.transform(X_in_cal))
 
     q_lo = max(0.0, min(1.0, 1.0 - float(cal_tpr_target)))
     pos_q = float(np.quantile(pos_cal_logits, q_lo)) if len(pos_cal_logits) else 0.0
+    pos_q05 = float(np.quantile(pos_cal_logits, 0.05)) if len(pos_cal_logits) else 0.0
     neg_p95 = float(np.quantile(neg_cal_logits, 0.95)) if len(neg_cal_logits) else 0.0
+    # MUST_FIX-7: smooth pos_q02 -> pos_q05 backoff before dropping neg_p95
     if pos_q >= neg_p95:
         tau_g_logit = neg_p95 + 0.25 * (pos_q - neg_p95)
+    elif pos_q05 >= neg_p95:
+        tau_g_logit = neg_p95 + 0.15 * (pos_q05 - neg_p95)
     else:
-        tau_g_logit = pos_q
+        tau_g_logit = pos_q05
 
     cal_tpr = float(np.mean(pos_cal_logits >= tau_g_logit)) if len(pos_cal_logits) else 0.0
     cal_tnr = float(np.mean(neg_cal_logits < tau_g_logit)) if len(neg_cal_logits) else 0.0
@@ -649,12 +760,16 @@ def calibrate_tau_shard(
     if in_q >= ood_p95:
         tau = ood_p95 + 0.35 * (in_q - ood_p95)
     else:
-        # Pick threshold maximizing balanced accuracy while honoring near-target sensitivity
+        # SHOULD_FIX-5: restrict balanced-accuracy search to candidates honoring >= max(0.0, target_tpr - 0.05)
+        tpr_floor = max(0.0, float(target_tpr) - 0.05)
         vals = np.unique(s)
         cands = 0.5 * (vals[:-1] + vals[1:]) if vals.size >= 2 else vals
         best_bal, best_tau = -1.0, in_q
         for t in cands:
-            bal = 0.5 * (float(np.mean(in_s >= t)) + float(np.mean(ood_s < t)))
+            tpr_t = float(np.mean(in_s >= t))
+            if tpr_t + 1e-12 < tpr_floor:
+                continue
+            bal = 0.5 * (tpr_t + float(np.mean(ood_s < t)))
             if bal > best_bal + 1e-12:
                 best_bal = bal
                 best_tau = float(t)
@@ -678,6 +793,11 @@ class QueryFeatureCache:
     extract_sec: float
     content_masks: Optional[List[np.ndarray]] = None
     rel_feats_by_layer: Dict[int, np.ndarray] = field(default_factory=dict)
+    mlp_l0_h: Optional[List[np.ndarray]] = None       # list of N (T_i, d) float32 at min(key_layers)
+    mlp_l0_g0: Optional[List[np.ndarray]] = None      # list of N (T_i, d_ff) float32 at min(key_layers)
+    mlp_l0_u0: Optional[List[np.ndarray]] = None      # list of N (T_i, d_ff) float32 at min(key_layers)
+    mlp_l0_y0_norm: Optional[List[np.ndarray]] = None # list of N (T_i,) float32 at min(key_layers)
+    mlp_l0_layer: Optional[int] = None
 
 
 class ShardedCartridgeBank:
@@ -688,11 +808,15 @@ class ShardedCartridgeBank:
         shards: Sequence[ShardEntry],
         *,
         jl_mat: Optional[np.ndarray] = None,
+        simhash_mat: Optional[np.ndarray] = None,
         tau_shard_by_mode: Optional[Dict[str, float]] = None,
         tau_g: Optional[float] = None,
     ) -> None:
         self.shards: List[ShardEntry] = list(shards)
         self.jl_mat: Optional[np.ndarray] = None if jl_mat is None else np.ascontiguousarray(jl_mat, dtype=np.float32)
+        self.simhash_mat: Optional[np.ndarray] = (
+            None if simhash_mat is None else np.ascontiguousarray(simhash_mat, dtype=np.float32)
+        )
         self.tau_shard_by_mode: Dict[str, float] = dict(tau_shard_by_mode or {})
         self.tau_g: Optional[float] = tau_g
 
@@ -722,13 +846,32 @@ class ShardedCartridgeBank:
     def total_fp16_kb(self) -> float:
         return round(float(sum(s.fp16_kb for s in self.shards)), 2)
 
-    def total_ktrain_kb(self, mode: str) -> float:
-        return round(float(sum(s.k_train_nbytes(mode) for s in self.shards)) / 1024.0, 2)
+    def total_ktrain_nbytes(self, mode: str, *, include_mean: bool = False) -> int:
+        k_bytes = int(sum(s.k_train_nbytes(mode, include_mean=False) for s in self.shards))
+        if not include_mean:
+            return k_bytes
+        seen_means: set = set()
+        m_bytes = 0
+        for s in self.shards:
+            layers_use = s.key_layers[:1] if mode in ("jl64_1layer", "simhash_1layer_256bit") else s.key_layers
+            for li in layers_use:
+                arr = s.a_anchor_mean.get(li)
+                if arr is None:
+                    continue
+                m_key = (int(li), arr.tobytes())
+                if m_key not in seen_means:
+                    seen_means.add(m_key)
+                    m_bytes += int(arr.size) * 2  # fp16 shared Core mean
+        return k_bytes + m_bytes
+
+    def total_ktrain_kb(self, mode: str, *, include_mean: bool = False) -> float:
+        return round(float(self.total_ktrain_nbytes(mode, include_mean=include_mean)) / 1024.0, 2)
 
     def subset(self, k: int) -> "ShardedCartridgeBank":
         return ShardedCartridgeBank(
             self.shards[: int(k)],
             jl_mat=self.jl_mat,
+            simhash_mat=self.simhash_mat,
             tau_shard_by_mode=self.tau_shard_by_mode,
             tau_g=self.tau_g,
         )
@@ -748,8 +891,13 @@ class ShardedCartridgeBank:
         rel_tap_space: str = "layer_out",
         rel_pool_mode: str = "last",
         compute_content_masks: bool = False,
+        capture_mlp_base: bool = False,
     ) -> QueryFeatureCache:
-        """Extract `h_pre`, `rel_feats_by_layer`, `content_masks`, and per-token MLP keys in ONE bare pass."""
+        """Extract `h_pre`, `rel_feats_by_layer`, `content_masks`, and per-token MLP keys in ONE bare pass.
+
+        When `capture_mlp_base=True`, additionally caches layer-`l0 = min(key_layers)` bare
+        SwiGLU tensors (`h`, `g0`, `u0`, `||y0||_2`) for 0 KB index-free shard scoring.
+        """
         t0 = time.perf_counter()
         prompt_list = [str(p) for p in prompts]
         eff_pre = self.pre_layer if pre_layer is None else int(pre_layer)
@@ -759,12 +907,21 @@ class ShardedCartridgeBank:
 
         all_layers = get_transformer_layers(model)
         dev = get_model_device(model)
-        pad_id = tok.pad_token_id if getattr(tok, "pad_token_id", None) is not None else (getattr(tok, "eos_token_id", None) or 0)
+        _pid = getattr(tok, "pad_token_id", None)
+        if _pid is None:
+            _pid = getattr(tok, "eos_token_id", None)
+        pad_id = int(_pid) if _pid is not None else 0
 
         h_pre_chunks: List[np.ndarray] = []
         rel_chunks: Dict[int, List[np.ndarray]] = {li: [] for li in eff_rels}
         keys_out: Dict[int, List[np.ndarray]] = {li: [] for li in eff_keys}
         cmasks_out: Optional[List[np.ndarray]] = [] if compute_content_masks else None
+        do_l0 = bool(capture_mlp_base and eff_keys)
+        l0: Optional[int] = int(eff_keys[0]) if do_l0 else None
+        l0_h_out: Optional[List[np.ndarray]] = [] if do_l0 else None
+        l0_g0_out: Optional[List[np.ndarray]] = [] if do_l0 else None
+        l0_u0_out: Optional[List[np.ndarray]] = [] if do_l0 else None
+        l0_y0_norm_out: Optional[List[np.ndarray]] = [] if do_l0 else None
         seqs = [tok.encode(p, add_special_tokens=True) for p in prompt_list]
 
         for st in range(0, len(seqs), max(1, int(batch_size))):
@@ -781,6 +938,7 @@ class ShardedCartridgeBank:
             pre_buf: Dict[str, torch.Tensor] = {}
             r_buf: Dict[int, torch.Tensor] = {}
             k_buf: Dict[int, torch.Tensor] = {}
+            l0_buf: Dict[str, torch.Tensor] = {}
             handles: List[Any] = []
 
             if eff_pre is not None:
@@ -811,6 +969,31 @@ class ShardedCartridgeBank:
                     handles.append(all_layers[li].mlp.down_proj.register_forward_pre_hook(_cap_act))
                 else:
                     raise ValueError(f"Unknown key_space {eff_space!r}; expected 'mlp_u' or 'mlp_act'.")
+
+            if do_l0 and l0 is not None:
+                l0_mlp = all_layers[l0].mlp
+                if eff_space != "mlp_u":
+                    if hasattr(l0_mlp, "up_proj"):
+                        def _cap_l0_h(_m: Any, inp: Tuple[Any, ...]) -> None:
+                            l0_buf["h"] = inp[0].detach().float()
+                        handles.append(l0_mlp.up_proj.register_forward_pre_hook(_cap_l0_h))
+                    else:
+                        def _cap_l0_h_mlp(_m: Any, inp: Tuple[Any, ...]) -> None:
+                            l0_buf["h"] = inp[0].detach().float()
+                        handles.append(l0_mlp.register_forward_pre_hook(_cap_l0_h_mlp))
+                if hasattr(l0_mlp, "gate_proj"):
+                    def _cap_l0_g(_m: Any, _i: Any, out: torch.Tensor) -> None:
+                        l0_buf["g0"] = out.detach().float()
+                    handles.append(l0_mlp.gate_proj.register_forward_hook(_cap_l0_g))
+                if hasattr(l0_mlp, "up_proj"):
+                    def _cap_l0_u(_m: Any, _i: Any, out: torch.Tensor) -> None:
+                        l0_buf["u0"] = out.detach().float()
+                    handles.append(l0_mlp.up_proj.register_forward_hook(_cap_l0_u))
+
+                def _cap_l0_y(_m: Any, _i: Any, out: Any) -> None:
+                    t = out[0] if isinstance(out, tuple) else out
+                    l0_buf["y0_norm"] = torch.linalg.norm(t.detach().float(), dim=-1)
+                handles.append(l0_mlp.register_forward_hook(_cap_l0_y))
 
             try:
                 _ = model(input_ids=in_ids.to(dev), attention_mask=amask.to(dev), use_cache=False)
@@ -856,6 +1039,21 @@ class ShardedCartridgeBank:
                 for bi, slen in enumerate(lens):
                     keys_out[li].append(np.ascontiguousarray(kt[bi, :slen, :]))
 
+            if do_l0 and l0 is not None:
+                assert l0_h_out is not None and l0_g0_out is not None and l0_u0_out is not None and l0_y0_norm_out is not None
+                h_src = k_buf[l0] if eff_space == "mlp_u" else l0_buf["h"]
+                h_np = h_src.cpu().numpy().astype(np.float32)
+                g_np = l0_buf["g0"].cpu().numpy().astype(np.float32) if "g0" in l0_buf else None
+                u_np = l0_buf["u0"].cpu().numpy().astype(np.float32) if "u0" in l0_buf else None
+                yn_np = l0_buf["y0_norm"].cpu().numpy().astype(np.float32)
+                for bi, slen in enumerate(lens):
+                    l0_h_out.append(np.ascontiguousarray(h_np[bi, :slen, :]))
+                    if g_np is not None:
+                        l0_g0_out.append(np.ascontiguousarray(g_np[bi, :slen, :]))
+                    if u_np is not None:
+                        l0_u0_out.append(np.ascontiguousarray(u_np[bi, :slen, :]))
+                    l0_y0_norm_out.append(np.ascontiguousarray(yn_np[bi, :slen]))
+
         h_pre = np.concatenate(h_pre_chunks, axis=0) if h_pre_chunks else None
         rel_feats = {li: np.concatenate(v, axis=0) for li, v in rel_chunks.items() if v}
         return QueryFeatureCache(
@@ -867,6 +1065,11 @@ class ShardedCartridgeBank:
             extract_sec=time.perf_counter() - t0,
             content_masks=cmasks_out,
             rel_feats_by_layer=rel_feats,
+            mlp_l0_h=l0_h_out,
+            mlp_l0_g0=l0_g0_out if (do_l0 and l0_g0_out) else None,
+            mlp_l0_u0=l0_u0_out if (do_l0 and l0_u0_out) else None,
+            mlp_l0_y0_norm=l0_y0_norm_out,
+            mlp_l0_layer=l0,
         )
 
     def route_g_rel_disjoint(
@@ -942,10 +1145,12 @@ class ShardedCartridgeBank:
         Caches encoded query tokens keyed by `(layer, mean_bytes)` so identical `a_anchor_mean`
         vectors across shards are encoded only once.
         """
-        if mode not in KTRAIN_MODES:
-            raise ValueError(f"Unknown mode {mode!r}; expected one of {KTRAIN_MODES}.")
-        if mode == "jl64" and self.jl_mat is None:
-            raise ValueError("ShardedCartridgeBank requires `jl_mat` for mode='jl64'.")
+        if mode not in EXTENDED_KTRAIN_MODES:
+            raise ValueError(f"Unknown mode {mode!r}; expected one of {EXTENDED_KTRAIN_MODES}.")
+        if mode in ("jl64", "jl64_1layer") and self.jl_mat is None:
+            raise ValueError(f"ShardedCartridgeBank requires `jl_mat` for mode={mode!r}.")
+        if mode == "simhash_1layer_256bit" and self.simhash_mat is None:
+            raise ValueError("ShardedCartridgeBank requires `simhash_mat` for mode='simhash_1layer_256bit'.")
 
         n_q = len(cache.prompts)
         k_s = len(self.shards)
@@ -967,7 +1172,8 @@ class ShardedCartridgeBank:
         enc_cache: Dict[Tuple[int, bytes, str], np.ndarray] = {}
         for si, shard in enumerate(self.shards):
             layer_maxes: List[np.ndarray] = []
-            for li in shard.key_layers:
+            layers_use = shard.key_layers[:1] if mode in ("jl64_1layer", "simhash_1layer_256bit") else shard.key_layers
+            for li in layers_use:
                 a_m = shard.a_anchor_mean[li]
                 m_key = (li, a_m.tobytes(), mode)
                 if m_key not in enc_cache:
@@ -976,6 +1182,9 @@ class ShardedCartridgeBank:
                         enc_cache[m_key] = _l2_normalize(q_c)
                     elif mode == "sign_1bit":
                         enc_cache[m_key] = pack_1bit_sign(q_c)
+                    elif mode == "simhash_1layer_256bit":
+                        assert self.simhash_mat is not None
+                        enc_cache[m_key] = project_simhash_packed(q_c, self.simhash_mat)
                     else:
                         assert self.jl_mat is not None
                         enc_cache[m_key] = project_jl64(q_c, self.jl_mat).astype(np.float32)
@@ -988,9 +1197,12 @@ class ShardedCartridgeBank:
                 if mode == "fp32":
                     k_mat = shard.k_train_fp32[li]
                     sim_all = q_enc @ k_mat.T  # (T_tot, N_shard)
-                elif mode == "jl64":
+                elif mode in ("jl64", "jl64_1layer"):
                     k_mat = shard.k_train_jl64[li].astype(np.float32)
                     sim_all = q_enc @ k_mat.T  # (T_tot, N_shard)
+                elif mode == "simhash_1layer_256bit":
+                    assert shard.k_train_simhash_l0 is not None
+                    sim_all = hamming_cosine_approx(q_enc, shard.k_train_simhash_l0, dim=shard.simhash_bits)
                 else:
                     k_mat = shard.k_train_1bit[li]
                     sim_all = hamming_cosine_approx(q_enc, k_mat, dim=shard.key_dim)
@@ -1222,6 +1434,145 @@ class ShardedCartridgeBank:
             "g_rel_kb": round(g_rel_bytes / 1024.0, 2),
         }
 
+    @torch.no_grad()
+    def score_shards_rel_write(
+        self,
+        model: nn.Module,
+        cache: QueryFeatureCache,
+        *,
+        mode: str = "first_layer_local",
+        tau_shard: Optional[float] = None,
+        eps: float = 1e-4,
+        tok: Any = None,
+    ) -> Dict[str, Any]:
+        """Score all `K` shards WITHOUT `K_train` (0 KB) using composed `ΔMLP` / `Δa` relative write.
+
+        Supported modes:
+          - `"rel_write_delta_a"`: pure low-rank layer-`l0` `max_t ||Δa_k||_2 / (||a0||_2 + eps)` (0 dense matmuls).
+          - `"rel_write_first_layer"` / `"first_layer_local"`: exact layer-`l0` `max_t ||Δy_k||_2 / (||y0||_2 + eps)`.
+          - `"rel_write_full_band"`: full-band composed `rel_write_max` (requires `tok`).
+        """
+        canon_mode = "rel_write_first_layer" if mode == "first_layer_local" else mode
+        if canon_mode not in ("rel_write_delta_a", "rel_write_first_layer", "rel_write_full_band"):
+            raise ValueError(
+                f"Unknown rel_write routing mode {mode!r}; expected 'rel_write_delta_a', "
+                "'rel_write_first_layer'/'first_layer_local', or 'rel_write_full_band'."
+            )
+
+        n_q = len(cache.prompts)
+        k_s = len(self.shards)
+        t0 = time.perf_counter()
+        scores = np.zeros((n_q, k_s), dtype=np.float32)
+        eps_f = float(eps)
+
+        if canon_mode == "rel_write_full_band":
+            if tok is None:
+                raise ValueError("mode='rel_write_full_band' requires `tok`.")
+            from .ood_silence import extract_composed_rel_write
+
+            for si, shard in enumerate(self.shards):
+                rw = extract_composed_rel_write(model, tok, shard.cartridge, cache.prompts, eps=eps_f)
+                scores[:, si] = rw["rel_write_max"]
+        else:
+            if (
+                cache.mlp_l0_h is None
+                or cache.mlp_l0_g0 is None
+                or cache.mlp_l0_u0 is None
+                or cache.mlp_l0_y0_norm is None
+                or cache.mlp_l0_layer is None
+            ):
+                raise ValueError(
+                    "QueryFeatureCache missing layer-l0 base MLP cache; call "
+                    "extract_query_cache(..., capture_mlp_base=True)."
+                )
+            l0 = int(cache.mlp_l0_layer)
+            all_layers = get_transformer_layers(model)
+            down_mod = all_layers[l0].mlp.down_proj
+            w_down_dev = down_mod.weight.device
+            w_down_dtype = down_mod.weight.dtype
+
+            for si, shard in enumerate(self.shards):
+                pmap = shard.cartridge.proj_deltas.get(l0, {}) if shard.cartridge.proj_deltas else {}
+                d_gate = (
+                    torch.as_tensor(pmap["gate_proj"], dtype=torch.float32, device=w_down_dev)
+                    if "gate_proj" in pmap
+                    else None
+                )
+                d_up = (
+                    torch.as_tensor(pmap["up_proj"], dtype=torch.float32, device=w_down_dev)
+                    if "up_proj" in pmap
+                    else None
+                )
+                d_down = (
+                    torch.as_tensor(shard.cartridge.deltas[l0], dtype=torch.float32, device=w_down_dev)
+                    if l0 in shard.cartridge.deltas
+                    else None
+                )
+
+                for qi in range(n_q):
+                    h = torch.from_numpy(cache.mlp_l0_h[qi]).to(device=w_down_dev, dtype=torch.float32)
+                    g0 = torch.from_numpy(cache.mlp_l0_g0[qi]).to(device=w_down_dev, dtype=torch.float32)
+                    u0 = torch.from_numpy(cache.mlp_l0_u0[qi]).to(device=w_down_dev, dtype=torch.float32)
+                    a0 = torch.nn.functional.silu(g0) * u0
+                    g_k = g0 + (h @ d_gate.T) if d_gate is not None else g0
+                    u_k = u0 + (h @ d_up.T) if d_up is not None else u0
+                    a_k = torch.nn.functional.silu(g_k) * u_k
+                    da_k = a_k - a0
+
+                    if canon_mode == "rel_write_delta_a":
+                        num = torch.linalg.norm(da_k, dim=-1)
+                        den = torch.linalg.norm(a0, dim=-1) + eps_f
+                        scores[qi, si] = float((num / den).max().item()) if num.numel() > 0 else 0.0
+                    else:
+                        y0_norm = torch.from_numpy(cache.mlp_l0_y0_norm[qi]).to(device=w_down_dev, dtype=torch.float32)
+                        dy_k = torch.zeros((h.shape[0], down_mod.weight.shape[0]), dtype=torch.float32, device=w_down_dev)
+                        if d_gate is not None or d_up is not None:
+                            dy_k = dy_k + torch.nn.functional.linear(
+                                da_k.to(dtype=w_down_dtype), down_mod.weight
+                            ).float()
+                        if d_down is not None:
+                            dy_k = dy_k + (a_k @ d_down.T)
+                        num = torch.linalg.norm(dy_k, dim=-1)
+                        den = y0_norm + eps_f
+                        scores[qi, si] = float((num / den).max().item()) if num.numel() > 0 else 0.0
+
+        scan_sec = time.perf_counter() - t0
+        order = np.argsort(-scores, axis=1, kind="stable")
+        top1_idx = order[:, 0] if k_s > 0 else np.full((n_q,), -1, dtype=np.int64)
+        top1_score = scores[np.arange(n_q), top1_idx] if k_s > 0 else np.zeros((n_q,), dtype=np.float32)
+        if k_s >= 2:
+            top2_idx = order[:, 1]
+            top2_score = scores[np.arange(n_q), top2_idx]
+        else:
+            top2_idx = np.full((n_q,), -1, dtype=np.int64)
+            top2_score = np.zeros((n_q,), dtype=np.float32)
+
+        eff_tau = (
+            self.tau_shard_by_mode.get(mode, self.tau_shard_by_mode.get(canon_mode))
+            if tau_shard is None
+            else float(tau_shard)
+        )
+        if eff_tau is not None:
+            accepted = top1_score >= float(eff_tau)
+        else:
+            accepted = np.ones((n_q,), dtype=bool)
+        routed = np.where(accepted, top1_idx, -1)
+
+        return {
+            "mode": mode,
+            "scores": scores,
+            "top1_idx": top1_idx,
+            "top2_idx": top2_idx,
+            "top1_score": top1_score,
+            "top2_score": top2_score,
+            "margin": top1_score - top2_score,
+            "accepted": accepted,
+            "routed_idx": routed,
+            "tau_used": eff_tau,
+            "scan_sec": scan_sec,
+            "scan_ms_per_query": (scan_sec * 1000.0) / max(1, n_q),
+        }
+
     def run_egress_check(
         self,
         model: nn.Module,
@@ -1231,15 +1582,28 @@ class ShardedCartridgeBank:
         *,
         special_ids: Optional[Sequence[int]] = None,
         batch_size: int = 8,
+        s_key_override: Optional[np.ndarray] = None,
     ) -> Dict[str, np.ndarray]:
-        """Run `shard.egress` on `prompts`, returning `c_local`, `p_2a`, `p_2b`, `is_hit`, `top1_id`."""
+        """Run `shard.egress` on `prompts`, returning `c_local`, `p_2a`, `p_2b`, `is_hit`, `top1_id`.
+
+        MUST_FIX-4: Always passes `use_composed_rel_write=True` symmetrically when `proj_deltas` exist,
+        and uses `s_key_override` (from the quantized router index) instead of silently reading full
+        5-layer fp32 `cartridge.metadata["K_train"]`.
+        """
         if not prompts:
             empty_f = np.zeros((0,), dtype=np.float32)
             return {"p_2a": empty_f, "p_2b": empty_f, "c_local": empty_f, "is_hit": np.zeros((0,), dtype=bool), "top1_id": np.zeros((0,), dtype=np.int64)}
+        use_comp = True if (
+            (shard.egress is not None and shard.egress.index_free)
+            or bool(shard.cartridge.proj_deltas)
+        ) else None
         feats = extract_local_egress_features(
             model, tok, shard.cartridge, prompts,
             special_ids=special_ids, batch_size=batch_size,
+            use_composed_rel_write=use_comp,
         )
+        if s_key_override is not None:
+            feats["s_key"] = np.asarray(s_key_override, dtype=np.float32).reshape(-1)
         if shard.egress is None:
             ones = np.ones((len(prompts),), dtype=np.float32)
             return {
@@ -1248,10 +1612,13 @@ class ShardedCartridgeBank:
                 "top1_id": feats["top1_id"],
                 "s_key": feats["s_key"],
             }
-        p_2a, p_2b, c_local = shard.egress.predict_components(
-            feats["s_key"], feats["rel_write_last"], feats["rel_write_max"],
-            feats["vocab_margin"], feats["H_out"],
-        )
+        if shard.egress.index_free:
+            p_2a, p_2b, c_local = shard.egress.predict_from_features(feats)
+        else:
+            p_2a, p_2b, c_local = shard.egress.predict_components(
+                feats["s_key"], feats["rel_write_last"], feats["rel_write_max"],
+                feats["vocab_margin"], feats["H_out"],
+            )
         is_hit = c_local >= float(shard.egress.tau_c)
         return {
             "p_2a": p_2a,
@@ -1274,13 +1641,16 @@ class ShardedCartridgeBank:
         special_ids: Optional[Sequence[int]] = None,
         batch_size: int = 8,
     ) -> Dict[str, Any]:
-        """Run `ktrain_top1` or `ktrain_top2_fallback` routing + `LocalMidBandEgress` check.
+        """Run `ktrain_top1`, `ktrain_top2_fallback`, or index-free `rel_write_*` routing + `LocalMidBandEgress`.
 
         If `allow_top2_fallback=True` and a query passes `tau_shard` on top-1 yet fails
         top-1's `LocalMidBandEgress`, mounts and checks top-2 before returning final `MISS`.
         """
         t0 = time.perf_counter()
-        routing = self.score_shards_ktrain(cache, mode=mode, tau_shard=tau_shard)
+        if mode in ("rel_write_delta_a", "rel_write_first_layer", "first_layer_local", "rel_write_full_band"):
+            routing = self.score_shards_rel_write(model, cache, mode=mode, tau_shard=tau_shard, tok=tok)
+        else:
+            routing = self.score_shards_ktrain(cache, mode=mode, tau_shard=tau_shard)
         n_q = len(cache.prompts)
         final_shard = np.full((n_q,), -1, dtype=np.int64)
         final_hit = np.zeros((n_q,), dtype=bool)
@@ -1297,9 +1667,15 @@ class ShardedCartridgeBank:
                 by_top1.setdefault(si, []).append(qi)
 
         fallback_by_top2: Dict[int, List[int]] = {}
+        is_ktrain_mode = mode in EXTENDED_KTRAIN_MODES
         for si, q_idxs in by_top1.items():
             sub_prompts = [cache.prompts[qi] for qi in q_idxs]
-            eg = self.run_egress_check(model, tok, self.shards[si], sub_prompts, special_ids=special_ids, batch_size=batch_size)
+            sk_ov = routing["scores"][q_idxs, si] if is_ktrain_mode else None
+            eg = self.run_egress_check(
+                model, tok, self.shards[si], sub_prompts,
+                special_ids=special_ids, batch_size=batch_size,
+                s_key_override=sk_ov,
+            )
             for local_i, qi in enumerate(q_idxs):
                 n_active_shards[qi] = 1
                 if eg["is_hit"][local_i]:
@@ -1318,7 +1694,12 @@ class ShardedCartridgeBank:
 
         for s2, q_idxs in fallback_by_top2.items():
             sub_prompts = [cache.prompts[qi] for qi in q_idxs]
-            eg2 = self.run_egress_check(model, tok, self.shards[s2], sub_prompts, special_ids=special_ids, batch_size=batch_size)
+            sk_ov2 = routing["scores"][q_idxs, s2] if is_ktrain_mode else None
+            eg2 = self.run_egress_check(
+                model, tok, self.shards[s2], sub_prompts,
+                special_ids=special_ids, batch_size=batch_size,
+                s_key_override=sk_ov2,
+            )
             for local_i, qi in enumerate(q_idxs):
                 top2_used[qi] = True
                 n_active_shards[qi] = 1  # Sequential swap: still O(1) active shard weights!

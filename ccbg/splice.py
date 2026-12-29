@@ -297,6 +297,8 @@ def compute_splice_features(
     attach_cartridge: bool = True,
     scale: float = 1.0,
     batch_size: int = 16,
+    return_composed_rel_write: Optional[bool] = None,
+    eps: float = 1e-4,
 ) -> Dict[str, np.ndarray]:
     """Compute g_top1, delta_kl, metadata-free s_key, EOS-masked vocab_margin & H_out in 1 pass/prompt.
 
@@ -309,12 +311,19 @@ def compute_splice_features(
     db_layers = sorted(cartridge.layers)
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
     eff_scale = float(scale)
+    eps_f = float(eps)
 
     K_train_map: Dict[int, torch.Tensor] = {}
     a_mean_map: Dict[int, torch.Tensor] = {}
     delta_map: Dict[int, torch.Tensor] = {}
-    k_raw = cartridge.metadata.get("K_train", {})
-    m_raw = cartridge.metadata.get("a_anchor_mean", {})
+    aux_delta_map: Dict[int, Dict[str, torch.Tensor]] = {}
+    k_raw = cartridge.metadata.get("K_train") or {}
+    m_raw = cartridge.metadata.get("a_anchor_mean") or {}
+    do_rw = (
+        bool(cartridge.metadata.get("index_free") or not k_raw)
+        if return_composed_rel_write is None
+        else bool(return_composed_rel_write)
+    )
     for li in db_layers:
         ldev = all_layers[li].mlp.down_proj.weight.device
         delta_map[li] = eff_scale * torch.as_tensor(cartridge.deltas[li], dtype=torch.float32, device=ldev)
@@ -322,6 +331,14 @@ def compute_splice_features(
             K_train_map[li] = torch.as_tensor(k_raw[li], dtype=torch.float32, device=ldev)
         if li in m_raw:
             a_mean_map[li] = torch.as_tensor(m_raw[li], dtype=torch.float32, device=ldev)
+        if do_rw:
+            pmap = cartridge.proj_deltas.get(li, {}) if cartridge.proj_deltas else {}
+            for pr in ("gate_proj", "up_proj"):
+                if pr in pmap and hasattr(all_layers[li].mlp, pr):
+                    pdev = getattr(all_layers[li].mlp, pr).weight.device
+                    aux_delta_map.setdefault(li, {})[pr] = eff_scale * torch.as_tensor(
+                        pmap[pr], dtype=torch.float32, device=pdev
+                    )
 
     use_mlp_u = False
     if db_layers:
@@ -335,6 +352,9 @@ def compute_splice_features(
     g_top1_list: List[float] = []
     delta_kl_list: List[float] = []
     s_key_list: List[float] = []
+    rw_last_list: List[float] = []
+    rw_max_list: List[float] = []
+    rw_mean_list: List[float] = []
     vocab_margin_list: List[float] = []
     h_out_list: List[float] = []
     top1_id_list: List[int] = []
@@ -356,19 +376,84 @@ def compute_splice_features(
 
             act_buf: Dict[int, torch.Tensor] = {}
             u_buf: Dict[int, torch.Tensor] = {}
+            g0_buf: Dict[int, torch.Tensor] = {}
+            u0_buf: Dict[int, torch.Tensor] = {}
+            rw_buf: Dict[int, torch.Tensor] = {}
             handles = []
             for li in db_layers:
+                mlp_mod = all_layers[li].mlp
+                aux_map = aux_delta_map.get(li, {})
+                has_g_or_u = bool(aux_map)
+
+                if do_rw and eff_scale != 0.0 and has_g_or_u:
+                    for pr_name in ("gate_proj", "up_proj"):
+                        if not hasattr(mlp_mod, pr_name):
+                            continue
+                        D_aux = aux_map.get(pr_name)
+                        t_buf = g0_buf if pr_name == "gate_proj" else u0_buf
+
+                        def _cap_gu(
+                            _m: Any,
+                            inp: Tuple[Any, ...],
+                            out: torch.Tensor,
+                            idx: int = li,
+                            D_t: Optional[torch.Tensor] = D_aux,
+                            buf: Dict[int, torch.Tensor] = t_buf,
+                        ) -> None:
+                            out_f = out.detach().float()
+                            if D_t is not None:
+                                # Inside transplant_db, weights are (W + ΔW); subtract ΔW @ h to recover bare g0/u0.
+                                x = inp[0].detach().float()
+                                buf[idx] = out_f - (x @ D_t.T)
+                            else:
+                                buf[idx] = out_f
+
+                        handles.append(getattr(mlp_mod, pr_name).register_forward_hook(_cap_gu))
+
                 def _pre(_m: Any, inp: Tuple[Any, ...], idx: int = li) -> None:
                     act_buf[idx] = inp[0].detach().float()
-                handles.append(all_layers[li].mlp.down_proj.register_forward_pre_hook(_pre))
-                if use_mlp_u and hasattr(all_layers[li].mlp, "up_proj"):
+                handles.append(mlp_mod.down_proj.register_forward_pre_hook(_pre))
+
+                if do_rw and eff_scale != 0.0:
+                    D_d = delta_map[li]
+                    down_mod = mlp_mod.down_proj
+
+                    def _post_d(
+                        _m: Any,
+                        inp: Tuple[Any, ...],
+                        out: torch.Tensor,
+                        idx: int = li,
+                        D_t: torch.Tensor = D_d,
+                        dm: Any = down_mod,
+                        need_da: bool = has_g_or_u,
+                    ) -> None:
+                        a_patch = inp[0].detach().float()
+                        y_patch = out.detach().float()
+                        if need_da and idx in g0_buf and idx in u0_buf:
+                            a0 = F.silu(g0_buf[idx]) * u0_buf[idx]
+                            da = a_patch - a0
+                            # Exact inside transplant_db where down_proj.weight = W_down + ΔW_down:
+                            # dy_local = (W + ΔW) @ da + ΔW @ a0 = y_patch - W @ a0
+                            dy_local = F.linear(da.to(dtype=dm.weight.dtype), dm.weight).float() + (a0 @ D_t.T)
+                            y_base_local = y_patch - dy_local
+                        else:
+                            dy_local = a_patch @ D_t.T
+                            y_base_local = y_patch - dy_local
+                        rw_buf[idx] = (
+                            torch.linalg.norm(dy_local, dim=-1)
+                            / (torch.linalg.norm(y_base_local, dim=-1) + eps_f)
+                        ).cpu()
+
+                    handles.append(down_mod.register_forward_hook(_post_d))
+
+                if use_mlp_u and hasattr(mlp_mod, "up_proj"):
                     def _pre_u(_m: Any, inp: Tuple[Any, ...], idx: int = li) -> None:
                         u_buf[idx] = inp[0].detach().float()
-                    handles.append(all_layers[li].mlp.up_proj.register_forward_pre_hook(_pre_u))
+                    handles.append(mlp_mod.up_proj.register_forward_pre_hook(_pre_u))
                 elif use_mlp_u:
                     def _pre_u_mlp(_m: Any, inp: Tuple[Any, ...], idx: int = li) -> None:
                         u_buf[idx] = inp[0].detach().float()
-                    handles.append(all_layers[li].mlp.register_forward_pre_hook(_pre_u_mlp))
+                    handles.append(mlp_mod.register_forward_pre_hook(_pre_u_mlp))
 
             try:
                 logits = model(input_ids=in_ids.to(dev), attention_mask=amask.to(dev)).logits
@@ -397,8 +482,11 @@ def compute_splice_features(
                 # Metadata-free s_key: max over positions t of mean over db_layers of
                 # max_m cos_+(a_t - a_anchor_mean, k_m - a_anchor_mean) * ||(scale * Delta W_down) a_t||_2
                 layer_pos_scores: List[torch.Tensor] = []
+                rw_layers: List[torch.Tensor] = []
                 if eff_scale != 0.0:
                     for li in db_layers:
+                        if do_rw and li in rw_buf:
+                            rw_layers.append(rw_buf[li][bi, :slen])
                         a_t = act_buf[li][bi, :slen, :]  # (T, d_ff)
                         if li in K_train_map and K_train_map[li].shape[1] > 0:
                             K_m = K_train_map[li]  # (key_dim, N_facts)
@@ -423,6 +511,17 @@ def compute_splice_features(
                 else:
                     s_key = 0.0
 
+                if do_rw:
+                    if rw_layers:
+                        r_mean_l = torch.stack(rw_layers, dim=0).mean(dim=0)
+                        rw_last_list.append(float(r_mean_l[-1].item()))
+                        rw_max_list.append(float(r_mean_l.max().item()))
+                        rw_mean_list.append(float(r_mean_l.mean().item()))
+                    else:
+                        rw_last_list.append(0.0)
+                        rw_max_list.append(0.0)
+                        rw_mean_list.append(0.0)
+
                 g_top1_list.append(g_top1)
                 delta_kl_list.append(d_kl)
                 s_key_list.append(s_key)
@@ -437,7 +536,7 @@ def compute_splice_features(
     else:
         _run_batches()
 
-    return {
+    out_dict: Dict[str, np.ndarray] = {
         "g_top1": np.array(g_top1_list, dtype=np.float32),
         "delta_kl": np.array(delta_kl_list, dtype=np.float32),
         "s_key": np.array(s_key_list, dtype=np.float32),
@@ -445,6 +544,11 @@ def compute_splice_features(
         "H_out": np.array(h_out_list, dtype=np.float32),
         "top1_id": np.array(top1_id_list, dtype=np.int64),
     }
+    if do_rw:
+        out_dict["rel_write_last"] = np.array(rw_last_list, dtype=np.float32)
+        out_dict["rel_write_max"] = np.array(rw_max_list, dtype=np.float32)
+        out_dict["rel_write_mean"] = np.array(rw_mean_list, dtype=np.float32)
+    return out_dict
 
 
 @dataclass
@@ -469,6 +573,39 @@ class Axis2Gate:
     scaler_2b: StandardScaler
     clf_2b: LogisticRegression
     g_top1_floor: Optional[float] = None
+    index_free: bool = False
+    rel_write_floor: Optional[float] = None
+    use_log_rel_write: bool = False
+
+    def predict_from_features(
+        self,
+        feats: Dict[str, np.ndarray],
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        if not self.index_free:
+            return self.predict_components(
+                feats["g_top1"],
+                feats["delta_kl"],
+                feats["s_key"],
+                feats["vocab_margin"],
+                feats["H_out"],
+            )
+        rw_last = np.asarray(feats["rel_write_last"], dtype=np.float64)
+        rw_max = np.asarray(feats["rel_write_max"], dtype=np.float64)
+        if self.use_log_rel_write:
+            rw_last_f = np.log(np.maximum(rw_last, 0.0) + 1e-4)
+            rw_max_f = np.log(np.maximum(rw_max, 0.0) + 1e-4)
+        else:
+            rw_last_f = rw_last
+            rw_max_f = rw_max
+        x_2a = np.stack([feats["g_top1"], feats["delta_kl"], rw_last_f, rw_max_f], axis=-1).astype(np.float64)
+        x_2b = np.stack([feats["vocab_margin"], -feats["H_out"]], axis=-1).astype(np.float64)
+        p_2a = self.clf_2a.predict_proba(self.scaler_2a.transform(x_2a))[:, 1].astype(np.float32)
+        if self.g_top1_floor is not None:
+            p_2a = np.where(np.asarray(feats["g_top1"]) >= float(self.g_top1_floor), p_2a, np.minimum(p_2a, 0.25))
+        if self.rel_write_floor is not None:
+            p_2a = np.where(rw_max >= float(self.rel_write_floor), p_2a, np.minimum(p_2a, 0.05))
+        p_2b = self.clf_2b.predict_proba(self.scaler_2b.transform(x_2b))[:, 1].astype(np.float32)
+        return p_2a, p_2b, (p_2a * p_2b).astype(np.float32)
 
     def predict_components(
         self,
@@ -625,6 +762,9 @@ def fit_axis2_gate(
     g_top1_floor: Optional[float] = None,
     calibrate_g_top1_floor: bool = True,
     reg_alpha: float = 2.0,
+    index_free: bool = False,
+    use_log_rel_write: bool = True,
+    rel_write_floor: Optional[float] = None,
 ) -> Tuple[Axis2Gate, Dict[str, Any]]:
     """Fit conjunctive Axis 2 (`c_DB = Gate2A * Gate2B`) strictly on CAL with CAL-calibrated `g_top1_floor`."""
     in_db_prompts, in_db_vals = build_in_db_cal_prompts(in_db_facts)
@@ -634,16 +774,42 @@ def fit_axis2_gate(
 
     all_cal_prompts = in_db_prompts + null_prompts + f_prompts + known_neg_prompts
     cache_cal = cache_core_outputs(core_model, tokenizer, all_cal_prompts)
-    feats = compute_splice_features(core_model, tokenizer, cartridge, all_cal_prompts, cache_cal, attach_cartridge=True)
+    feats = compute_splice_features(
+        core_model,
+        tokenizer,
+        cartridge,
+        all_cal_prompts,
+        cache_cal,
+        attach_cartridge=True,
+        return_composed_rel_write=True if index_free else None,
+    )
 
     n_in = len(in_db_prompts)
     n_null = len(null_prompts)
     n_f = len(f_prompts)
     n_kn = len(known_neg_prompts)
 
-    # Gate 2A: Cartridge Provenance (g_top1, delta_kl, s_key) -> IN_DB_cal vs (CAL_NULL + F_cal + known_ent_neg)
-    X_2a = np.stack([feats["g_top1"], feats["delta_kl"], feats["s_key"]], axis=-1).astype(np.float64)
+    # Gate 2A: Cartridge Provenance -> IN_DB_cal vs (CAL_NULL + F_cal + known_ent_neg)
     y_2a = np.concatenate([np.ones(n_in), np.zeros(n_null + n_f + n_kn)])
+    resolved_rw_floor: Optional[float] = rel_write_floor
+    if index_free:
+        rw_last = np.asarray(feats["rel_write_last"], dtype=np.float64)
+        rw_max = np.asarray(feats["rel_write_max"], dtype=np.float64)
+        if use_log_rel_write:
+            rw_last_f = np.log(np.maximum(rw_last, 0.0) + 1e-4)
+            rw_max_f = np.log(np.maximum(rw_max, 0.0) + 1e-4)
+        else:
+            rw_last_f = rw_last
+            rw_max_f = rw_max
+        X_2a = np.stack([feats["g_top1"], feats["delta_kl"], rw_last_f, rw_max_f], axis=-1).astype(np.float64)
+        if resolved_rw_floor is None and calibrate_g_top1_floor:
+            resolved_rw_floor = calibrate_g_top1_floor_on_cal(
+                rw_max[:n_in],
+                rw_max[n_in:],
+                min_floor=1e-3,
+            )
+    else:
+        X_2a = np.stack([feats["g_top1"], feats["delta_kl"], feats["s_key"]], axis=-1).astype(np.float64)
     sc_2a = StandardScaler()
     clf_2a = _make_logreg(alpha=reg_alpha, max_iter=500, class_weight="balanced")
     clf_2a.fit(sc_2a.fit_transform(X_2a), y_2a)
@@ -664,11 +830,21 @@ def fit_axis2_gate(
     clf_2b = _make_logreg(alpha=reg_alpha, max_iter=500, class_weight="balanced")
     clf_2b.fit(sc_2b.fit_transform(X_2b), y_2b)
 
-    gate = Axis2Gate(scaler_2a=sc_2a, clf_2a=clf_2a, scaler_2b=sc_2b, clf_2b=clf_2b, g_top1_floor=resolved_floor)
+    gate = Axis2Gate(
+        scaler_2a=sc_2a,
+        clf_2a=clf_2a,
+        scaler_2b=sc_2b,
+        clf_2b=clf_2b,
+        g_top1_floor=resolved_floor,
+        index_free=bool(index_free),
+        rel_write_floor=resolved_rw_floor,
+        use_log_rel_write=bool(use_log_rel_write) if index_free else False,
+    )
     return gate, {
         "in_db_prompts": in_db_prompts,
         "in_db_values": in_db_vals,
         "g_top1_floor": resolved_floor,
+        "rel_write_floor": resolved_rw_floor,
         "in_db_feats": {k: v[:n_in] for k, v in feats.items()},
         "null_feats": {k: v[n_in : n_in + n_null] for k, v in feats.items()},
         "f_cal_feats": {k: v[n_in + n_null : n_in + n_null + n_f] for k, v in feats.items()},
