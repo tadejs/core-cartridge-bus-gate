@@ -745,6 +745,7 @@ def build_value_masked_kl_mlp_db(
     epochs: int = 14,
     lr: float = 2.5e-3,
     kl_weight: float = 2.5,
+    kl_tail_tokens: int = 8,
     weight_decay: float = 0.05,
     batch_size: int = 24,
     seed: int = 7,
@@ -909,15 +910,21 @@ def build_value_masked_kl_mlp_db(
             examples.append((full, labels))
 
     # 4. Precompute tail-preserving KL anchor probabilities on M_core
+    # Base prose anchors use multi-token tail windows (`kl_tail_tokens`) to constrain full-sequence drift;
+    # null_anchor_texts remain single-token (final decision token).
     n_base_anchors = len(anchor_texts)
     anchors: List[Tuple[List[int], torch.Tensor]] = []
     with torch.no_grad():
-        for txt in all_anchor_prompts:
+        for a_i, txt in enumerate(all_anchor_prompts):
             a_ids = tokenizer.encode(txt, return_tensors="pt", add_special_tokens=True).to(dev)
             if a_ids.shape[1] > max_anchor_tokens:
                 a_ids = a_ids[:, -max_anchor_tokens:]
-            logits = model(input_ids=a_ids).logits[:, -1, :].float().detach()
-            anchors.append((a_ids[0].cpu().tolist(), F.softmax(logits, dim=-1).squeeze(0).cpu()))
+            if a_i < n_base_anchors:
+                k_tail = min(max(1, int(kl_tail_tokens)), int(a_ids.shape[1]))
+            else:
+                k_tail = 1
+            logits = model(input_ids=a_ids).logits[0, -k_tail:, :].float().detach()
+            anchors.append((a_ids[0].cpu().tolist(), F.softmax(logits, dim=-1).cpu()))
 
     # 5. Low-rank trainable adapters B @ A strictly on db_layers MLP projections (0% attention touched)
     torch.manual_seed(seed)
@@ -1024,8 +1031,8 @@ def build_value_masked_kl_mlp_db(
                 ce.backward()
                 del logits_tail, ce
 
-                # Balanced single batched pass over (R_cal + L_cal) + CAL_NULL anchors (left-padded, 1 tail logit)
-                if anchors and (kl_weight > 0.0 or (null_act_weight > 0.0 and n_null_pool > 0)):
+                # Balanced single batched pass over (R_cal + L_cal) + CAL_NULL anchors (left-padded, multi-token tail)
+                if anchors and (kl_weight > 0.0 or null_act_weight > 0.0):
                     if n_null_pool > 0 and n_base_anchors > 0 and anchors_per_step >= 2:
                         k_null = min(max(2, anchors_per_step // 3), n_null_pool)
                         k_base = max(1, anchors_per_step - k_null)
@@ -1038,35 +1045,46 @@ def build_value_masked_kl_mlp_db(
 
                     a_seqs = [anchors[int(ai)][0] for ai in a_idxs]
                     a_in, a_mask = _pad_left(a_seqs)
+                    max_k_tail = max(int(anchors[int(ai)][1].shape[0]) for ai in a_idxs)
 
+                    prose_mask_pos = [bi for bi, ai in enumerate(a_idxs) if int(ai) < n_base_anchors]
                     null_mask_pos = [bi for bi, ai in enumerate(a_idxs) if int(ai) >= n_base_anchors]
-                    need_null_l2 = bool(null_act_weight > 0.0 and len(null_mask_pos) > 0)
+                    need_null_l2 = bool(null_act_weight > 0.0 and (len(null_mask_pos) > 0 or len(prose_mask_pos) > 0))
                     null_delta_buf.clear()
                     record_null_deltas = need_null_l2
-                    last_logits = _forward_logits_tail(a_in, a_mask, 1)[:, -1, :]
+                    tail_logits = _forward_logits_tail(a_in, a_mask, max_k_tail)
                     record_null_deltas = False
 
-                    aux_loss = torch.tensor(0.0, device=last_logits.device)
+                    aux_loss = torch.tensor(0.0, device=tail_logits.device)
                     if kl_weight > 0.0:
-                        a_probs = torch.stack([anchors[int(ai)][1] for ai in a_idxs], dim=0).to(last_logits.device)
-                        lp = F.log_softmax(last_logits, dim=-1)
                         from ccbg.env import safe_kl_div
-                        kl_tot = safe_kl_div(lp, a_probs, reduction="batchmean")
+                        kl_sum = torch.tensor(0.0, device=tail_logits.device)
+                        for bi, ai in enumerate(a_idxs):
+                            p_ref = anchors[int(ai)][1].to(tail_logits.device)
+                            kt = int(p_ref.shape[0])
+                            lp = F.log_softmax(tail_logits[bi, -kt:, :], dim=-1)
+                            kl_sum = kl_sum + safe_kl_div(lp, p_ref, reduction="batchmean")
+                        kl_tot = kl_sum / float(max(1, len(a_idxs)))
                         aux_loss = aux_loss + float(kl_weight) * kl_tot
 
                     if need_null_l2:
-                        null_l2 = torch.tensor(0.0, device=aux_loss.device)
-                        for key, d_val in null_delta_buf.items():
-                            d_last = d_val[null_mask_pos, -1, :]
-                            null_l2 = null_l2 + (d_last ** 2).sum(dim=-1).mean().to(aux_loss.device)
-                        null_l2 = null_l2 / max(1, len(null_delta_buf))
-                        aux_loss = aux_loss + float(null_act_weight) * null_l2
+                        l2_tot = torch.tensor(0.0, device=aux_loss.device)
+                        for _key, d_val in null_delta_buf.items():
+                            if null_mask_pos:
+                                d_last = d_val[null_mask_pos, -1, :]
+                                l2_tot = l2_tot + (d_last ** 2).sum(dim=-1).mean().to(aux_loss.device)
+                            if prose_mask_pos:
+                                k_p = min(max_k_tail, int(d_val.shape[1]))
+                                d_prose = d_val[prose_mask_pos, -k_p:, :]
+                                l2_tot = l2_tot + 0.5 * (d_prose ** 2).sum(dim=-1).mean().to(aux_loss.device)
+                        l2_tot = l2_tot / max(1, len(null_delta_buf))
+                        aux_loss = aux_loss + float(null_act_weight) * l2_tot
 
                     aux_loss.backward()
                     null_delta_buf.clear()
                     from ccbg.env import xla_mark_step
-                    xla_mark_step(last_logits.device)
-                    del last_logits, aux_loss
+                    xla_mark_step(tail_logits.device)
+                    del tail_logits, aux_loss
 
                 _clip_grad_norm_multi_device(params, 1.0)
                 opt.step()
@@ -1112,6 +1130,7 @@ def build_value_masked_kl_mlp_db(
             "epochs": epochs,
             "lr": lr,
             "kl_weight": kl_weight,
+            "kl_tail_tokens": int(kl_tail_tokens),
             "null_act_weight": null_act_weight,
             "include_qa_paraphrases": include_qa_paraphrases,
             "qa_source": "train_qa_prompts" if include_qa_paraphrases else "none",

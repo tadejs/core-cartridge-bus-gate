@@ -730,7 +730,7 @@ def _train_lora_loop(
 
             # Optional batched prose + reasoning KL anchor
             if kl_cache and lambda_kl > 0.0:
-                k_cnt = min(2, len(kl_cache))
+                k_cnt = min(4, len(kl_cache))
                 k_sel = [kl_cache[int(ki)] for ki in rng.integers(0, len(kl_cache), size=k_cnt)]
                 max_kl_len = max(len(s) for s, _ in k_sel)
                 max_k_tail = max(int(lp.shape[0]) for _, lp in k_sel)

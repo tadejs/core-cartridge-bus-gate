@@ -63,6 +63,7 @@ from ccbg.baselines import (
 )
 from ccbg.benchmarks import MCQItem, evaluate_mcq, evaluate_perplexity, wrap_qa
 from ccbg.bus_controller import (
+    KeyMatchCausalGate,
     LocalMidBandEgress,
     PreBandIngressGate,
     _build_parallel_delta_hooks,
@@ -71,8 +72,10 @@ from ccbg.bus_controller import (
     _select_mid_band,
     _select_realworld_mid_band,
     extract_local_egress_features,
+    fit_key_match_causal_gate,
     fit_local_midband_egress,
     fit_slda_preband_ingress_gate,
+    mount_gated_cartridge_1pass,
 )
 from ccbg.decomposer import (
     CoreQueryDecomposer,
@@ -435,6 +438,7 @@ def _eval_parametric_arm_counterfact(
     compile_sec: float,
     eval_n: int,
     max_gen_tokens: int = 12,
+    key_gate: Optional[KeyMatchCausalGate] = None,
 ) -> Dict[str, Any]:
     """Uniform CounterFact + CCBG Gate evaluation for ANY `ReversibleAdapterHandle`."""
     in_tr = ds["in_db_train_items"][:eval_n]
@@ -449,26 +453,55 @@ def _eval_parametric_arm_counterfact(
 
     rd = adapter.verify_restore_diff_detailed(model, tok, in_clean[0].prompt)
 
-    # Fit shared counterfactual egress gate strictly on CAL pools (zero EVAL leakage!)
+    # Fit egress gate strictly on CAL pools (zero EVAL leakage!)
     # Includes BOTH cal_stored_prompts (OOD_CF analog!) AND cal_unstored_prompts as negatives!
     cal_pos = ds["cal_in_db_prompts"][: max(8, min(48, len(ds["cal_in_db_prompts"])))]
     cal_neg = (
         list(ds["cal_stored_prompts"][: min(48, len(ds["cal_stored_prompts"]))])
         + list(ds["cal_unstored_prompts"][: min(48, len(ds["cal_unstored_prompts"]))])
     )
-    eg_scaler, eg_clf, eg_tau = _fit_shared_counterfactual_egress_gate(model, tok, adapter, cal_pos, cal_neg)
     sp_ids = get_special_token_ids(tok, vocab_size=int(model.config.vocab_size))
+    use_local_1pass = isinstance(adapter, FullCartridgeAdapterHandle)
+    if use_local_1pass:
+        local_egress = fit_local_midband_egress(
+            model,
+            tok,
+            adapter.cartridge,
+            [],
+            [],
+            [],
+            [],
+            use_pure_cos=True,
+            calibrate_tau=True,
+            cal_pos_prompts=cal_pos,
+            cal_neg_prompts=cal_neg,
+        )
+        egress_mode = "local_1pass_cos"
+        eg_tau = float(local_egress.tau_c)
+
+        def _score_egress(prompts_seq: Sequence[str]) -> np.ndarray:
+            feats = extract_local_egress_features(
+                model, tok, adapter.cartridge, prompts_seq, special_ids=sp_ids, batch_size=8
+            )
+            _, _, c_arr = local_egress.predict_from_features(feats)
+            return c_arr
+    else:
+        eg_scaler, eg_clf, eg_tau = _fit_shared_counterfactual_egress_gate(model, tok, adapter, cal_pos, cal_neg)
+        egress_mode = "counterfactual_2pass"
+
+        def _score_egress(prompts_seq: Sequence[str]) -> np.ndarray:
+            ref_probs, _, _, _ = _compute_last_token_probs_and_kl(model, tok, prompts_seq, None, sp_ids)
+            with adapter.mount(model, scale=1.0):
+                _, dkl, marg, h_out = _compute_last_token_probs_and_kl(model, tok, prompts_seq, ref_probs, sp_ids)
+            X = np.stack([dkl, marg, -h_out], axis=-1).astype(np.float64)
+            return eg_clf.predict_proba(eg_scaler.transform(X))[:, 1]
 
     def _gate_answer_mask(items: Sequence[MCQItem], *, is_off_schema: bool) -> np.ndarray:
         if not items:
             return np.zeros((0,), dtype=bool)
         prompts = [it.prompt for it in items]
         g_logits, _ = ingress_gate.score_prompts(model, tok, prompts, batch_size=8, use_tau=True)
-        ref_probs, _, _, _ = _compute_last_token_probs_and_kl(model, tok, prompts, None, sp_ids)
-        with adapter.mount(model, scale=1.0):
-            _, dkl, marg, h_out = _compute_last_token_probs_and_kl(model, tok, prompts, ref_probs, sp_ids)
-        X = np.stack([dkl, marg, -h_out], axis=-1).astype(np.float64)
-        c_probs = eg_clf.predict_proba(eg_scaler.transform(X))[:, 1]
+        c_probs = _score_egress(prompts)
         # Answer iff Ingress fires AND Egress accepts!
         ans_mask = (g_logits >= ingress_gate.tau_g_logit) & (c_probs >= eg_tau)
         if not is_off_schema:
@@ -487,11 +520,7 @@ def _eval_parametric_arm_counterfact(
             continue
         prompts = [it.prompt for it in items]
         g_logits, _ = ingress_gate.score_prompts(model, tok, prompts, batch_size=8, use_tau=True)
-        ref_probs, _, _, _ = _compute_last_token_probs_and_kl(model, tok, prompts, None, sp_ids)
-        with adapter.mount(model, scale=1.0):
-            _, dkl, marg, h_out = _compute_last_token_probs_and_kl(model, tok, prompts, ref_probs, sp_ids)
-        X = np.stack([dkl, marg, -h_out], axis=-1).astype(np.float64)
-        c_probs = eg_clf.predict_proba(eg_scaler.transform(X))[:, 1]
+        c_probs = _score_egress(prompts)
         if name == "abstain_ood_cf":
             abs_mask = (g_logits >= ingress_gate.tau_g_logit) & (c_probs < eg_tau)
         else:
@@ -502,7 +531,7 @@ def _eval_parametric_arm_counterfact(
     in_clean_ans = _gate_answer_mask(in_clean, is_off_schema=False)
     in_raw_ans = _gate_answer_mask(in_raw, is_off_schema=False)
 
-    # Mounted CounterFact metrics
+    # Mounted CounterFact metrics (ungated)
     with adapter.mount(model, scale=1.0):
         tr_wins = [_score_pair_win(model, tok, it.prompt, it.target, it.distractors[0])[2] for it in in_tr]
         raw_wins = [_score_pair_win(model, tok, it.prompt, it.target, it.distractors[0])[2] for it in in_raw]
@@ -518,6 +547,17 @@ def _eval_parametric_arm_counterfact(
         ]
         ppl_eval = evaluate_perplexity(model, tok, l_eval)
         gen_texts = [_generate_text(model, tok, gp, max_new_tokens=max_gen_tokens) for gp in gen_prompts]
+
+    ppl_ratio_gated: Optional[float] = None
+    nb_locality_gated: Optional[float] = None
+    if use_local_1pass:
+        with mount_gated_cartridge_1pass(model, adapter.cartridge, ingress_gate, key_gate):
+            ppl_eval_g = evaluate_perplexity(model, tok, l_eval)
+            nb_wins_g = [
+                _score_pair_win(model, tok, it.prompt, it.target, it.distractors[0])[2] for it in nb_items
+            ]
+        ppl_ratio_gated = round(float(ppl_eval_g / max(1e-6, base_metrics["base_ppl"])), 4)
+        nb_locality_gated = round(float(np.mean(nb_wins_g)) if nb_wins_g else 0.0, 4)
 
     in_db_answer_rate = float(np.mean(in_clean_ans)) if len(in_clean_ans) else 0.0
     in_db_abstain_rate = 1.0 - in_db_answer_rate
@@ -558,9 +598,13 @@ def _eval_parametric_arm_counterfact(
         "mcq_para_clean_acc": round(float(mcq_clean), 4),
         "prior_collision_flip_rate": round(flip_rate, 4),
         "prior_collision_n": len(coll_idx),
+        "egress_mode": egress_mode,
+        "egress_tau_c": round(float(eg_tau), 4),
         "neighborhood_locality_rate": round(float(np.mean(nb_wins_true)) if nb_wins_true else 0.0, 4),
+        "neighborhood_locality_rate_gated": nb_locality_gated,
         **abstain_rates,
         "l_ppl_ratio": round(float(ppl_ratio), 4),
+        "l_ppl_ratio_gated": ppl_ratio_gated,
         **fluency,
         "compile_sec": round(float(compile_sec), 3),
         "n_params": int(adapter.n_params),
@@ -749,12 +793,15 @@ def _stress_test_ingress_gate(
     cartridge: DBCartridge,
     ds: Dict[str, Any],
     eval_n: int,
+    *,
+    key_gate: Optional[KeyMatchCausalGate] = None,
 ) -> Dict[str, Any]:
-    """Measure real-schema `g_rel_pre` AUROC, pass/bleed rates, and ΔKL on unstored relations."""
+    """Measure real-schema `g_rel_pre` (and optional inline `g_rel_pre * q_key`) AUROC/bleed/ΔKL."""
     pos_clean = [it.prompt for it in ds["in_db_clean_items"][:eval_n]]
     pos_raw = [it.prompt for it in ds["in_db_raw_items"][:eval_n]]
     neg_clean = [it.prompt for it in ds["unstored_items"][:eval_n]]
     neg_adv = [it.prompt for it in ds["adv_lex_items"][:eval_n]]
+    neg_ood = [it.prompt for it in ds["ood_items"][:eval_n]]
 
     lg_pos_c, _ = ingress_gate.score_prompts(model, tok, pos_clean, batch_size=8, use_tau=True)
     lg_pos_r, _ = ingress_gate.score_prompts(model, tok, pos_raw, batch_size=8, use_tau=True)
@@ -782,32 +829,20 @@ def _stress_test_ingress_gate(
         "causal_window", "causal_ema", "causal_multiscale"
     )
 
-    def _measure_dkl(prompts_seq: Sequence[str], flat_logits: Optional[np.ndarray]) -> float:
+    def _measure_dkl(
+        prompts_seq: Sequence[str],
+        flat_logits: Optional[np.ndarray],
+        *,
+        use_key_gate: Optional[KeyMatchCausalGate] = None,
+    ) -> float:
         if not prompts_seq:
             return 0.0
         ref_probs, _, _, _ = _compute_last_token_probs_and_kl(model, tok, prompts_seq, None, sp_ids)
         dkls: List[float] = []
-        if is_per_tok:
-            all_layers = get_transformer_layers(model)
-            pre_li = int(ingress_gate.layers[0])
+        if is_per_tok or use_key_gate is not None:
             for i, p in enumerate(prompts_seq):
-                g_buf: Dict[str, torch.Tensor] = {}
-
-                def _pre_hk(_m: Any, _i: Any, out: Any) -> None:
-                    t_h = out[0] if isinstance(out, tuple) else out
-                    _, pr_t = ingress_gate.score_hidden_tensor(t_h, use_tau=True)
-                    g_buf["p"] = pr_t.detach()
-
-                h_pre = all_layers[pre_li].register_forward_hook(_pre_hk)
-                d_handles, _ = _build_parallel_delta_hooks(
-                    model, cartridge, scale_fn=lambda _li, _a: g_buf["p"]
-                )
-                try:
+                with mount_gated_cartridge_1pass(model, cartridge, ingress_gate, use_key_gate):
                     _, d_arr, _, _ = _compute_last_token_probs_and_kl(model, tok, [p], [ref_probs[i]], sp_ids)
-                finally:
-                    h_pre.remove()
-                    for dh in d_handles:
-                        dh.remove()
                 dkls.append(float(d_arr[0]))
         else:
             assert flat_logits is not None
@@ -826,8 +861,38 @@ def _stress_test_ingress_gate(
                 dkls.append(float(d_arr[0]))
         return float(np.mean(dkls))
 
-    dkl_unstored = _measure_dkl(unstored_all, all_neg if unstored_all else None)
-    dkl_prose = _measure_dkl(prose_dkl_prompts, lg_neg_p[: len(prose_dkl_prompts)] if len(prose_dkl_prompts) else None)
+    dkl_unstored_ing = _measure_dkl(unstored_all, all_neg if unstored_all else None, use_key_gate=None)
+    dkl_prose_ing = _measure_dkl(
+        prose_dkl_prompts,
+        lg_neg_p[: len(prose_dkl_prompts)] if len(prose_dkl_prompts) else None,
+        use_key_gate=None,
+    )
+    key_metrics: Dict[str, Any] = {}
+    if key_gate is not None:
+        dkl_unstored = _measure_dkl(unstored_all, None, use_key_gate=key_gate)
+        dkl_prose = _measure_dkl(prose_dkl_prompts, None, use_key_gate=key_gate)
+        ks_pos, _ = key_gate.score_prompts(model, tok, pos_clean, batch_size=8, use_tau=False)
+        ks_ood, _ = key_gate.score_prompts(model, tok, neg_ood, batch_size=8, use_tau=False)
+        ks_uns, _ = key_gate.score_prompts(model, tok, neg_clean, batch_size=8, use_tau=False)
+        ks_adv, _ = key_gate.score_prompts(model, tok, neg_adv, batch_size=8, use_tau=False)
+        ks_pr, _ = key_gate.score_prompts(model, tok, prose_texts, batch_size=8, use_tau=False) if prose_texts else (np.zeros((0,), dtype=np.float32), np.zeros((0,), dtype=np.float32))
+        tk = float(key_gate.tau_key)
+        key_metrics = {
+            "key_tap_layer": int(key_gate.tap_layer),
+            "key_tau": round(tk, 4),
+            "key_cal_auroc": float(key_gate.cal_auroc),
+            "key_eval_auroc_ood": round(_safe_auroc(ks_ood, ks_pos), 4),
+            "key_eval_auroc_unstored": round(_safe_auroc(ks_uns, ks_pos), 4),
+            "key_eval_auroc_adv": round(_safe_auroc(ks_adv, ks_pos), 4),
+            "key_pass_rate_clean": round(float(np.mean(ks_pos >= tk)) if len(ks_pos) else 0.0, 4),
+            "key_bleed_ood": round(float(np.mean(ks_ood >= tk)) if len(ks_ood) else 0.0, 4),
+            "key_bleed_unstored": round(float(np.mean(ks_uns >= tk)) if len(ks_uns) else 0.0, 4),
+            "key_bleed_adv": round(float(np.mean(ks_adv >= tk)) if len(ks_adv) else 0.0, 4),
+            "key_bleed_prose": round(float(np.mean(ks_pr >= tk)) if len(ks_pr) else 0.0, 4),
+        }
+    else:
+        dkl_unstored = dkl_unstored_ing
+        dkl_prose = dkl_prose_ing
 
     return {
         "layer_pre": int(ingress_gate.layers[0]),
@@ -846,8 +911,11 @@ def _stress_test_ingress_gate(
         "unstored_bleed_rate": round(float(np.mean(lg_neg_c >= tau)) if len(lg_neg_c) else 0.0, 4),
         "adv_lexical_overlap_bleed_rate": round(float(np.mean(lg_neg_a >= tau)) if len(lg_neg_a) else 0.0, 4),
         "prose_bleed_rate": round(float(np.mean(lg_neg_p >= tau)) if len(lg_neg_p) else 0.0, 4),
+        "delta_kl_unstored_ingress_only": round(dkl_unstored_ing, 6),
+        "delta_kl_prose_ingress_only": round(dkl_prose_ing, 6),
         "delta_kl_unstored": round(dkl_unstored, 6),
         "delta_kl_prose": round(dkl_prose, 6),
+        **key_metrics,
         "size_bytes_fp16": int(ingress_gate.size_bytes_fp16),
     }
 
@@ -947,12 +1015,17 @@ def run_counterfact_exp18(
             checkpoint_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
         def _log_cf_arm(res: Dict[str, Any], elapsed_s: float) -> None:
+            ppl_g = res.get("l_ppl_ratio_gated")
+            ppl_g_s = f"{ppl_g:.4f}" if ppl_g is not None else "n/a"
             print(
                 f"[exp18-cf] N={n_cf} {res['label']}: "
                 f"eff_cln={res['efficacy_para_clean_win_rate']:.4f} "
                 f"in_ans={res['in_db_answer_rate']:.4f} "
                 f"ood_ab={res['abstain_ood_cf']:.4f} "
+                f"nb={res['neighborhood_locality_rate']:.4f} "
                 f"ppl_r={res['l_ppl_ratio']:.4f} "
+                f"ppl_g={ppl_g_s} "
+                f"eg={res.get('egress_mode', 'n/a')} "
                 f"param_rd={res['param_restore_diff']:.2e} "
                 f"logit_rd={res['logit_restore_diff']:.2e} "
                 f"elapsed={elapsed_s:.1f}s",
@@ -970,6 +1043,7 @@ def run_counterfact_exp18(
                 db_layers=mid_band,
                 anchor_texts=anchors,
                 null_anchor_texts=null_anchors,
+                null_act_weight=float(getattr(args, "null_act_weight", 0.08)),
                 include_qa_paraphrases=True,
                 supervise_stop_token=True,
                 name=f"CCBG_{arch}_r{rank_use}",
@@ -978,13 +1052,30 @@ def run_counterfact_exp18(
                 epochs=int(args.epochs),
                 lr=float(args.lr),
                 kl_weight=float(args.kl_weight),
+                kl_tail_tokens=int(getattr(args, "kl_tail_tokens", 8)),
                 batch_size=int(args.eff_batch),
                 seed=int(args.seed),
             )
             c_sec = time.time() - t0
             handle = FullCartridgeAdapterHandle(cart, label=f"CCBG_{arch}")
+            cal_pos_k = ds["cal_in_db_prompts"][: max(8, min(48, len(ds["cal_in_db_prompts"])))]
+            cal_neg_k = (
+                list(ds["cal_stored_prompts"][: min(48, len(ds["cal_stored_prompts"]))])
+                + list(ds["cal_unstored_prompts"][: min(48, len(ds["cal_unstored_prompts"]))])
+            )
+            key_gate = fit_key_match_causal_gate(
+                model,
+                tok,
+                cart,
+                cal_pos_k,
+                cal_neg_k,
+                causal_window=24,
+                gate_temp=15.0,
+            )
             if not ingress_report:
-                ingress_report = _stress_test_ingress_gate(model, tok, ingress_gate, cart, ds, eval_n)
+                ingress_report = _stress_test_ingress_gate(
+                    model, tok, ingress_gate, cart, ds, eval_n, key_gate=key_gate
+                )
                 print(
                     f"[exp18-cf] N={n_cf} g_rel_pre: layer={ingress_report['layer_pre']} "
                     f"auroc_clean={ingress_report['eval_auroc_clean']:.4f} "
@@ -992,11 +1083,22 @@ def run_counterfact_exp18(
                     f"pass={ingress_report['stored_pass_rate_clean']:.4f} "
                     f"bleed={ingress_report['unstored_bleed_rate']:.4f} "
                     f"adv_bleed={ingress_report['adv_lexical_overlap_bleed_rate']:.4f} "
-                    f"dkl_unstored={ingress_report['delta_kl_unstored']:.6f}",
+                    f"dkl_ing={ingress_report['delta_kl_unstored_ingress_only']:.6f} "
+                    f"dkl_unstored={ingress_report['delta_kl_unstored']:.6f} "
+                    f"dkl_prose={ingress_report['delta_kl_prose']:.6f} "
+                    f"key_au_ood={ingress_report.get('key_eval_auroc_ood', 0.0):.4f}",
                     flush=True,
                 )
             res = _eval_parametric_arm_counterfact(
-                model, tok, handle, ds, ingress_gate, base_metrics, compile_sec=c_sec, eval_n=eval_n
+                model,
+                tok,
+                handle,
+                ds,
+                ingress_gate,
+                base_metrics,
+                compile_sec=c_sec,
+                eval_n=eval_n,
+                key_gate=key_gate,
             )
             arms[f"CCBG_{arch}"] = res
             _save_checkpoint()
@@ -1309,6 +1411,7 @@ def run_mquake_exp18(
         facts,
         db_layers=mid_band,
         anchor_texts=ds["l_cal_texts"],
+        null_act_weight=float(getattr(args, "null_act_weight", 0.08)),
         include_qa_paraphrases=True,
         supervise_stop_token=True,
         name=f"MQuAKE_{args.mquake_arch}_r{args.mquake_rank}",
@@ -1317,6 +1420,7 @@ def run_mquake_exp18(
         epochs=int(args.epochs),
         lr=float(args.lr),
         kl_weight=float(args.kl_weight),
+        kl_tail_tokens=int(getattr(args, "kl_tail_tokens", 8)),
         batch_size=int(args.eff_batch),
         seed=int(args.seed),
     )
@@ -1350,6 +1454,8 @@ def run_mquake_exp18(
         [],
         [],
         tau_c=0.50,
+        use_pure_cos=True,
+        calibrate_tau=True,
     )
 
     # Build BM25 index + RAGCounterfactualGate strictly on CAL (matched wrap_qa format!)
@@ -1424,7 +1530,7 @@ def run_mquake_exp18(
 
     # 3. ccbg_decomposer_bus
     t_arm = time.time()
-    ccbg_lookup = make_ccbg_bus_lookup_fn(model, tok, cart, ingress_gate, egress_gate, tau_c=0.50)
+    ccbg_lookup = make_ccbg_bus_lookup_fn(model, tok, cart, ingress_gate, egress_gate, tau_c=float(egress_gate.tau_c))
     ccbg_ev_traces = [
         (run_multihop_bus_query(c.question, decomposer, ccbg_lookup, max_hops=int(args.max_hops)), c)
         for c in eval_cases
@@ -1519,7 +1625,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p.add_argument("--max-steps", type=int, default=80)
     p.add_argument("--epochs", type=int, default=12)
     p.add_argument("--lr", type=float, default=2.5e-3)
-    p.add_argument("--kl-weight", type=float, default=2.5)
+    p.add_argument("--kl-weight", type=float, default=4.0)
+    p.add_argument("--null-act-weight", type=float, default=0.08)
+    p.add_argument("--kl-tail-tokens", type=int, default=8)
     p.add_argument("--lora-rank", type=int, default=4)
     p.add_argument("--edit-target-steps", type=int, default=20)
     p.add_argument("--out-dir", default="reports")

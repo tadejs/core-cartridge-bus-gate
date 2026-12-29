@@ -443,13 +443,7 @@ def make_ccbg_bus_lookup_fn(
         c_val = 1.0
         if egress_gate is not None:
             feats = extract_local_egress_features(model, tok, cartridge, [qa_prompt], batch_size=1)
-            _, _, c_arr = egress_gate.predict_components(
-                feats["s_key"],
-                feats["rel_write_last"],
-                feats["rel_write_max"],
-                feats["vocab_margin"],
-                feats["H_out"],
-            )
+            _, _, c_arr = egress_gate.predict_from_features(feats)
             c_val = float(c_arr[0])
             if c_val < float(tau_c):
                 return BusReadResult(

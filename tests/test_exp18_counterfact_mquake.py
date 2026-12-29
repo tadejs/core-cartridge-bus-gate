@@ -500,3 +500,46 @@ def test_safe_eigh_cov_float64_and_projector_properties() -> None:
     assert P.dtype == torch.float32
     assert torch.allclose(P, P.T, atol=1e-5)
     assert torch.allclose(P @ P, P, atol=1e-4)
+
+
+def test_build_value_masked_kl_mlp_db_multitoken_and_null_l2() -> None:
+    """Verify kl_tail_tokens=8 and null_act_weight=0.08 work with null_anchor_texts and None."""
+    from ccbg.benchmarks import AtomicFact
+    from ccbg.operators import build_value_masked_kl_mlp_db
+
+    model, tok = _make_gen_toy(seed=17, vocab_size=128, n_layers=6, d=16, d_ff=32)
+    facts = [
+        AtomicFact(
+            entity="EntA",
+            relation="city",
+            value="Paris",
+            world="new",
+            paraphrases=("EntA is located in Paris.",),
+            eval_prompt="Name the city for EntA.",
+            distractors=("London",),
+            train_qa_prompts=("Where is EntA located?",),
+            cal_qa_prompts=("Which city holds EntA?",),
+        )
+    ]
+    anchors = ["Background prose text discussing science and geography across regions."]
+    for null_anc in (["Unstored question about UnknownEntity?"], None):
+        cart = build_value_masked_kl_mlp_db(
+            model,
+            tok,
+            facts,
+            db_layers=[3, 4],
+            anchor_texts=anchors,
+            null_anchor_texts=null_anc,
+            null_act_weight=0.08,
+            kl_weight=4.0,
+            kl_tail_tokens=8,
+            arch="gate_up_down",
+            rank=2,
+            epochs=2,
+            batch_size=2,
+            seed=7,
+        )
+        assert cart.metadata["kl_tail_tokens"] == 8
+        assert cart.metadata["null_act_weight"] == 0.08
+        for _li, _pr, dw in cart.iter_proj_deltas():
+            assert torch.isfinite(dw).all()

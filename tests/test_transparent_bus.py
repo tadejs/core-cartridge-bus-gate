@@ -611,3 +611,84 @@ def test_causal_multiscale_strict_causality_and_1pass_parity() -> None:
         assert lg1.shape == (1, 20) and pr1.shape == (1, 20)
         assert torch.max(torch.abs(lg1[:, :9] - lg2[:, :9])).item() == 0.0
         assert torch.max(torch.abs(pr1[:, :9] - pr2[:, :9])).item() == 0.0
+
+
+def test_key_match_causal_gate_and_pure_cos_egress_1pass() -> None:
+    """Verify KeyMatchCausalGate causality, 1-pass mount_gated_cartridge_1pass, and pure-cos egress."""
+    from ccbg.benchmarks import wrap_qa
+    from ccbg.bus_controller import (
+        fit_key_match_causal_gate,
+        fit_local_midband_egress,
+        mount_gated_cartridge_1pass,
+    )
+
+    torch.manual_seed(31)
+    d, d_ff = 16, 32
+    model = _MockCausalLM(vocab_size=128, n_layers=6, d=d, d_ff=d_ff)
+    tok = _MockTokenizer()
+    mid_band = [3, 4]
+
+    # Build gate_up_down cartridge with mlp_u keys
+    cart = DBCartridge(
+        name="gud_key_gate_test",
+        method="value_kl_mlp_db",
+        layers=mid_band,
+        deltas={li: torch.randn(d, d_ff) * 0.01 for li in mid_band},
+        proj_deltas={
+            li: {
+                "gate_proj": torch.randn(d_ff, d) * 0.01,
+                "up_proj": torch.randn(d_ff, d) * 0.01,
+                "down_proj": torch.randn(d, d_ff) * 0.01,
+            }
+            for li in mid_band
+        },
+        metadata={
+            "key_space": "mlp_u",
+            "K_train": {li: torch.randn(d, 4) for li in mid_band},
+            "a_anchor_mean": {li: torch.zeros(d) for li in mid_band},
+        },
+    )
+    pos_p = [wrap_qa("What city is Alpha in?"), wrap_qa("Where does Beta live?")]
+    neg_p = [wrap_qa("Unknown entity Gamma city?"), wrap_qa("Random weather note today.")]
+
+    k_gate = fit_key_match_causal_gate(model, tok, cart, pos_p, neg_p, causal_window=8, gate_temp=12.0, batch_size=2)
+    assert k_gate.tap_layer == min(mid_band)
+    assert k_gate.key_space == "mlp_u"
+    assert np.isfinite(k_gate.tau_key)
+
+    # Strict causality: modifying future tokens leaves earlier causal scores bit-exact (0.0 diff)
+    u1 = torch.randn(1, 16, d)
+    u2 = u1.clone()
+    u2[:, 7:, :] += 5.0
+    s1, q1 = k_gate.score_key_tensor(u1, use_tau=True)
+    s2, q2 = k_gate.score_key_tensor(u2, use_tau=True)
+    assert torch.max(torch.abs(s1[:, :7] - s2[:, :7])).item() == 0.0
+    assert torch.max(torch.abs(q1[:, :7] - q2[:, :7])).item() == 0.0
+
+    # 1-pass parity between score_prompts and mount_gated_cartridge_1pass pre-hook
+    s_p, q_p = k_gate.score_prompts(model, tok, pos_p, batch_size=2, use_tau=True)
+    ids0 = tok.encode(pos_p[0], return_tensors="pt", add_special_tokens=True)
+    base_logits = model(input_ids=ids0, use_cache=False).logits.detach()
+    with mount_gated_cartridge_1pass(model, cart, ingress_gate=None, key_gate=k_gate) as st:
+        gated_logits = model(input_ids=ids0, use_cache=False).logits.detach()
+        assert "s_key" in st and "q_key" in st
+        assert abs(float(st["s_key"][0, -1].item()) - float(s_p[0])) < 1e-4
+        assert abs(float(st["q_key"][0, -1].item()) - float(q_p[0])) < 1e-4
+    # Exact 0.0 restore after unmount
+    restored_logits = model(input_ids=ids0, use_cache=False).logits.detach()
+    assert torch.max(torch.abs(base_logits - restored_logits)).item() == 0.0
+    assert torch.max(torch.abs(gated_logits - base_logits)).item() > 0.0
+
+    # extract_local_egress_features returns finite s_key_cos_max & pure-cos egress calibrates tau_c
+    lf = extract_local_egress_features(model, tok, cart, pos_p + neg_p, batch_size=2)
+    assert "s_key_cos_max" in lf and lf["s_key_cos_max"].shape == (4,)
+    assert np.all(np.isfinite(lf["s_key_cos_max"]))
+    eg = fit_local_midband_egress(
+        model, tok, cart, [], [], [], [],
+        use_pure_cos=True, calibrate_tau=True, cal_pos_prompts=pos_p, cal_neg_prompts=neg_p, batch_size=2,
+    )
+    assert eg.use_pure_cos is True
+    assert 0.05 <= eg.tau_c <= 0.95
+    p2a, p2b, c_arr = eg.predict_from_features(lf)
+    assert p2a.shape == p2b.shape == c_arr.shape == (4,)
+    assert np.all(np.isfinite(c_arr))
