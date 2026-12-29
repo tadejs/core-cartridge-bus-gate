@@ -603,7 +603,7 @@ class Axis2Gate:
         if self.g_top1_floor is not None:
             p_2a = np.where(np.asarray(feats["g_top1"]) >= float(self.g_top1_floor), p_2a, np.minimum(p_2a, 0.25))
         if self.rel_write_floor is not None:
-            p_2a = np.where(rw_max >= float(self.rel_write_floor), p_2a, np.minimum(p_2a, 0.25))
+            p_2a = np.where(rw_max >= float(self.rel_write_floor), p_2a, np.minimum(p_2a, 0.05))
         p_2b = self.clf_2b.predict_proba(self.scaler_2b.transform(x_2b))[:, 1].astype(np.float32)
         return p_2a, p_2b, (p_2a * p_2b).astype(np.float32)
 

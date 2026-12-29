@@ -52,6 +52,7 @@ from .splice import _make_logreg
 
 _POPCOUNT_LUT: np.ndarray = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
 KTRAIN_MODES: Tuple[str, ...] = ("fp32", "sign_1bit", "jl64")
+EXTENDED_KTRAIN_MODES: Tuple[str, ...] = ("fp32", "sign_1bit", "jl64", "jl64_1layer", "simhash_1layer_256bit")
 
 
 # ---------------------------------------------------------------------------
@@ -166,6 +167,42 @@ def project_jl64(mat: np.ndarray, jl_mat: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(normed.astype(np.float16))
 
 
+def make_simhash_matrix(key_dim: int, num_bits: int = 256, seed: int = 7) -> np.ndarray:
+    """Deterministic unit-norm Gaussian hyperplanes `(key_dim, num_bits)` in `float32` for SimHash."""
+    if key_dim <= 0 or num_bits <= 0:
+        raise ValueError(f"key_dim={key_dim} and num_bits={num_bits} must be positive.")
+    rng = np.random.default_rng(int(seed))
+    mat = rng.standard_normal((int(key_dim), int(num_bits))).astype(np.float32)
+    norms = np.linalg.norm(mat, axis=0, keepdims=True)
+    return np.ascontiguousarray(mat / np.maximum(norms, 1e-8), dtype=np.float32)
+
+
+def project_simhash_packed(mat: np.ndarray, hyperplanes: np.ndarray) -> np.ndarray:
+    """Project `(..., key_dim)` vectors onto `hyperplanes` and pack sign bits as `uint8`."""
+    x = np.asarray(mat, dtype=np.float32)
+    hp = np.asarray(hyperplanes, dtype=np.float32)
+    return pack_1bit_sign(x @ hp)
+
+
+def _stratified_item_split(items: Sequence[Any], fit_frac: float = 2.0 / 3.0) -> Tuple[List[Any], List[Any]]:
+    """Deterministically split items into `(fit_items, cal_items)` stratified by `subtype` (MUST_FIX-7)."""
+    by_sub: Dict[str, List[Any]] = {}
+    for it in items:
+        sub = str(getattr(it, "subtype", "default") or "default")
+        by_sub.setdefault(sub, []).append(it)
+    fit_out: List[Any] = []
+    cal_out: List[Any] = []
+    for sub in sorted(by_sub.keys()):
+        grp = by_sub[sub]
+        if len(grp) <= 1:
+            fit_out.extend(grp)
+        else:
+            n_fit = max(1, min(len(grp) - 1, int(round(len(grp) * float(fit_frac)))))
+            fit_out.extend(grp[:n_fit])
+            cal_out.extend(grp[n_fit:])
+    return fit_out, cal_out
+
+
 def compression_ratio_bytes(raw_bytes: int, compressed_bytes: int) -> float:
     """Return exact `raw_bytes / compressed_bytes` compression ratio."""
     if raw_bytes <= 0 or compressed_bytes <= 0:
@@ -206,18 +243,40 @@ class ShardEntry:
     fp16_kb: float
     fact_ids: Tuple[str, ...] = ()
     key_dim: int = 0
+    k_train_simhash_l0: Optional[np.ndarray] = None  # (N_shard, ceil(simhash_bits/8)) uint8 at min(key_layers)
+    simhash_bits: int = 256
 
-    def k_train_nbytes(self, mode: str) -> int:
+    def k_train_nbytes(self, mode: str, *, include_mean: bool = False) -> int:
         if mode == "fp32":
-            return int(sum(arr.nbytes for arr in self.k_train_fp32.values()))
+            kb = int(sum(arr.nbytes for arr in self.k_train_fp32.values()))
+            mb = int(sum(arr.size * 2 for arr in self.a_anchor_mean.values())) if include_mean else 0
+            return kb + mb
         if mode == "sign_1bit":
-            return int(sum(arr.nbytes for arr in self.k_train_1bit.values()))
+            kb = int(sum(arr.nbytes for arr in self.k_train_1bit.values()))
+            mb = int(sum(arr.size * 2 for arr in self.a_anchor_mean.values())) if include_mean else 0
+            return kb + mb
         if mode == "jl64":
-            return int(sum(arr.nbytes for arr in self.k_train_jl64.values()))
+            kb = int(sum(arr.nbytes for arr in self.k_train_jl64.values()))
+            mb = int(sum(arr.size * 2 for arr in self.a_anchor_mean.values())) if include_mean else 0
+            return kb + mb
+        if mode == "jl64_1layer":
+            if not self.key_layers or self.key_layers[0] not in self.k_train_jl64:
+                return 0
+            l0 = self.key_layers[0]
+            kb = int(self.k_train_jl64[l0].nbytes)
+            mb = (int(self.a_anchor_mean[l0].size) * 2) if (include_mean and l0 in self.a_anchor_mean) else 0
+            return kb + mb
+        if mode == "simhash_1layer_256bit":
+            if self.k_train_simhash_l0 is None:
+                return 0
+            kb = int(self.k_train_simhash_l0.nbytes)
+            l0 = self.key_layers[0] if self.key_layers else -1
+            mb = (int(self.a_anchor_mean[l0].size) * 2) if (include_mean and l0 in self.a_anchor_mean) else 0
+            return kb + mb
         raise ValueError(f"Unknown K_train mode {mode!r}; expected one of {KTRAIN_MODES}")
 
-    def k_train_kb(self, mode: str) -> float:
-        return round(float(self.k_train_nbytes(mode)) / 1024.0, 2)
+    def k_train_kb(self, mode: str, *, include_mean: bool = False) -> float:
+        return round(float(self.k_train_nbytes(mode, include_mean=include_mean)) / 1024.0, 2)
 
 
 def _to_numpy_f32(t: Any) -> np.ndarray:
@@ -241,6 +300,9 @@ def build_shard_entry(
     fact_ids: Sequence[str] = (),
     proj_dim: int = 64,
     jl_seed: int = 7,
+    simhash_mat: Optional[np.ndarray] = None,
+    simhash_bits: int = 256,
+    simhash_seed: int = 17,
     k_train_is_col_major: bool = True,
     allow_index_free: bool = False,
 ) -> ShardEntry:
@@ -260,10 +322,12 @@ def build_shard_entry(
     k_1bit: Dict[int, np.ndarray] = {}
     k_jl64: Dict[int, np.ndarray] = {}
     a_means: Dict[int, np.ndarray] = {}
+    k_simhash_l0: Optional[np.ndarray] = None
 
     detected_dim = 0
     detected_n = 0
     shared_jl = jl_mat
+    shared_sh = simhash_mat
 
     if not k_raw_map:
         if not allow_index_free:
@@ -271,7 +335,7 @@ def build_shard_entry(
                 f"Cartridge {cartridge.name!r} missing K_train; pass allow_index_free=True for 0 KB shards."
             )
     else:
-        for li in key_layers:
+        for li_pos, li in enumerate(key_layers):
             if li not in k_raw_map:
                 if allow_index_free:
                     continue
@@ -302,12 +366,22 @@ def build_shard_entry(
                     f"jl_mat input dim {shared_jl.shape[0]} != key_dim {k_dim} (key_space={eff_key_space})."
                 )
 
+            if li_pos == 0:
+                if shared_sh is None:
+                    shared_sh = make_simhash_matrix(k_dim, num_bits=simhash_bits, seed=simhash_seed)
+                elif shared_sh.shape[0] != k_dim:
+                    raise ValueError(
+                        f"simhash_mat input dim {shared_sh.shape[0]} != key_dim {k_dim}."
+                    )
+
             centered = k_np - a_m[None, :]
             centered = np.nan_to_num(centered, nan=0.0, posinf=1e4, neginf=-1e4)
             a_means[li] = np.ascontiguousarray(a_m, dtype=np.float32)
             k_fp32[li] = np.ascontiguousarray(_l2_normalize(centered), dtype=np.float32)
             k_1bit[li] = pack_1bit_sign(centered)
             k_jl64[li] = project_jl64(centered, shared_jl)
+            if li_pos == 0 and shared_sh is not None:
+                k_simhash_l0 = project_simhash_packed(centered, shared_sh)
 
     eff_n_facts = int(n_facts) if n_facts is not None else (len(fact_ids) if fact_ids else detected_n)
     return ShardEntry(
@@ -328,6 +402,8 @@ def build_shard_entry(
         fp16_kb=cartridge_fp16_kb(cartridge),
         fact_ids=tuple(str(fid) for fid in fact_ids),
         key_dim=detected_dim,
+        k_train_simhash_l0=k_simhash_l0,
+        simhash_bits=int(shared_sh.shape[1]) if shared_sh is not None else int(simhash_bits),
     )
 
 
@@ -364,6 +440,7 @@ def fit_shard_ingress_gate(
     neg_relations: Sequence[str] = (),
     *,
     cal_pos_prompts_for_tau: Optional[Sequence[str]] = None,
+    neg_cal_prompts: Optional[Sequence[str]] = None,
     bench: Optional[Dict[str, Any]] = None,
     include_post_tap: bool = False,
     gate_temp: float = 3.0,
@@ -375,7 +452,9 @@ def fit_shard_ingress_gate(
 
     Uses symmetric `TRAIN` templates (ZERO `EVAL` leakage!) for both `pos_relations` and
     `neg_relations`, and defensively excludes any `pos_relations` collision from
-    `DEFAULT_CAL_NEG_RELATIONS`.
+    `DEFAULT_CAL_NEG_RELATIONS`. Uses subtype-stratified `F_cal`/`R_cal` splits (MUST_FIX-7),
+    strict paragraph split on `L_cal` (`[:8]` fit / `[8:]` cal), and disjoint `neg_cal_prompts`
+    when provided (or `CAL_FRAMES` + `L_cal[8:]` fallback) so `neg_cal` is never 100% in-sample.
     """
     layer_pre = max(0, int(min(mid_band)) - 1)
     layer_mid = int(max(mid_band))
@@ -384,11 +463,13 @@ def fit_shard_ingress_gate(
     pos_rel_set = {str(r).lower() for r in pos_relations}
     pos_prompts: List[str] = []
     neg_prompts: List[str] = []
+    auto_neg_cal: List[str] = []
     for ent in cal_null_entities:
         for rel in pos_relations:
             pos_prompts.extend(_relation_template_prompts(ent, rel, split="train"))
         for rel in neg_relations:
             neg_prompts.extend(_relation_template_prompts(ent, rel, split="train"))
+            auto_neg_cal.extend(_relation_template_prompts(ent, rel, split="cal"))
         for _rel, rf_t, ef_t in DEFAULT_CAL_NEG_RELATIONS:
             if _rel.lower() in pos_rel_set:
                 continue
@@ -397,11 +478,20 @@ def fit_shard_ingress_gate(
 
     if bench is not None:
         if "F_cal" in bench:
-            neg_prompts.extend([it.prompt for it in bench["F_cal"][:16]])
+            f_fit, f_cal = _stratified_item_split(bench["F_cal"], fit_frac=2.0 / 3.0)
+            neg_prompts.extend([it.prompt for it in f_fit])
+            auto_neg_cal.extend([it.prompt for it in f_cal])
         if "R_cal" in bench:
-            neg_prompts.extend([it.prompt for it in bench["R_cal"][:16]])
+            r_fit, r_cal = _stratified_item_split(bench["R_cal"], fit_frac=2.0 / 3.0)
+            neg_prompts.extend([it.prompt for it in r_fit])
+            auto_neg_cal.extend([it.prompt for it in r_cal])
         if "L_cal" in bench:
-            neg_prompts.extend([str(x)[:180] for x in bench["L_cal"][:8]])
+            l_all = [str(x) for x in bench["L_cal"]]
+            n_l_fit = max(1, min(8, (2 * len(l_all)) // 3)) if len(l_all) >= 2 else len(l_all)
+            l_fit = l_all[:n_l_fit]
+            l_cal = l_all[n_l_fit:]
+            neg_prompts.extend([x[:240] for x in l_fit])
+            auto_neg_cal.extend([x[:240] for x in l_cal])
 
     X_pos = _extract_hidden_states(model, tok, pos_prompts, layers, batch_size=batch_size)
     X_neg = _extract_hidden_states(model, tok, neg_prompts, layers, batch_size=batch_size)
@@ -416,7 +506,13 @@ def fit_shard_ingress_gate(
     tr_logits = clf.decision_function(scaler.transform(X_all))
     tr_auroc = float(roc_auc_score(y_all, tr_logits)) if len(np.unique(y_all)) >= 2 else 0.5
     pos_cal_logits = tr_logits[: len(X_pos)]
-    neg_cal_logits = tr_logits[len(X_pos) :]
+    eff_neg_cal = list(neg_cal_prompts) if neg_cal_prompts is not None else auto_neg_cal
+    if eff_neg_cal:
+        X_neg_cal = _extract_hidden_states(model, tok, eff_neg_cal, layers, batch_size=batch_size)
+        assert isinstance(X_neg_cal, np.ndarray)
+        neg_cal_logits = clf.decision_function(scaler.transform(X_neg_cal))
+    else:
+        neg_cal_logits = tr_logits[len(X_pos) :]
     if cal_pos_prompts_for_tau:
         X_in_cal = _extract_hidden_states(model, tok, cal_pos_prompts_for_tau, layers, batch_size=batch_size)
         assert isinstance(X_in_cal, np.ndarray)
@@ -424,11 +520,15 @@ def fit_shard_ingress_gate(
 
     q_lo = max(0.0, min(1.0, 1.0 - float(cal_tpr_target)))
     pos_q = float(np.quantile(pos_cal_logits, q_lo)) if len(pos_cal_logits) else 0.0
+    pos_q05 = float(np.quantile(pos_cal_logits, 0.05)) if len(pos_cal_logits) else 0.0
     neg_p95 = float(np.quantile(neg_cal_logits, 0.95)) if len(neg_cal_logits) else 0.0
+    # MUST_FIX-7: smooth pos_q02 -> pos_q05 backoff before dropping neg_p95
     if pos_q >= neg_p95:
         tau_g_logit = neg_p95 + 0.25 * (pos_q - neg_p95)
+    elif pos_q05 >= neg_p95:
+        tau_g_logit = neg_p95 + 0.15 * (pos_q05 - neg_p95)
     else:
-        tau_g_logit = pos_q
+        tau_g_logit = pos_q05
 
     cal_tpr = float(np.mean(pos_cal_logits >= tau_g_logit)) if len(pos_cal_logits) else 0.0
     cal_tnr = float(np.mean(neg_cal_logits < tau_g_logit)) if len(neg_cal_logits) else 0.0
@@ -552,12 +652,16 @@ def calibrate_tau_shard(
     if in_q >= ood_p95:
         tau = ood_p95 + 0.35 * (in_q - ood_p95)
     else:
-        # Pick threshold maximizing balanced accuracy while honoring near-target sensitivity
+        # SHOULD_FIX-5: restrict balanced-accuracy search to candidates honoring >= max(0.0, target_tpr - 0.05)
+        tpr_floor = max(0.0, float(target_tpr) - 0.05)
         vals = np.unique(s)
         cands = 0.5 * (vals[:-1] + vals[1:]) if vals.size >= 2 else vals
         best_bal, best_tau = -1.0, in_q
         for t in cands:
-            bal = 0.5 * (float(np.mean(in_s >= t)) + float(np.mean(ood_s < t)))
+            tpr_t = float(np.mean(in_s >= t))
+            if tpr_t + 1e-12 < tpr_floor:
+                continue
+            bal = 0.5 * (tpr_t + float(np.mean(ood_s < t)))
             if bal > best_bal + 1e-12:
                 best_bal = bal
                 best_tau = float(t)
@@ -594,11 +698,15 @@ class ShardedCartridgeBank:
         shards: Sequence[ShardEntry],
         *,
         jl_mat: Optional[np.ndarray] = None,
+        simhash_mat: Optional[np.ndarray] = None,
         tau_shard_by_mode: Optional[Dict[str, float]] = None,
         tau_g: Optional[float] = None,
     ) -> None:
         self.shards: List[ShardEntry] = list(shards)
         self.jl_mat: Optional[np.ndarray] = None if jl_mat is None else np.ascontiguousarray(jl_mat, dtype=np.float32)
+        self.simhash_mat: Optional[np.ndarray] = (
+            None if simhash_mat is None else np.ascontiguousarray(simhash_mat, dtype=np.float32)
+        )
         self.tau_shard_by_mode: Dict[str, float] = dict(tau_shard_by_mode or {})
         self.tau_g: Optional[float] = tau_g
 
@@ -628,13 +736,32 @@ class ShardedCartridgeBank:
     def total_fp16_kb(self) -> float:
         return round(float(sum(s.fp16_kb for s in self.shards)), 2)
 
-    def total_ktrain_kb(self, mode: str) -> float:
-        return round(float(sum(s.k_train_nbytes(mode) for s in self.shards)) / 1024.0, 2)
+    def total_ktrain_nbytes(self, mode: str, *, include_mean: bool = False) -> int:
+        k_bytes = int(sum(s.k_train_nbytes(mode, include_mean=False) for s in self.shards))
+        if not include_mean:
+            return k_bytes
+        seen_means: set = set()
+        m_bytes = 0
+        for s in self.shards:
+            layers_use = s.key_layers[:1] if mode in ("jl64_1layer", "simhash_1layer_256bit") else s.key_layers
+            for li in layers_use:
+                arr = s.a_anchor_mean.get(li)
+                if arr is None:
+                    continue
+                m_key = (int(li), arr.tobytes())
+                if m_key not in seen_means:
+                    seen_means.add(m_key)
+                    m_bytes += int(arr.size) * 2  # fp16 shared Core mean
+        return k_bytes + m_bytes
+
+    def total_ktrain_kb(self, mode: str, *, include_mean: bool = False) -> float:
+        return round(float(self.total_ktrain_nbytes(mode, include_mean=include_mean)) / 1024.0, 2)
 
     def subset(self, k: int) -> "ShardedCartridgeBank":
         return ShardedCartridgeBank(
             self.shards[: int(k)],
             jl_mat=self.jl_mat,
+            simhash_mat=self.simhash_mat,
             tau_shard_by_mode=self.tau_shard_by_mode,
             tau_g=self.tau_g,
         )
@@ -665,7 +792,10 @@ class ShardedCartridgeBank:
 
         all_layers = get_transformer_layers(model)
         dev = get_model_device(model)
-        pad_id = tok.pad_token_id if getattr(tok, "pad_token_id", None) is not None else 0
+        _pid = getattr(tok, "pad_token_id", None)
+        if _pid is None:
+            _pid = getattr(tok, "eos_token_id", None)
+        pad_id = int(_pid) if _pid is not None else 0
 
         h_pre_chunks: List[np.ndarray] = []
         keys_out: Dict[int, List[np.ndarray]] = {li: [] for li in eff_keys}
@@ -863,10 +993,12 @@ class ShardedCartridgeBank:
         Caches encoded query tokens keyed by `(layer, mean_bytes)` so identical `a_anchor_mean`
         vectors across shards are encoded only once.
         """
-        if mode not in KTRAIN_MODES:
-            raise ValueError(f"Unknown mode {mode!r}; expected one of {KTRAIN_MODES}.")
-        if mode == "jl64" and self.jl_mat is None:
-            raise ValueError("ShardedCartridgeBank requires `jl_mat` for mode='jl64'.")
+        if mode not in EXTENDED_KTRAIN_MODES:
+            raise ValueError(f"Unknown mode {mode!r}; expected one of {EXTENDED_KTRAIN_MODES}.")
+        if mode in ("jl64", "jl64_1layer") and self.jl_mat is None:
+            raise ValueError(f"ShardedCartridgeBank requires `jl_mat` for mode={mode!r}.")
+        if mode == "simhash_1layer_256bit" and self.simhash_mat is None:
+            raise ValueError("ShardedCartridgeBank requires `simhash_mat` for mode='simhash_1layer_256bit'.")
 
         n_q = len(cache.prompts)
         k_s = len(self.shards)
@@ -888,7 +1020,8 @@ class ShardedCartridgeBank:
         enc_cache: Dict[Tuple[int, bytes, str], np.ndarray] = {}
         for si, shard in enumerate(self.shards):
             layer_maxes: List[np.ndarray] = []
-            for li in shard.key_layers:
+            layers_use = shard.key_layers[:1] if mode in ("jl64_1layer", "simhash_1layer_256bit") else shard.key_layers
+            for li in layers_use:
                 a_m = shard.a_anchor_mean[li]
                 m_key = (li, a_m.tobytes(), mode)
                 if m_key not in enc_cache:
@@ -897,6 +1030,9 @@ class ShardedCartridgeBank:
                         enc_cache[m_key] = _l2_normalize(q_c)
                     elif mode == "sign_1bit":
                         enc_cache[m_key] = pack_1bit_sign(q_c)
+                    elif mode == "simhash_1layer_256bit":
+                        assert self.simhash_mat is not None
+                        enc_cache[m_key] = project_simhash_packed(q_c, self.simhash_mat)
                     else:
                         assert self.jl_mat is not None
                         enc_cache[m_key] = project_jl64(q_c, self.jl_mat).astype(np.float32)
@@ -909,9 +1045,12 @@ class ShardedCartridgeBank:
                 if mode == "fp32":
                     k_mat = shard.k_train_fp32[li]
                     sim_all = q_enc @ k_mat.T  # (T_tot, N_shard)
-                elif mode == "jl64":
+                elif mode in ("jl64", "jl64_1layer"):
                     k_mat = shard.k_train_jl64[li].astype(np.float32)
                     sim_all = q_enc @ k_mat.T  # (T_tot, N_shard)
+                elif mode == "simhash_1layer_256bit":
+                    assert shard.k_train_simhash_l0 is not None
+                    sim_all = hamming_cosine_approx(q_enc, shard.k_train_simhash_l0, dim=shard.simhash_bits)
                 else:
                     k_mat = shard.k_train_1bit[li]
                     sim_all = hamming_cosine_approx(q_enc, k_mat, dim=shard.key_dim)
@@ -1114,17 +1253,28 @@ class ShardedCartridgeBank:
         *,
         special_ids: Optional[Sequence[int]] = None,
         batch_size: int = 8,
+        s_key_override: Optional[np.ndarray] = None,
     ) -> Dict[str, np.ndarray]:
-        """Run `shard.egress` on `prompts`, returning `c_local`, `p_2a`, `p_2b`, `is_hit`, `top1_id`."""
+        """Run `shard.egress` on `prompts`, returning `c_local`, `p_2a`, `p_2b`, `is_hit`, `top1_id`.
+
+        MUST_FIX-4: Always passes `use_composed_rel_write=True` symmetrically when `proj_deltas` exist,
+        and uses `s_key_override` (from the quantized router index) instead of silently reading full
+        5-layer fp32 `cartridge.metadata["K_train"]`.
+        """
         if not prompts:
             empty_f = np.zeros((0,), dtype=np.float32)
             return {"p_2a": empty_f, "p_2b": empty_f, "c_local": empty_f, "is_hit": np.zeros((0,), dtype=bool), "top1_id": np.zeros((0,), dtype=np.int64)}
-        use_comp = True if (shard.egress is not None and shard.egress.index_free) else None
+        use_comp = True if (
+            (shard.egress is not None and shard.egress.index_free)
+            or bool(shard.cartridge.proj_deltas)
+        ) else None
         feats = extract_local_egress_features(
             model, tok, shard.cartridge, prompts,
             special_ids=special_ids, batch_size=batch_size,
             use_composed_rel_write=use_comp,
         )
+        if s_key_override is not None:
+            feats["s_key"] = np.asarray(s_key_override, dtype=np.float32).reshape(-1)
         if shard.egress is None:
             ones = np.ones((len(prompts),), dtype=np.float32)
             return {
@@ -1188,9 +1338,15 @@ class ShardedCartridgeBank:
                 by_top1.setdefault(si, []).append(qi)
 
         fallback_by_top2: Dict[int, List[int]] = {}
+        is_ktrain_mode = mode in EXTENDED_KTRAIN_MODES
         for si, q_idxs in by_top1.items():
             sub_prompts = [cache.prompts[qi] for qi in q_idxs]
-            eg = self.run_egress_check(model, tok, self.shards[si], sub_prompts, special_ids=special_ids, batch_size=batch_size)
+            sk_ov = routing["scores"][q_idxs, si] if is_ktrain_mode else None
+            eg = self.run_egress_check(
+                model, tok, self.shards[si], sub_prompts,
+                special_ids=special_ids, batch_size=batch_size,
+                s_key_override=sk_ov,
+            )
             for local_i, qi in enumerate(q_idxs):
                 n_active_shards[qi] = 1
                 if eg["is_hit"][local_i]:
@@ -1209,7 +1365,12 @@ class ShardedCartridgeBank:
 
         for s2, q_idxs in fallback_by_top2.items():
             sub_prompts = [cache.prompts[qi] for qi in q_idxs]
-            eg2 = self.run_egress_check(model, tok, self.shards[s2], sub_prompts, special_ids=special_ids, batch_size=batch_size)
+            sk_ov2 = routing["scores"][q_idxs, s2] if is_ktrain_mode else None
+            eg2 = self.run_egress_check(
+                model, tok, self.shards[s2], sub_prompts,
+                special_ids=special_ids, batch_size=batch_size,
+                s_key_override=sk_ov2,
+            )
             for local_i, qi in enumerate(q_idxs):
                 top2_used[qi] = True
                 n_active_shards[qi] = 1  # Sequential swap: still O(1) active shard weights!

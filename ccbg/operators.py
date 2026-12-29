@@ -758,6 +758,13 @@ def build_value_masked_kl_mlp_db(
     ood_warmup_frac: float = 0.10,
     ood_ramp_frac: float = 0.20,
     store_k_train: bool = True,
+    dedup_k_train_by_entity: bool = False,
+    min_steps: int = 0,
+    cosine_lr: bool = False,
+    warmup_frac: float = 0.0,
+    lr_min_frac: float = 0.10,
+    micro_batch_size: int = 0,
+    kl_tail_tokens: int = 1,
 ) -> DBCartridge:
     """Value-only masked, KL-anchored low-rank MLP DB cartridge on `db_layers`.
 
@@ -797,15 +804,19 @@ def build_value_masked_kl_mlp_db(
     d = int(model.config.hidden_size)
     d_ff = int(model.config.intermediate_size)
     key_dim = d_ff if key_space == "mlp_act" else d
-    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
+    _pid = getattr(tokenizer, "pad_token_id", None)
+    if _pid is None:
+        _pid = getattr(tokenizer, "eos_token_id", None)
+    pad_id = int(_pid) if _pid is not None else 0
 
-    # 1. Capture compile-time K_train[li] (key_dim, N_facts) and a_anchor_mean[li] (key_dim,) on M_core
+    # 1. Capture compile-time K_train[li] (key_dim, N_facts or N_ent) and a_anchor_mean[li] (key_dim,) on M_core
     use_act = key_space == "mlp_act"
     use_u = key_space == "mlp_u"
     K_train: Optional[Dict[int, torch.Tensor]] = None
     with torch.no_grad():
         if store_k_train:
             k_lists: Dict[int, List[torch.Tensor]] = {li: [] for li in layers_sorted}
+            seen_k_ents: set = set()
             cache_k = ActivationCache(
                 model,
                 layers=layers_sorted,
@@ -815,6 +826,11 @@ def build_value_masked_kl_mlp_db(
             )
             with cache_k:
                 for fact in atomic_facts:
+                    if dedup_k_train_by_entity:
+                        ent_key = str(fact.entity).strip().lower()
+                        if ent_key in seen_k_ents:
+                            continue
+                        seen_k_ents.add(ent_key)
                     canon = _canonical_fact_prompt(fact)
                     c_ids = tokenizer.encode(canon, add_special_tokens=True)
                     ent_pos = _find_entity_last_pos(tokenizer, c_ids, fact.entity)
@@ -921,6 +937,7 @@ def build_value_masked_kl_mlp_db(
             examples.append((full, labels))
 
     # 4. Precompute tail-preserving KL anchor probabilities on M_core
+    eff_kl_tail = max(1, int(kl_tail_tokens))
     n_base_anchors = len(anchor_texts)
     anchors: List[Tuple[List[int], torch.Tensor]] = []
     with torch.no_grad():
@@ -928,8 +945,15 @@ def build_value_masked_kl_mlp_db(
             a_ids = tokenizer.encode(txt, return_tensors="pt", add_special_tokens=True).to(dev)
             if a_ids.shape[1] > max_anchor_tokens:
                 a_ids = a_ids[:, -max_anchor_tokens:]
-            logits = model(input_ids=a_ids).logits[:, -1, :].float().detach()
-            anchors.append((a_ids[0].cpu().tolist(), F.softmax(logits, dim=-1).squeeze(0).cpu()))
+            k_t = min(eff_kl_tail, int(a_ids.shape[1]))
+            try:
+                logits_a = model(input_ids=a_ids, use_cache=False, logits_to_keep=k_t).logits.float().detach()
+            except TypeError:
+                logits_a = model(input_ids=a_ids).logits[:, -k_t:, :].float().detach()
+            probs_a = F.softmax(logits_a, dim=-1).squeeze(0).cpu()  # (k_t, V)
+            if eff_kl_tail == 1:
+                probs_a = probs_a.squeeze(0)  # (V,) backward-compatible
+            anchors.append((a_ids[0].cpu().tolist(), probs_a))
 
     # 4b. Optional zero-double-forward OOD-silence base cache (Exp 22)
     use_ood_silence = (float(ood_silence_weight) > 0.0) or (float(ood_kl_weight) > 0.0)
@@ -1041,47 +1065,113 @@ def build_value_masked_kl_mlp_db(
                 return model(input_ids=in_ids, attention_mask=amask).logits[:, -keep_tail:, :].float()
 
     losses: List[float] = []
+    nan_grad_skips = 0
+    global_step = 0
+    steps_per_ep = max(1, math.ceil(len(examples) / max(1, batch_size))) if examples else 0
+    eff_epochs = max(int(epochs), math.ceil(int(min_steps) / max(1, steps_per_ep))) if (int(min_steps) > 0 and steps_per_ep > 0) else int(epochs)
+    total_steps = max(1, eff_epochs * steps_per_ep)
+    eff_mb = int(micro_batch_size) if (int(micro_batch_size) > 0 and int(micro_batch_size) < int(batch_size)) else int(batch_size)
+
+    def _lr_at_step(step_i: int) -> float:
+        if not cosine_lr and float(warmup_frac) <= 0.0:
+            return float(lr)
+        wf = float(warmup_frac) if float(warmup_frac) > 0.0 else (0.05 if cosine_lr else 0.0)
+        w_steps = max(1, int(round(wf * total_steps))) if wf > 0.0 else 0
+        if step_i < w_steps:
+            return float(lr) * float(step_i + 1) / float(max(1, w_steps))
+        if not cosine_lr:
+            return float(lr)
+        prog = float(step_i - w_steps) / float(max(1, total_steps - w_steps))
+        prog = max(0.0, min(1.0, prog))
+        cos_val = 0.5 * (1.0 + math.cos(math.pi * prog))
+        return float(lr) * (float(lr_min_frac) + (1.0 - float(lr_min_frac)) * cos_val)
+
+    # SHOULD_FIX-3: Stratified without-replacement epoch iterator for OOD-silence prompts
+    ood_strata_groups: List[List[int]] = []
+    if use_ood_silence and ood_cache is not None:
+        g_map: Dict[str, List[int]] = {}
+        for idx_o, pr_o in enumerate(ood_cache.prompts):
+            key_o = "ent_first" if ("Question: For " in pr_o or pr_o.startswith("For ")) else "rel_first"
+            g_map.setdefault(key_o, []).append(idx_o)
+        ood_strata_groups = [v for v in g_map.values() if v]
+    ood_epoch_queue: List[int] = []
+
+    def _next_ood_batch(k_ood: int, rgen: np.random.Generator) -> List[int]:
+        nonlocal ood_epoch_queue
+        if not ood_epoch_queue:
+            if len(ood_strata_groups) >= 2:
+                shuf = [list(rgen.permutation(grp)) for grp in ood_strata_groups]
+                ptrs = [0] * len(shuf)
+                inter: List[int] = []
+                while any(ptrs[g] < len(shuf[g]) for g in range(len(shuf))):
+                    for g in range(len(shuf)):
+                        if ptrs[g] < len(shuf[g]):
+                            inter.append(int(shuf[g][ptrs[g]]))
+                            ptrs[g] += 1
+                ood_epoch_queue = inter
+            else:
+                ood_epoch_queue = [int(x) for x in rgen.permutation(n_ood_silence_prompts)]
+        if len(ood_epoch_queue) >= k_ood:
+            out_b = ood_epoch_queue[:k_ood]
+            ood_epoch_queue = ood_epoch_queue[k_ood:]
+            return out_b
+        out_b = list(ood_epoch_queue)
+        ood_epoch_queue = []
+        need = k_ood - len(out_b)
+        if need > 0 and n_ood_silence_prompts > 0:
+            extra = [int(x) for x in rgen.permutation(n_ood_silence_prompts)]
+            out_b.extend(extra[:need])
+            ood_epoch_queue = extra[need:]
+        return out_b[:k_ood]
+
     try:
         opt = torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay)
         rng = np.random.default_rng(seed)
         ood_rng = np.random.default_rng(seed + 1000) if use_ood_silence else None
         n_null_pool = len(anchors) - n_base_anchors
-        steps_per_ep = max(1, math.ceil(len(examples) / max(1, batch_size))) if examples else 0
-        total_steps = max(1, epochs * steps_per_ep)
-        global_step = 0
-        for _ep in range(epochs):
+        for _ep in range(eff_epochs):
             order = rng.permutation(len(examples))
             ep_loss = 0.0
             nb = 0
             for st in range(0, len(order), batch_size):
+                cur_lr = _lr_at_step(global_step)
+                for pg in opt.param_groups:
+                    pg["lr"] = cur_lr
+
                 batch = [examples[i] for i in order[st : st + batch_size]]
-                max_len = max(len(x[0]) for x in batch)
-                in_ids = torch.full((len(batch), max_len), pad_id, dtype=torch.long)
-                amask = torch.zeros((len(batch), max_len), dtype=torch.long)
-                labs = torch.full((len(batch), max_len), -100, dtype=torch.long)
-                max_val_toks = 1
-                for bi, (s, lb) in enumerate(batch):
-                    in_ids[bi, max_len - len(s) :] = torch.tensor(s, dtype=torch.long)
-                    amask[bi, max_len - len(s) :] = 1
-                    labs[bi, max_len - len(lb) :] = torch.tensor(lb, dtype=torch.long)
-                    n_val = sum(1 for v in lb if v != -100)
-                    if n_val > max_val_toks:
-                        max_val_toks = n_val
-
-                keep_ce = min(max_len - 1, max_val_toks + 1)
                 opt.zero_grad()
-                logits_tail = _forward_logits_tail(in_ids.to(dev), amask.to(dev), keep_ce + 1)[:, :-1, :]
-                logits_dev = logits_tail.device
-                ce = F.cross_entropy(
-                    logits_tail.reshape(-1, logits_tail.shape[-1]),
-                    labs[:, -keep_ce:].to(logits_dev).reshape(-1),
-                    ignore_index=-100,
-                )
-                ep_loss += float(ce.item())
-                ce.backward()
-                del logits_tail, ce
+                b_n = float(len(batch))
+                batch_ce_val = 0.0
+                for mst in range(0, len(batch), eff_mb):
+                    mb = batch[mst : mst + eff_mb]
+                    max_len = max(len(x[0]) for x in mb)
+                    in_ids = torch.full((len(mb), max_len), pad_id, dtype=torch.long)
+                    amask = torch.zeros((len(mb), max_len), dtype=torch.long)
+                    labs = torch.full((len(mb), max_len), -100, dtype=torch.long)
+                    max_val_toks = 1
+                    for bi, (s, lb) in enumerate(mb):
+                        in_ids[bi, max_len - len(s) :] = torch.tensor(s, dtype=torch.long)
+                        amask[bi, max_len - len(s) :] = 1
+                        labs[bi, max_len - len(lb) :] = torch.tensor(lb, dtype=torch.long)
+                        n_val = sum(1 for v in lb if v != -100)
+                        if n_val > max_val_toks:
+                            max_val_toks = n_val
 
-                # Balanced single batched pass over (R_cal + L_cal) + CAL_NULL anchors (left-padded, 1 tail logit)
+                    keep_ce = min(max_len - 1, max_val_toks + 1)
+                    logits_tail = _forward_logits_tail(in_ids.to(dev), amask.to(dev), keep_ce + 1)[:, :-1, :]
+                    logits_dev = logits_tail.device
+                    ce_mb = F.cross_entropy(
+                        logits_tail.reshape(-1, logits_tail.shape[-1]),
+                        labs[:, -keep_ce:].to(logits_dev).reshape(-1),
+                        ignore_index=-100,
+                    )
+                    w_mb = float(len(mb)) / max(1.0, b_n)
+                    batch_ce_val += float(ce_mb.item()) * w_mb
+                    (ce_mb * w_mb).backward()
+                    del logits_tail, ce_mb
+                ep_loss += batch_ce_val
+
+                # Balanced single batched pass over (R_cal + L_cal) + CAL_NULL anchors (left-padded)
                 if anchors and (kl_weight > 0.0 or (null_act_weight > 0.0 and n_null_pool > 0)):
                     if n_null_pool > 0 and n_base_anchors > 0 and anchors_per_step >= 2:
                         k_null = min(max(2, anchors_per_step // 3), n_null_pool)
@@ -1100,15 +1190,30 @@ def build_value_masked_kl_mlp_db(
                     need_null_l2 = bool(null_act_weight > 0.0 and len(null_mask_pos) > 0)
                     null_delta_buf.clear()
                     record_null_deltas = need_null_l2
-                    last_logits = _forward_logits_tail(a_in, a_mask, 1)[:, -1, :]
+                    if eff_kl_tail == 1:
+                        kl_logits = _forward_logits_tail(a_in, a_mask, 1)[:, -1, :]
+                    else:
+                        min_a_len = min(len(s) for s in a_seqs)
+                        keep_kl = min(eff_kl_tail, min_a_len)
+                        kl_logits = _forward_logits_tail(a_in, a_mask, keep_kl)  # (B, keep_kl, V)
                     record_null_deltas = False
 
-                    aux_loss = torch.tensor(0.0, device=last_logits.device)
+                    aux_loss = torch.tensor(0.0, device=kl_logits.device)
                     if kl_weight > 0.0:
-                        a_probs = torch.stack([anchors[int(ai)][1] for ai in a_idxs], dim=0).to(last_logits.device)
-                        lp = F.log_softmax(last_logits, dim=-1)
                         from ccbg.env import safe_kl_div
-                        kl_tot = safe_kl_div(lp, a_probs, reduction="batchmean")
+
+                        if eff_kl_tail == 1:
+                            a_probs = torch.stack([anchors[int(ai)][1] for ai in a_idxs], dim=0).to(kl_logits.device)
+                            lp = F.log_softmax(kl_logits, dim=-1)
+                            kl_tot = safe_kl_div(lp, a_probs, reduction="batchmean")
+                        else:
+                            k_t_eff = int(kl_logits.shape[1])
+                            a_probs = torch.stack(
+                                [anchors[int(ai)][1][-k_t_eff:] for ai in a_idxs], dim=0
+                            ).to(kl_logits.device)  # (B, k_t_eff, V)
+                            lp = F.log_softmax(kl_logits, dim=-1)
+                            # Red-Team Check #5: exact 1 / (B * T) token reduction on 3-D tensors
+                            kl_tot = safe_kl_div(lp, a_probs, reduction="batchmean") / float(max(1, k_t_eff))
                         aux_loss = aux_loss + float(kl_weight) * kl_tot
 
                     if need_null_l2:
@@ -1122,8 +1227,8 @@ def build_value_masked_kl_mlp_db(
                     aux_loss.backward()
                     null_delta_buf.clear()
                     from ccbg.env import xla_mark_step
-                    xla_mark_step(last_logits.device)
-                    del last_logits, aux_loss
+                    xla_mark_step(kl_logits.device)
+                    del kl_logits, aux_loss
 
                 if use_ood_silence and ood_cache is not None and ood_cfg is not None and ood_rng is not None:
                     ramp = ood_ramp_multiplier(
@@ -1134,15 +1239,11 @@ def build_value_masked_kl_mlp_db(
                     )
                     if ramp > 0.0:
                         k_ood = min(max(1, int(ood_cfg.batch_size)), n_ood_silence_prompts)
-                        ood_idxs = ood_rng.choice(
-                            n_ood_silence_prompts,
-                            size=k_ood,
-                            replace=(n_ood_silence_prompts < k_ood),
-                        )
+                        ood_idxs = _next_ood_batch(k_ood, ood_rng)
                         ood_loss, ood_metrics = compute_ood_silence_loss(
                             model,
                             ood_cache,
-                            ood_idxs.tolist(),
+                            ood_idxs,
                             pad_id=pad_id,
                             dev=dev,
                             cfg=ood_cfg,
@@ -1151,8 +1252,17 @@ def build_value_masked_kl_mlp_db(
                         ood_silence_loss_end = float(ood_metrics["loss_sil"])
                         del ood_loss
 
-                _clip_grad_norm_multi_device(params, 1.0)
-                opt.step()
+                grad_ok = True
+                for p in params:
+                    if p.grad is not None and not bool(torch.isfinite(p.grad).all().item()):
+                        grad_ok = False
+                        break
+                if grad_ok:
+                    _clip_grad_norm_multi_device(params, 1.0)
+                    opt.step()
+                else:
+                    nan_grad_skips += 1
+                    opt.zero_grad()
                 from ccbg.env import xla_mark_step
                 xla_mark_step(params[0].device)
                 nb += 1
@@ -1167,8 +1277,11 @@ def build_value_masked_kl_mlp_db(
             torch.cuda.empty_cache()
 
     proj_deltas: Dict[int, Dict[str, torch.Tensor]] = {li: {} for li in layers_sorted}
+    eff_ranks: List[float] = []
     for (li, pr), (A, B) in adapters.items():
-        dw = ((B.detach().float() @ A.detach().float()) * adapter_scale).cpu()
+        A_f = A.detach().float().cpu()
+        B_f = B.detach().float().cpu()
+        dw = (B_f @ A_f) * adapter_scale
         if pr == "down_proj":
             if li in core_basis_in:
                 P_in = core_basis_in[li].cpu()
@@ -1177,8 +1290,23 @@ def build_value_masked_kl_mlp_db(
                 P_out = core_basis_out[li].cpu()
                 dw = dw - P_out @ (P_out.T @ dw)
         proj_deltas[li][pr] = dw
+        # Red-Team Check #11: exact thin-QR SVD effective rank (never hardcoded fallback)
+        if pr == "down_proj" and (li in core_basis_in or li in core_basis_out):
+            sv = torch.linalg.svdvals(dw)
+        else:
+            _, rb = torch.linalg.qr(B_f, mode="reduced")
+            _, ra = torch.linalg.qr(A_f.T, mode="reduced")
+            sv = torch.linalg.svdvals((rb @ ra.T) * adapter_scale)
+        sv_pos = sv[sv > 1e-12]
+        if sv_pos.numel() > 0:
+            p_sv = sv_pos / sv_pos.sum()
+            eff_r = float(torch.exp(-(p_sv * torch.log(p_sv)).sum()).item())
+        else:
+            eff_r = 0.0
+        eff_ranks.append(eff_r)
     deltas: Dict[int, torch.Tensor] = {li: proj_deltas[li]["down_proj"] for li in layers_sorted}
     n_params_lowrank = int(sum(A.numel() + B.numel() for A, B in adapters.values()))
+    effective_rank_mean = float(np.mean(eff_ranks)) if eff_ranks else 0.0
 
     return DBCartridge(
         name=name,
@@ -1194,6 +1322,13 @@ def build_value_masked_kl_mlp_db(
             "n_params_lowrank": n_params_lowrank,
             "rank": rank,
             "epochs": epochs,
+            "eff_epochs": eff_epochs,
+            "steps_run": int(global_step),
+            "nan_grad_skips": int(nan_grad_skips),
+            "effective_rank_mean": effective_rank_mean,
+            "kl_tail_tokens": int(eff_kl_tail),
+            "cosine_lr": bool(cosine_lr),
+            "weight_decay": float(weight_decay),
             "lr": lr,
             "kl_weight": kl_weight,
             "null_act_weight": null_act_weight,
@@ -1207,6 +1342,7 @@ def build_value_masked_kl_mlp_db(
             "ce_start": round(losses[0], 3) if losses else 0.0,
             "ce_end": round(losses[-1], 3) if losses else 0.0,
             "K_train": K_train,
+            "dedup_k_train_by_entity": bool(dedup_k_train_by_entity),
             "a_anchor_mean": a_anchor_mean,
             "index_free": not bool(store_k_train),
             "k_train_kb": 0.0 if (not store_k_train or K_train is None) else round(

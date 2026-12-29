@@ -924,6 +924,7 @@ def load_counterfact_benchmark(
         "cal_unstored_prompts": cal_unstored_prompts,
         "cal_in_db_prompts": cal_in_db_prompts,
         "null_anchor_prompts": null_anchor_prompts,
+        "null_anchor_entities_raw": [c["requested_rewrite"]["subject"].strip() for c in null_cases_raw],
         "l_cal_texts": l_cal_texts,
         "l_eval_texts": l_eval_texts,
         "_sets": {
@@ -943,6 +944,63 @@ def load_counterfact_benchmark(
     }
     ds["audit"] = audit_realworld_disjointness(ds)
     return ds
+
+
+def build_counterfact_ood_silence_prompts(
+    ds: Dict[str, Any],
+    *,
+    include_cloze: bool = True,
+    include_qa: bool = True,
+) -> Tuple[List[str], List[str]]:
+    """Build strictly zero-leakage, template-matched `(prompts, entities)` for CounterFact OOD-silence (MUST_FIX-2).
+
+    Uses strictly disjoint `null_anchor_entities_raw` (from `null_anchor_subjects`, zero overlap with
+    `in_db`/`ood`/`neighborhood`/`cal_gate`/`generation`) paired round-robin ONLY with `ds["stored_rels"]`
+    (ZERO `unstored_rels`!) and formatted with the exact `IN_DB` training frames (`train_cloze` prefix
+    before `{val}` and `wrap_qa(train_qa)` — NEVER `cal_qa`!).
+    """
+    stored_rels = list(ds["stored_rels"])
+    if not stored_rels:
+        raise ValueError("CounterFact dataset missing stored_rels.")
+    sets = ds["_sets"]
+    forbidden_subjs = (
+        set(sets.get("in_db_subjects", ()))
+        | set(sets.get("ood_subjects", ()))
+        | set(sets.get("neighborhood_subjects", ()))
+        | set(sets.get("cal_gate_subjects", ()))
+        | set(sets.get("generation_subjects", ()))
+    )
+    eval_prompts = set(sets.get("eval_prompts", ()))
+    cal_prompts = set(sets.get("cal_prompts", ()))
+
+    raw_ents = list(ds.get("null_anchor_entities_raw") or sets.get("null_anchor_subjects", ()))
+    if not raw_ents:
+        raise ValueError("CounterFact dataset missing null_anchor_entities_raw / null_anchor_subjects.")
+
+    prompts: List[str] = []
+    entities: List[str] = []
+    for i, ent_raw in enumerate(raw_ents):
+        ent = str(ent_raw).strip()
+        if not ent or _norm_subj(ent) in forbidden_subjs:
+            continue
+        rel = stored_rels[i % len(stored_rels)]
+        tmpl = _get_rel_template(rel)
+        if include_cloze:
+            marker = "{val}"
+            c_tmpl = tmpl["train_cloze"]
+            pos = c_tmpl.find(marker)
+            cloze_prefix = (c_tmpl[:pos].format(subj=ent).rstrip() if pos > 0 else c_tmpl.format(subj=ent, val="").rstrip())
+            if cloze_prefix and cloze_prefix not in eval_prompts and cloze_prefix not in cal_prompts:
+                prompts.append(cloze_prefix)
+                entities.append(ent)
+        if include_qa:
+            qa_p = wrap_qa(tmpl["train_qa"].format(subj=ent))
+            if qa_p not in eval_prompts and qa_p not in cal_prompts:
+                prompts.append(qa_p)
+                entities.append(ent)
+    if not prompts:
+        raise AssertionError("build_counterfact_ood_silence_prompts produced 0 clean prompts.")
+    return prompts, entities
 
 
 def audit_realworld_disjointness(ds: Dict[str, Any]) -> Dict[str, Any]:

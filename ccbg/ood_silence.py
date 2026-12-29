@@ -93,6 +93,7 @@ class OODBaseCache:
     y0_denom: Dict[int, List[torch.Tensor]]                 # {li: [Tensor(T_i,) fp32 cpu]}
     log_p0_last: Optional[List[torch.Tensor]] = None        # [Tensor(V,) fp16 cpu] if kl_weight > 0
     eps: float = 1e-4
+    strata: Optional[List[str]] = None                      # optional stratum label per prompt for balanced epochs
 
 
 # ---------------------------------------------------------------------------
@@ -149,6 +150,17 @@ def _extract_content_tokens(text: str, *, min_len: int = 4) -> Set[str]:
     }
 
 
+def _resolve_pad_id(tok: Any) -> int:
+    """Resolve padding token ID safely, falling back to `eos_token_id` before `0` (NOTE-3)."""
+    pid = getattr(tok, "pad_token_id", None)
+    if pid is not None:
+        return int(pid)
+    eid = getattr(tok, "eos_token_id", None)
+    if eid is not None:
+        return int(eid)
+    return 0
+
+
 def _find_entity_rel_pos(
     tok: Any,
     prompt: str,
@@ -157,13 +169,27 @@ def _find_entity_rel_pos(
     *,
     max_prompt_len: int = 160,
 ) -> int:
-    """Locate the unpadded token index `[0, len(full_ids) - 1]` of the final token of `entity`."""
+    """Locate the unpadded token index `[0, len(full_ids) - 1]` of the final token of `entity`.
+
+    NOTE-3: Searches strictly after `'Question: '` when present so entities overlapping template
+    prefix text cannot match early.
+    """
+    _ = max_prompt_len
     full_len = len(full_ids)
     if full_len <= 1:
         return 0
-    idx = prompt.find(entity)
+    search_start = 0
+    q_marker = "Question: "
+    q_idx = prompt.find(q_marker)
+    if q_idx >= 0:
+        search_start = q_idx + len(q_marker)
+    idx = prompt.find(entity, search_start)
     if idx < 0:
-        idx = prompt.lower().find(entity.lower())
+        idx = prompt.lower().find(entity.lower(), search_start)
+    if idx < 0 and search_start > 0:
+        idx = prompt.find(entity)
+        if idx < 0:
+            idx = prompt.lower().find(entity.lower())
     if idx >= 0:
         pref_ids = tok.encode(prompt[: idx + len(entity)], add_special_tokens=True)
         pref_len = max(1, min(full_len, len(pref_ids)))
@@ -248,7 +274,7 @@ def precompute_ood_base_cache(
 
     all_layers = get_transformer_layers(model)
     dev = get_model_device(model)
-    pad_id = tok.pad_token_id if getattr(tok, "pad_token_id", None) is not None else 0
+    pad_id = _resolve_pad_id(tok)
 
     token_ids_list: List[List[int]] = []
     ent_rel_pos_list: List[int] = []
@@ -327,6 +353,7 @@ def precompute_ood_base_cache(
         y0_denom=y0_denom,
         log_p0_last=log_p0_last,
         eps=eps_f,
+        strata=None,
     )
 
 
@@ -553,7 +580,7 @@ def extract_composed_rel_write(
 
     all_layers = get_transformer_layers(model)
     dev = get_model_device(model)
-    pad_id = tok.pad_token_id if getattr(tok, "pad_token_id", None) is not None else 0
+    pad_id = _resolve_pad_id(tok)
     eps_f = float(eps)
 
     # Pre-load projection delta tensors on each layer's device
@@ -782,6 +809,7 @@ def audit_ood_silence_zero_overlap(
     # 2 & 3. QID and normalized label+alias disjointness across all snapshot splits + wiki_alias_items
     checked_splits: List[str] = []
     s_in_db: Set[str] = set()
+    s_all_snap: Set[str] = set()
     in_db_doc_freq: Counter[str] = Counter()
 
     for split_name in _SNAPSHOT_SPLITS:
@@ -801,6 +829,7 @@ def audit_ood_silence_zero_overlap(
                     nnm = _normalize_label(nm)
                     if nnm:
                         split_names.add(nnm)
+                        s_all_snap.add(nnm)
                         if split_name == "in_db_entities":
                             s_in_db.add(nnm)
                             ent_toks |= _extract_content_tokens(nm)
@@ -811,6 +840,7 @@ def audit_ood_silence_zero_overlap(
                 nnm = _normalize_label(ent)
                 if nnm:
                     split_names.add(nnm)
+                    s_all_snap.add(nnm)
                     if split_name == "in_db_entities":
                         s_in_db.add(nnm)
                         for tk in _extract_content_tokens(ent):
@@ -847,14 +877,14 @@ def audit_ood_silence_zero_overlap(
                 f"{sorted(alias_overlap)[:5]}"
             )
 
-    # 4. Substring overlap guard against in_db_entities + wiki_alias_items
+    # 4. Substring overlap guard against ALL 5 snapshot splits + wiki_alias_items (SHOULD_FIX-3)
     if check_substrings:
-        guard_targets = sorted(s_in_db | s_wiki_alias)
+        guard_targets = sorted(s_all_snap | s_wiki_alias)
         for x in sorted(s_ood):
             for y in guard_targets:
                 if _has_substring_overlap(x, y):
                     raise AssertionError(
-                        f"Substring overlap detected between ood_silence {x!r} and in_db/alias {y!r}"
+                        f"Substring overlap detected between ood_silence {x!r} and snapshot/alias {y!r}"
                     )
 
     # 5. Rare content-token collision guard (df <= 2, len >= 4) against in_db_entities
@@ -962,59 +992,46 @@ def match_ood_silence_distribution(
             continue
 
         target_n = min(int(target_per_domain), len(dom_cand))
-        # Target stratum proportions from in_db domain
-        stratum_counts: Counter[Tuple[str, bool]] = Counter(f["stratum"] for f in dom_in)
-        tot_in = max(1, len(dom_in))
-        target_quotas: Dict[Tuple[str, bool], int] = {}
-        remainders: List[Tuple[float, Tuple[str, bool]]] = []
-        allocated = 0
-        for st, cnt in stratum_counts.items():
-            exact = (cnt / tot_in) * target_n
-            q = int(math.floor(exact))
-            target_quotas[st] = q
-            allocated += q
-            remainders.append((exact - q, st))
-        remainders.sort(reverse=True)
-        for i in range(max(0, target_n - allocated)):
-            if i < len(remainders):
-                target_quotas[remainders[i][1]] += 1
+        # MUST_FIX-1: 1-to-1 seeded nearest-neighbor quantile matching without replacement
+        # against individual `dom_in` entities so length variance and `"The "` prefix rate match.
+        cand_perm = rng.permutation(len(dom_cand))
+        cand_pool = [dom_cand[int(i)] for i in cand_perm]
+        used = [False] * len(cand_pool)
 
-        # Group candidates by stratum and shuffle deterministically
-        by_stratum: Dict[Tuple[str, bool], List[Dict[str, Any]]] = {}
-        for f in dom_cand:
-            by_stratum.setdefault(f["stratum"], []).append(f)
-        for st in by_stratum:
-            perm = rng.permutation(len(by_stratum[st]))
-            by_stratum[st] = [by_stratum[st][int(i)] for i in perm]
-
-        dom_mean_c = float(np.mean([f["chars"] for f in dom_in])) if dom_in else 0.0
-        dom_mean_t = float(np.mean([f["toks"] for f in dom_in])) if dom_in else 0.0
+        if dom_in:
+            if target_n == len(dom_in):
+                t_order = rng.permutation(len(dom_in))
+                targets = [dom_in[int(i)] for i in t_order]
+            else:
+                dom_in_sorted = sorted(dom_in, key=lambda f: (f["starts_the"], f["toks"], f["chars"], f["words"]))
+                q_idxs = np.linspace(0, len(dom_in_sorted) - 1, target_n).round().astype(int)
+                targets = [dom_in_sorted[int(i)] for i in q_idxs]
+                t_order = rng.permutation(len(targets))
+                targets = [targets[int(i)] for i in t_order]
+        else:
+            targets = cand_pool[:target_n]
 
         chosen_dom: List[Dict[str, Any]] = []
-        leftover: List[Dict[str, Any]] = []
-        for st, pool in by_stratum.items():
-            # Prefer candidates closest to domain mean char & token length within stratum
-            pool_sorted = sorted(
-                pool,
-                key=lambda f: (
-                    abs(f["chars"] - dom_mean_c) / 5.0 + abs(f["toks"] - dom_mean_t)
-                ),
-            )
-            q = target_quotas.get(st, 0)
-            chosen_dom.extend(pool_sorted[:q])
-            leftover.extend(pool_sorted[q:])
-
-        if len(chosen_dom) < target_n and leftover:
-            # Fill shortfall with closest unmatched candidates in domain
-            leftover.sort(
-                key=lambda f: (
-                    abs(f["chars"] - dom_mean_c) / 5.0 + abs(f["toks"] - dom_mean_t)
+        for t_f in targets:
+            best_idx = -1
+            best_cost = float("inf")
+            for ci, c_f in enumerate(cand_pool):
+                if used[ci]:
+                    continue
+                cost = (
+                    25.0 * float(c_f["starts_the"] != t_f["starts_the"])
+                    + abs(c_f["toks"] - t_f["toks"])
+                    + abs(c_f["chars"] - t_f["chars"]) / 5.0
+                    + 0.5 * abs(c_f["words"] - t_f["words"])
                 )
-            )
-            need = target_n - len(chosen_dom)
-            chosen_dom.extend(leftover[:need])
+                if cost < best_cost:
+                    best_cost = cost
+                    best_idx = ci
+            if best_idx < 0:
+                break
+            used[best_idx] = True
+            chosen_dom.append(cand_pool[best_idx])
 
-        chosen_dom = chosen_dom[:target_n]
         for f in chosen_dom:
             selected.append(f["ent"])
             sel_feats.append(f)
@@ -1031,6 +1048,10 @@ def match_ood_silence_distribution(
 
     char_ks_stat, char_ks_p = _ks_pvalue(in_chars, sil_chars)
     tok_ks_stat, tok_ks_p = _ks_pvalue(in_toks, sil_toks)
+    in_std_toks = float(np.std(in_toks)) if in_toks else 0.0
+    sil_std_toks = float(np.std(sil_toks)) if sil_toks else 0.0
+    in_std_chars = float(np.std(in_chars)) if in_chars else 0.0
+    sil_std_chars = float(np.std(sil_chars)) if sil_chars else 0.0
 
     stats = {
         "n_selected": len(selected),
@@ -1041,11 +1062,17 @@ def match_ood_silence_distribution(
         "in_mean_chars": float(np.mean(in_chars)) if in_chars else 0.0,
         "sil_mean_chars": float(np.mean(sil_chars)) if sil_chars else 0.0,
         "abs_diff_chars": abs(float(np.mean(sil_chars)) - float(np.mean(in_chars))) if (in_chars and sil_chars) else 0.0,
+        "in_std_chars": in_std_chars,
+        "sil_std_chars": sil_std_chars,
         "in_mean_toks": float(np.mean(in_toks)) if in_toks else 0.0,
         "sil_mean_toks": float(np.mean(sil_toks)) if sil_toks else 0.0,
         "abs_diff_toks": abs(float(np.mean(sil_toks)) - float(np.mean(in_toks))) if (in_toks and sil_toks) else 0.0,
+        "in_std_toks": in_std_toks,
+        "sil_std_toks": sil_std_toks,
+        "abs_diff_std_toks": abs(sil_std_toks - in_std_toks),
         "in_starts_the_frac": in_the,
         "sil_starts_the_frac": sil_the,
+        "abs_diff_starts_the_frac": abs(sil_the - in_the),
         "char_ks_stat": char_ks_stat,
         "char_ks_pvalue": char_ks_p,
         "tok_ks_stat": tok_ks_stat,
@@ -1059,16 +1086,22 @@ def build_ood_silence_prompts(
     domain_to_rels: Dict[str, Sequence[str]],
     *,
     frames: Sequence[Tuple[str, str]] = DEFAULT_TRAIN_FRAMES,
+    relations_override: Optional[Sequence[str]] = None,
 ) -> Tuple[List[str], List[str]]:
-    """Pair each OOD-silence entity with its domain's stored relations using symmetric `TRAIN_FRAMES` + `wrap_qa`."""
+    """Pair each OOD-silence entity with its domain's stored relations (or `relations_override` across all domains)
+    using symmetric `TRAIN_FRAMES` + `wrap_qa` (MUST_FIX-5)."""
     prompts: List[str] = []
     entities: List[str] = []
     for ent in ood_silence_entities:
         label = str(ent["label"])
         domain = str(ent["domain"])
-        if domain not in domain_to_rels:
-            raise KeyError(f"Domain {domain!r} for entity {label!r} not found in domain_to_rels.")
-        for rel in domain_to_rels[domain]:
+        if relations_override is not None:
+            rels: Sequence[str] = relations_override
+        else:
+            if domain not in domain_to_rels:
+                raise KeyError(f"Domain {domain!r} for entity {label!r} not found in domain_to_rels.")
+            rels = domain_to_rels[domain]
+        for rel in rels:
             r_surf = str(rel).replace("_", " ").strip()
             for _order, tmpl in frames:
                 prompts.append(wrap_qa(tmpl.format(rel=r_surf, ent=label)))

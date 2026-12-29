@@ -849,3 +849,196 @@ def test_match_distribution_and_build_prompts() -> None:
     assert len(prompts) == 2 * 2 * 2
     assert len(ents) == len(prompts)
     assert "director" in prompts[0] and "composer" in prompts[2]
+
+
+# ---------------------------------------------------------------------------
+# Carbon Red-Team Fix Regression Tests (MUST_FIX-1..7, SHOULD_FIX-3,5, NOTE-3)
+# ---------------------------------------------------------------------------
+
+def test_carbon_must_fix_1_quantile_matching_preserves_variance_and_the_rate() -> None:
+    tok = _NewlineAndSpecialToyTokenizer(vocab_size=512)
+    # Bimodal lengths (short 1-word and long 5-word) to catch mean-collapse regression!
+    in_db = []
+    for i in range(40):
+        if i % 2 == 0:
+            lbl = f"Alpha{i}" if i % 4 == 0 else f"The Alpha{i}"
+        else:
+            lbl = f"The Long Entity Name Number {i}" if i % 4 == 1 else f"Very Long Entity Name Number {i}"
+        in_db.append({"qid": f"I{i}", "label": lbl, "domain": "cinema"})
+    cands = []
+    for i in range(160):
+        if i % 4 == 0:
+            lbl = f"Beta{i}"
+        elif i % 4 == 1:
+            lbl = f"The Beta{i}"
+        elif i % 4 == 2:
+            lbl = f"Very Long Candidate Name Number {i}"
+        else:
+            lbl = f"The Very Long Candidate Name {i}"
+        cands.append({"qid": f"C{i}", "label": lbl, "domain": "cinema"})
+
+    sel, stats = match_ood_silence_distribution(cands, in_db, tok, target_per_domain=40, seed=7)
+    assert len(sel) == 40
+    assert stats["abs_diff_starts_the_frac"] <= 0.03
+    assert stats["abs_diff_std_toks"] <= 0.35
+    if np.isfinite(stats["tok_ks_pvalue"]):
+        assert stats["tok_ks_pvalue"] > 0.10
+
+
+def test_carbon_must_fix_2_counterfact_ood_silence_zero_leakage() -> None:
+    from ccbg.realworld_benchmarks import build_counterfact_ood_silence_prompts
+
+    ds = {
+        "stored_rels": ["P17", "P30"],
+        "unstored_rels": ["P103"],
+        "null_anchor_entities_raw": ["NullOne", "NullTwo", "InDbLeak"],
+        "_sets": {
+            "in_db_subjects": ["indbleak"],
+            "ood_subjects": [],
+            "neighborhood_subjects": [],
+            "cal_gate_subjects": [],
+            "generation_subjects": [],
+            "null_anchor_subjects": ["nullone", "nulltwo", "indbleak"],
+            "cal_prompts": [wrap_qa("Which nation contains NullOne?")],
+            "eval_prompts": [wrap_qa("What country is NullTwo situated in?")],
+        },
+    }
+    prompts, ents = build_counterfact_ood_silence_prompts(ds)
+    assert len(prompts) == 4  # 2 clean subjects * (train_cloze + train_qa)
+    assert len(ents) == 4
+    assert all("InDbLeak" not in p for p in prompts)
+    assert all(e in ("NullOne", "NullTwo") for e in ents)
+    # Zero unstored relation leakage (P103 = native language / mother tongue)
+    assert all("language" not in p.lower() and "mother tongue" not in p.lower() for p in prompts)
+    # Exact train frames (never cal_qa)
+    assert all(p not in ds["_sets"]["cal_prompts"] for p in prompts)
+    assert all(p not in ds["_sets"]["eval_prompts"] for p in prompts)
+
+
+def test_carbon_must_fix_3_below_floor_clamp_005() -> None:
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.preprocessing import StandardScaler
+    from ccbg.bus_controller import LocalMidBandEgress
+    from ccbg.splice import Axis2Gate
+
+    X = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [2.0, 2.0, 2.0], [3.0, 3.0, 3.0]])
+    y = np.array([0, 0, 1, 1])
+    sc_2a = StandardScaler().fit(X)
+    clf_2a = LogisticRegression().fit(sc_2a.transform(X), y)
+    X2b = np.array([[0.0, 0.0], [1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])
+    sc_2b = StandardScaler().fit(X2b)
+    clf_2b = LogisticRegression().fit(sc_2b.transform(X2b), y)
+
+    eg = LocalMidBandEgress(
+        layers=[1], scaler_2a=sc_2a, clf_2a=clf_2a, scaler_2b=sc_2b, clf_2b=clf_2b,
+        index_free=True, rel_write_floor=0.5, use_log_rel_write=False, n_layer_feats=0,
+    )
+    feats = {
+        "rel_write_last": np.array([10.0], dtype=np.float32),
+        "rel_write_max": np.array([0.01], dtype=np.float32),  # strictly below floor=0.5
+        "rel_write_mean": np.array([10.0], dtype=np.float32),
+        "vocab_margin": np.array([10.0], dtype=np.float32),
+        "H_out": np.array([0.0], dtype=np.float32),
+    }
+    p2a, _p2b, _c = eg.predict_from_features(feats)
+    assert float(p2a[0]) <= 0.05 + 1e-6
+
+    X4 = np.column_stack([X, np.array([0.0, 1.0, 2.0, 3.0])])
+    sc4 = StandardScaler().fit(X4)
+    clf4 = LogisticRegression().fit(sc4.transform(X4), y)
+    ax2 = Axis2Gate(
+        scaler_2a=sc4, clf_2a=clf4, scaler_2b=sc_2b, clf_2b=clf_2b,
+        index_free=True, rel_write_floor=0.5, use_log_rel_write=False,
+    )
+    sp_feats = {
+        "g_top1": np.array([10.0], dtype=np.float32),
+        "delta_kl": np.array([10.0], dtype=np.float32),
+        "rel_write_last": np.array([10.0], dtype=np.float32),
+        "rel_write_max": np.array([0.01], dtype=np.float32),
+        "vocab_margin": np.array([10.0], dtype=np.float32),
+        "H_out": np.array([0.0], dtype=np.float32),
+    }
+    p2a_s, _, _ = ax2.predict_from_features(sp_feats)
+    assert float(p2a_s[0]) <= 0.05 + 1e-6
+
+
+def test_carbon_must_fix_4_sharding_simhash_and_no_hidden_ktrain() -> None:
+    from ccbg.sharding import make_jl_matrix, make_simhash_matrix
+
+    model, tok = _make_toy(seed=15, d=16, d_ff=32)
+    facts_0 = _make_facts("ShA", ("Alpha", "Beta"))
+    facts_1 = _make_facts("ShB", ("Gamma", "Delta"))
+    c0 = build_value_masked_kl_mlp_db(
+        model, tok, facts_0, db_layers=(1, 2), anchor_texts=["Sky blue"],
+        rank=2, epochs=2, lr=1e-3, kl_weight=0.5, seed=7,
+        dedup_k_train_by_entity=True, min_steps=6, cosine_lr=True, kl_tail_tokens=4,
+    )
+    c1 = build_value_masked_kl_mlp_db(
+        model, tok, facts_1, db_layers=(1, 2), anchor_texts=["Sky blue"],
+        rank=2, epochs=2, lr=1e-3, kl_weight=0.5, seed=11,
+        dedup_k_train_by_entity=True, min_steps=6, cosine_lr=True, kl_tail_tokens=4,
+    )
+    assert c0.metadata["steps_run"] >= 6
+    assert c0.metadata["effective_rank_mean"] <= 2.0 + 1e-3
+    assert c0.metadata["K_train"][1].shape[1] == 2  # entity-deduped
+
+    jl = make_jl_matrix(16, proj_dim=8, seed=7)
+    sh_mat = make_simhash_matrix(16, num_bits=64, seed=17)
+    s0 = build_shard_entry(0, "s0", c0, relations=("director",), jl_mat=jl, simhash_mat=sh_mat, simhash_bits=64)
+    s1 = build_shard_entry(1, "s1", c1, relations=("director",), jl_mat=jl, simhash_mat=sh_mat, simhash_bits=64)
+    # Strip hidden fp32 K_train from cartridge metadata to prove bank uses ONLY quantized index!
+    s0.cartridge.metadata["K_train"] = None
+    s1.cartridge.metadata["K_train"] = None
+    bank = ShardedCartridgeBank([s0, s1], jl_mat=jl, simhash_mat=sh_mat)
+    assert bank.total_ktrain_nbytes("simhash_1layer_256bit", include_mean=True) > bank.total_ktrain_nbytes("simhash_1layer_256bit", include_mean=False)
+
+    qs = [facts_0[0].eval_prompt, facts_1[0].eval_prompt]
+    cache = bank.extract_query_cache(model, tok, qs, capture_mlp_base=False)
+    r_sh = bank.score_shards_ktrain(cache, mode="simhash_1layer_256bit")
+    assert r_sh["scores"].shape == (2, 2) and np.all(np.isfinite(r_sh["scores"]))
+    r_jl1 = bank.score_shards_ktrain(cache, mode="jl64_1layer")
+    assert r_jl1["scores"].shape == (2, 2) and np.all(np.isfinite(r_jl1["scores"]))
+    # Verify quantized override flows cleanly through route_with_egress_fallback
+    fb = bank.route_with_egress_fallback(model, tok, cache, mode="simhash_1layer_256bit", allow_top2_fallback=True)
+    assert fb["final_shard_idx"].shape == (2,)
+
+
+def test_carbon_must_fix_5_relations_override_and_should_fix_3_5() -> None:
+    from ccbg.sharding import calibrate_tau_shard
+
+    # MUST_FIX-5: relations_override pairs ALL domains with shard's stored relations (no KeyError!)
+    ents = [
+        {"qid": "Q1", "label": "Film One", "domain": "cinema"},
+        {"qid": "Q2", "label": "Book Two", "domain": "literature"},
+        {"qid": "Q3", "label": "Inst Three", "domain": "institutions"},
+    ]
+    prompts, out_ents = build_ood_silence_prompts(
+        ents, {"cinema": ("director", "composer")}, relations_override=("director", "composer")
+    )
+    assert len(prompts) == 3 * 2 * 2
+    assert len(out_ents) == 12
+
+    # SHOULD_FIX-3: substring guard now catches overlaps with cal_null_entities too (not just in_db!)
+    snap = _make_clean_snapshot()
+    bad_cal = _make_clean_ood_silence()
+    bad_cal[0]["label"] = "Delta Cinema Extended"
+    with pytest.raises(AssertionError, match="Substring overlap"):
+        audit_ood_silence_zero_overlap(snap, bad_cal, check_substrings=True, check_rare_tokens=False)
+
+    # SHOULD_FIX-5: calibrate_tau_shard honors >= max(0.0, target_tpr - 0.05) when in_q < ood_p95
+    in_s = np.linspace(0.1, 1.0, 100)
+    ood_s = np.linspace(0.0, 0.95, 100)
+    cal = calibrate_tau_shard(in_s, ood_s, target_tpr=0.95)
+    assert cal["cal_tpr"] >= 0.90 - 1e-6
+
+
+def test_carbon_note_3_find_entity_after_question_marker() -> None:
+    from ccbg.ood_silence import _find_entity_rel_pos
+
+    tok = _NewlineAndSpecialToyTokenizer(vocab_size=256)
+    p = wrap_qa("Identify the director of Question.")
+    ids = tok.encode(p, add_special_tokens=True)
+    pos = _find_entity_rel_pos(tok, p, "Question", ids)
+    # Must match "Question" AFTER "Question: ", NOT the prefix label at token 0!
+    assert pos > 3
+

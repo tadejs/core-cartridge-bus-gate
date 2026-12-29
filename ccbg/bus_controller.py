@@ -608,7 +608,7 @@ class LocalMidBandEgress:
             p_2a = np.where(
                 np.asarray(feats["rel_write_max"]) >= float(self.rel_write_floor),
                 p_2a,
-                np.minimum(p_2a, 0.25),
+                np.minimum(p_2a, 0.05),
             )
         p_2b = self.clf_2b.predict_proba(self.scaler_2b.transform(x_2b))[:, 1].astype(np.float32)
         return p_2a, p_2b, (p_2a * p_2b).astype(np.float32)
@@ -647,7 +647,10 @@ def extract_local_egress_features(
     all_layers = get_transformer_layers(model)
     dev = get_model_device(model)
     db_layers = sorted(cartridge.layers)
-    pad_id = tok.pad_token_id if getattr(tok, "pad_token_id", None) is not None else 0
+    pid = getattr(tok, "pad_token_id", None)
+    if pid is None:
+        pid = getattr(tok, "eos_token_id", None)
+    pad_id = int(pid) if pid is not None else 0
     sp_ids = list(special_ids) if special_ids is not None else get_special_token_ids(tok)
 
     k_raw = cartridge.metadata.get("K_train") or {}
@@ -952,8 +955,14 @@ def fit_local_midband_egress(
     index_free: bool = False,
     use_composed_rel_write: Optional[bool] = None,
     use_log_rel_write: bool = True,
+    external_s_key: Optional[np.ndarray] = None,
+    s_key_min_floor: float = 0.05,
 ) -> LocalMidBandEgress:
-    """Fit 1-pass LocalMidBandEgress strictly on CAL pools (zero EVAL leakage)."""
+    """Fit 1-pass LocalMidBandEgress strictly on CAL pools (zero EVAL leakage).
+
+    When `external_s_key` is provided (MUST_FIX-4), uses those exact quantized/centered
+    router scores instead of reading `cartridge.metadata['K_train']`.
+    """
     in_prompts, _ = build_in_db_cal_prompts(in_db_facts, use_cal_qa=True)
     null_prompts = list(cal_null_anchors)
     kn_prompts = list(known_ent_neg_anchors)
@@ -969,6 +978,13 @@ def fit_local_midband_egress(
         batch_size=batch_size,
         use_composed_rel_write=eff_composed,
     )
+    if external_s_key is not None:
+        ext_sk = np.asarray(external_s_key, dtype=np.float32).reshape(-1)
+        if ext_sk.shape[0] != len(all_prompts):
+            raise ValueError(
+                f"external_s_key length {ext_sk.shape[0]} != len(all_prompts) {len(all_prompts)}"
+            )
+        feats["s_key"] = ext_sk
     n_in = len(in_prompts)
     n_null = len(null_prompts)
     n_kn = len(kn_prompts)
@@ -995,7 +1011,11 @@ def fit_local_midband_egress(
         )
     else:
         X_2a = np.stack([feats["s_key"], feats["rel_write_last"], feats["rel_write_max"]], axis=-1).astype(np.float64)
-        s_key_floor = _calibrate_scalar_floor(feats["s_key"][:n_in], feats["s_key"][n_in : n_in + n_null + n_kn])
+        s_key_floor = _calibrate_scalar_floor(
+            feats["s_key"][:n_in],
+            feats["s_key"][n_in : n_in + n_null + n_kn],
+            min_floor=float(s_key_min_floor),
+        )
 
     sc_2a = StandardScaler()
     clf_2a = _make_logreg(alpha=reg_alpha, max_iter=500, class_weight="balanced")
