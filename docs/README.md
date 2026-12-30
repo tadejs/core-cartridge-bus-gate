@@ -5,6 +5,7 @@ This directory holds the theory, glossary, lab reports, and active research spec
 ## Start Here
 - **[AGENTS.md](../AGENTS.md)** — Agent/contributor quickstart, `ccbg/` module map, canonical recipe, GPU/ROCm rules.
 - **[STATUS.md](STATUS.md)** — Live handoff state, current audited claims, open threads, and auto-generated repo status (`python3 -m ccbg status`).
+- **[ARCHITECTURAL_DECISIONS.md](ARCHITECTURAL_DECISIONS.md)** — Accepted ADRs (Tier-0/Tier-1 provenance split, prose-calibrated `g_rel`, `skip_pos0=True`).
 - **[../reports/exp21_handoff.md](../reports/exp21_handoff.md)** — `exp21` decoupled causal tap depths handoff & Phase 2/3 runbook.
 - **[../reports/exp21_phase1_atlas_summary.md](../reports/exp21_phase1_atlas_summary.md)** — Completed 5-model `exp21` Phase 1 mechanistic atlas summary.
 - **[../reports/exp18_handoff.md](../reports/exp18_handoff.md)** — `exp18` CounterFact/MQuAKE v2 results & handoff (`Qwen2.5-0.5B`, pos-0 sink fix).
