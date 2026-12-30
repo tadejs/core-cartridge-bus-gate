@@ -136,11 +136,14 @@ class PreBandIngressGate:
         temp: Optional[float] = None,
         use_tau: bool = True,
         content_mask: Optional[torch.Tensor] = None,
+        attention_mask: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """Differentiable/GPU-resident scoring of (..., d) hidden tensor -> (logits, probs).
 
         When `content_mask` (`(B, T)`) is provided and `pooling` is `mean_content`/`mean_all`,
         pools `h` along `dim=1` and broadcasts the resulting `(B,)` decision back to `(B, T)`.
+        When `attention_mask` (`(B, T)`) is provided and `pooling` is `causal_window` or
+        `causal_multiscale`, left-pad/pad tokens are excluded from the sliding-window average.
         """
         orig_t = h.shape[1] if h.ndim == 3 else None
         h_in = h.float()
@@ -148,11 +151,14 @@ class PreBandIngressGate:
 
         if self.pooling == "causal_multiscale" and h_in.ndim == 3 and self.head_type == "slda_margin":
             wins = tuple(int(w) for w in self.causal_windows) if self.causal_windows else (8, 12, 16)
-            scale_logits = [self._slda_logits_tensor(_causal_window_pool(h_in, window=w)) for w in wins]
+            scale_logits = [
+                self._slda_logits_tensor(_causal_window_pool(h_in, window=w, attn_mask=attention_mask))
+                for w in wins
+            ]
             logits = torch.stack(scale_logits, dim=0).max(dim=0).values
         else:
             if self.pooling == "causal_window" and h_in.ndim == 3:
-                h_in = _causal_window_pool(h_in, window=self.causal_window)
+                h_in = _causal_window_pool(h_in, window=self.causal_window, attn_mask=attention_mask)
             elif self.pooling == "causal_ema" and h_in.ndim == 3:
                 h_in = _causal_ema_pool(h_in, alpha=self.causal_ema_alpha)
             elif content_mask is not None and self.pooling in ("mean_content", "mean_all") and h_in.ndim == 3:
@@ -266,6 +272,7 @@ def _fit_slda_params(
     rel_tr: Sequence[str],
     stored_rels_set: set[str],
     lam: float = 0.3,
+    max_rank: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Closed-form thin-SVD Shrinkage-LDA whitener + L2-normalized relation centroids."""
     x_f64 = np.asarray(X_tr, dtype=np.float64)
@@ -284,6 +291,12 @@ def _fit_slda_params(
     eig_reg = (1.0 - float(lam)) * (s * s) + alpha
     alpha_inv_sqrt = float(alpha ** -0.5)
     delta_scale = ((eig_reg ** -0.5) - alpha_inv_sqrt).astype(np.float32)
+    if max_rank is not None:
+        k = int(max_rank)
+        if k < 0:
+            raise ValueError(f"max_rank must be >= 0, got {max_rank}")
+        vt = vt[:k]
+        delta_scale = delta_scale[:k]
     mu32 = mu.astype(np.float32)
     vt32 = vt.astype(np.float32)
 
@@ -545,6 +558,7 @@ def fit_slda_preband_ingress_gate(
     gate_temp: float = 3.0,
     cal_tpr_target: float = 0.95,
     batch_size: int = 16,
+    max_rank: Optional[int] = None,
 ) -> PreBandIngressGate:
     """Fit a strictly causal, 1-pass Shrinkage-LDA PreBandIngressGate.
 
@@ -745,7 +759,7 @@ def fit_slda_preband_ingress_gate(
     else:
         x_full = np.concatenate([x_pos_f, x_neg_f], axis=0)
         r_full = r_pos_f + r_neg_f
-    full_params = _fit_slda_params(x_full, r_full, stored_rels_set, lam=lam)
+    full_params = _fit_slda_params(x_full, r_full, stored_rels_set, lam=lam, max_rank=max_rank)
 
     # LOTO cross-template CV for out-of-distribution threshold & unit-scale logit calibration
     p_tids = np.asarray(pos_tids_l, dtype=np.int32)
@@ -781,7 +795,7 @@ def fit_slda_preband_ingress_gate(
                     xprt, rprt = _stack([m[tpr] for m in pr_mats], [pr_rels[i] for i in np.where(tpr)[0]])
                     parts_x.append(xprt)
                     parts_r.extend(rprt)
-            p_l = _fit_slda_params(np.concatenate(parts_x, axis=0), parts_r, stored_rels_set, lam=lam)
+            p_l = _fit_slda_params(np.concatenate(parts_x, axis=0), parts_r, stored_rels_set, lam=lam, max_rank=max_rank)
             oof_pos_raw.append(_score_slda_scales_np(p_l, [m[vp] for m in pos_mats], beta=beta))
             oof_pos_wrap.append(p_wrap[vp])
             if np.any(vn):

@@ -14,6 +14,7 @@ regenerate the AUTO block with `python3 -m ccbg status --write`.
 - **live** — `exp22` 4-frame + reverse-KL OOD silence (`w=0.0, kl=0.25`, 0 KB index): on `Qwen2.5-0.5B` (`s7`), `eval_em=0.9861`, `alias_em=0.2944`, `auroc_p2a_in_vs_ood_plus_old=0.8946` (1-pass) / `0.9360` (2-pass) vs vanilla `0.6155` / `0.6736`; on `Qwen2.5-1.5B` (`s7`), `eval_em=0.9833`, `alias_em=0.2964`, `auroc_p2a_in_vs_ood_plus_old=0.9613` (1-pass) / `0.9765` (2-pass) vs vanilla `0.6352` / `0.7693` (`reports/exp22_4frame_qwen05b.json`, `reports/exp22_4frame_qwen15b.json`).
 - **live** — `exp22` 4-frame sharding (`Qwen2.5-0.5B`, `r=2, s7`): `w=0.0, kl=0.25` keeps `oracle_em_ood_silence=0.8944` (`S1_disjoint_schema`) / `0.8583` (`S2_same_schema`) vs vanilla `0.9944`, while `w=0.15, kl=0.25` drops to `0.5486` / `0.5028` (`reports/exp22_4frame_sharding.json`).
 - **live** — `exp18` v2 (`Qwen2.5-0.5B`, `gate_up_down`, 1-pass `g_rel_pre × q_key` + pos-0 sink fix `c6bebb5`): on CounterFact `N=500`, `key_eval_auroc_ood=0.9852` (rescued from `0.5000`), `delta_kl_prose=0.000367` (48× drop vs v1), `ppl_gated=1.0317`, `nb_gated=0.6667`, `abstain_ood_cf=0.8125` (beats `LoRA_all_KL=0.7708`, `RAG_BM25=0.7500`, `AlphaEdit=0.6250`); on MQuAKE-CF, `ccbg_decomposer_bus` reaches `e2e=0.12`, `2-hop=0.24` (ties BM25), `all_hops=0.15` (beats BM25 `0.12`), `ood_ab=1.00`, `3-hop=0.00` (`reports/exp18_handoff.md`, `reports/exp18_counterfact_qwen25_05b.json`, `reports/exp18_mquake_qwen25_05b.json`).
+- **provisional** — `exp23` streaming pilot (`Qwen2.5-0.5B`, `float32`, `seed=7`, all 14 arms `A0`–`A13`, GCP CPU `late_mid` cross-checked): **V1 PASS** (`slda_k32` `91.5 KB` / `k64` `148.9 KB` match `1.64 MB` full S-LDA identically at `pool5_auroc=0.9976`, `0.0000` FPR@90, `7.8×` lower `prose_fpr` than linear); **V2 FAIL for `0 KB`, PASS for `5.76 KB` `simhash_1layer_256bit`** (all 4 key-backed arms pass Fluency with `prose_fpr=0.0000`, `dKL=0.00004`, `ood_auroc=0.9988–0.9989`, `stream_mixed_ood_dKL=0.023–0.046` vs `0 KB` `0.286–0.431` and `prose_fpr=0.026–0.064`); **V3/V4 still open** (`stream_2stored_joint_1t=0.0000` despite `+25.8–28.8 bits` gain diagnosed to 100% QA-wrapper training + ungated-train / soft-`gamma` SwiGLU attenuation mismatch; `reports/exp23_streaming_qwen05b.json`, `reports/exp23_handoff.md`).
 - **superseded** — `gate_up_down_v1` and `exp07_v2` recipes are superseded as defaults by `canonical` (= `exp22_4f_revkl`, `ccbg/recipes.py`).
 - **refuted** — Fine-9 MLP-only "Library" modularity: 3-seed Random Matched Filter matches `A^act` at `0.954–0.957` (`docs/07_lab_report_05_circuit_library_and_atlas.md`).
 
@@ -21,15 +22,18 @@ regenerate the AUTO block with `python3 -m ccbg status --write`.
 - `exp/exp22-ood-silence` is **merged into `main`** (0.5B, 1.5B, and sharding 4-frame reports landed).
 - `decoupled_causal_tap_depths` (`exp21` Phase 1 + framework) is **merged into `main`**; Phase 2 (`task-959` on 0.5B CPU) and remaining 4 models + Phase 3 on GPU 1 are still in progress (`reports/exp21_handoff.md`).
 - exp20 capacity ceiling: branch `exp/exp20-capacity-ceiling` (unmerged, Colab L4 reports).
-- `exp18` CounterFact/MQuAKE: `Qwen2.5-0.5B` v2 (`gate_up_down` + 1-pass `g_rel_pre × q_key` + pos-0 sink fix) is **complete** and handed off in `reports/exp18_handoff.md`; `gpub` tasks 38 (`llama32-1b`) and 39 (`smollm2-1p7b`) remain queued.
+- `exp18` CounterFact/MQuAKE: `Qwen2.5-0.5B` v2 (`gate_up_down` + 1-pass `g_rel_pre × q_key` + pos-0 sink fix) is **complete** and handed off in `reports/exp18_handoff.md`; `Llama-3.2-1B` and `SmolLM2-1.7B` JSONs landed locally.
+- `exp23` Streaming Multi-Fact Convergence Suite (uncommitted): `Qwen2.5-0.5B-Instruct` `float32` `seed=7` pilot is **complete** across all 14 arms (`A0`–`A13`, `nan_grad_skips=0`, all invariants pass; `reports/exp23_streaming_qwen05b.json`), with independent GCP CPU `late_mid` cross-check (`20261230-130029-exp23-q05b-lm-cpu`) matching closely (GCP `early_mid` hit TTL after `A5` while local GPU 1 finished all 14 arms). V1 (`slda_k32`/`k64`) and V2 (`simhash_1layer_256bit`) settled; V3/V4 diagnosed to QA-wrapper training + ungated-train/soft-`gamma` cliff (`reports/exp23_handoff.md`).
 - paper: branch `paper/ccbg-v3-paper` (unmerged).
 
 ## Next decisions
 - `canonical` recipe = `exp22_4f_revkl` (`w=0.0, kl=0.25, r=4, 24 ep / min 450 steps, 4 frames`, `ccbg/recipes.py`).
+- Run `exp23b` (6-arm `Qwen2.5-0.5B` `float32` follow-up: mixed QA + prose-cloze training frames, gate-aware tail-masked training, sharp `gamma ∈ {0, 1}`, `slda_k32` @ `l_rel=3` + `simhash_1layer_256bit` @ `l_key=1`) to settle V3 (`early_mid` vs decoupled `late_mid`) and V4 cleanly before multi-model sweep or Bus escalation (`reports/exp23_handoff.md`).
 - Complete `exp21` Phase 2/3 across all 5 models once GPU 1 has `>= 15.50 GB` free VRAM, then run Carbon final audit (`reports/exp21_handoff.md`).
-- `gpub` queue resumed 2026-12-29 (exp18 llama/smollm tasks 38/39).
 
 ## Handoff notes (newest first, keep <= 10 lines)
+- 2026-12-30: Completed `exp23` `Qwen2.5-0.5B` `float32` pilot (all 14 arms, `nan_grad_skips=0`, GCP `late_mid` cross-check matched, GCP `early_mid` hit TTL after `A5`); updated `reports/exp23_handoff.md` with invariants, parity, V1–V4 verdicts, root-cause ablations, and `exp23b` next step.
+- 2026-12-29: Audited `exp23` implementation, CPU `--smoke` invariants, and preempted TPU v5e smoke; wrote `reports/exp23_handoff.md` (3 `MUST_FIX` bugs + local GPU 1 fallback command; full pilot not yet run).
 - 2026-12-29: `exp18` v2 `Qwen2.5-0.5B` reports (`CounterFact N=100,500`, `MQuAKE-CF`) and `reports/exp18_handoff.md` landed on `main`.
 - 2026-12-29: Added `AGENTS.md`, `.ignore`, `.geminiignore`; refreshed `docs/README.md` and `docs/STATUS.md` claims; swept stale `rcore` → `ccbg` refs in live docs.
 - 2026-12-29: `exp/exp22-ood-silence` and `decoupled_causal_tap_depths` (`exp21` Phase 1 + framework) merged into `main`.
@@ -38,20 +42,21 @@ regenerate the AUTO block with `python3 -m ccbg status --write`.
 
 ## Auto-generated state
 <!-- AUTO:START (regenerated by `python3 -m ccbg status --write`; do not edit) -->
-_Generated 2026-12-29 23:05 on `main` @ `db88414` (10 dirty files)_
+_Generated 2026-12-30 21:51 on `main` @ `91841ca` (38 dirty files)_
 
 ### Recent commits
+- `91841ca` 12-30 07:52 docs: add ARCHITECTURAL_DECISIONS.md (ADR-001..003 from exp22)
+- `4d29c47` 12-30 02:15 docs(exp22): add final Neon synthesis report (exp22_ood_silence_summary.md)
+- `f6f07ca` 12-30 02:08 Merge exp22 final prior-interference report (59be052)
+- `59be052` 12-30 02:07 Exp 22: add 4f_cf prior interference results (WIKI_CF 0.5B/1.5B + CounterFact 1.5B)
+- `7920b18` 12-29 23:05 refactor(ccbg): split bus_controller.py and baselines.py into focused submodules with re-export facades
 - `db88414` 12-29 23:00 Merge exp/exp20-capacity-ceiling: add completed Colab L4 capacity ceiling reports
 - `010490b` 12-29 23:00 chore: repo cleanup (AGENTS.md, audited STATUS claims, archives, ignore lists, exp_common, hygiene tests)
 - `8995d72` 12-29 22:56 docs(exp18): add Qwen2.5-0.5B v2 reports and handoff
-- `2268678` 12-29 22:49 Merge exp/exp22-ood-silence (through a5b7761): OOD-silence / Rev-KL 0 KB egress, 4-frame suites, K=3 sharding, and b
-- `13e6d68` 12-29 22:45 Merge decoupled_causal_tap_depths: exp21 tap gate framework, Phase 1 atlas, Phase 2/3 runners, and handoff report
-- `7bfaeab` 12-29 22:45 exp21: decoupled causal tap depths framework, Phase 1 5-model atlas, Phase 2/3 runners, and handoff report
-- `0579620` 12-29 22:36 recipes: canonical = exp22 4-frame + reverse-KL OOD silence (latest runs); add exp22_4f_{vanilla,revkl,star}, gate_u
-- `a5b7761` 12-29 22:10 Exp 22: add 4f_05b_bonus (revkl_only s=42 stability + 0.5B WIKI_MIXED_BUS)
 
 ### Unmerged branches (vs main)
-- `paper/ccbg-v3-paper` (2 days ago): paper: add CCBG v3 scientific paper snapshot, figures, LaTeX, PDF, and Carbon red-team rev
+- `decoupled_causal_tap_depths` (20 hours ago): exp21: add completed Qwen2.5-0.5B Phase 2 results, summary, and Phase 2 figure
+- `paper/ccbg-v3-paper` (3 days ago): paper: add CCBG v3 scientific paper snapshot, figures, LaTeX, PDF, and Carbon red-team rev
 - (+1 unmerged swarm/* branches)
 
 ### Worktrees
@@ -68,38 +73,42 @@ _Generated 2026-12-29 23:05 on `main` @ `db88414` (10 dirty files)_
 ### GPU/CPU queue (pueue, repo tasks)
 ```
   id group   state                   runtime  label / command
-  33 gpub    Done:Killed               8h00m  exp18-qwen25-05b: [gpu1] py scripts/run_exp18_counterfact_mquake.py --part all --model Qwen/Qwen2.5-0.5B-Ins
-  34 gpub    Done:DependencyFailed        0s  exp18-llama32-1b: [gpu1] py scripts/run_exp18_counterfact_mquake.py --part all --model unsloth/Llama-3.2-1B-
-  35 gpub    Done:DependencyFailed        0s  exp18-smollm2-1p7b: [gpu1] py scripts/run_exp18_counterfact_mquake.py --part all --model HuggingFaceTB/SmolLM2
-  37 gpub    Done:Killed              10h47m  exp18-qwen25-05b: [gpu1] py scripts/run_exp18_counterfact_mquake.py --part all --model Qwen/Qwen2.5-0.5B-Ins
-  38 gpub    Done:DependencyFailed        0s  exp18-llama32-1b: [gpu1] py scripts/run_exp18_counterfact_mquake.py --part all --model unsloth/Llama-3.2-1B-
-  39 gpub    Done:DependencyFailed        0s  exp18-smollm2-1p7b: [gpu1] py scripts/run_exp18_counterfact_mquake.py --part all --model HuggingFaceTB/SmolLM2
-  42 gpub    Running                  28m51s  exp18-llama32-1b: [gpu1] py scripts/run_exp18_counterfact_mquake.py --part all --model unsloth/Llama-3.2-1B-
-  43 gpub    Queued                        -  exp18-smollm2-1p7b: [gpu1] py scripts/run_exp18_counterfact_mquake.py --part all --model HuggingFaceTB/SmolLM2
+  67 gpub    Done:Killed               3m40s  exp24-v21-05b-to-3b-s42: [gpu1] env PYTHONPATH=. .venv-rocm/bin/python -u scripts/run_exp24_cross_model_transfer.py
+  68 gpub    Done:Success             37m10s  exp24-v21-15b-to-smollm17b-s7: [gpu1] env PYTHONPATH=. .venv-rocm/bin/python -u scripts/run_exp24_cross_model_transfer.py
+  69 gpub    Running                  35m34s  exp24-v21-15b-to-smollm17b-s42: [gpu1] env PYTHONPATH=. .venv-rocm/bin/python -u scripts/run_exp24_cross_model_transfer.py
+  70 gpub    Queued                        -  exp24-v21-15b-to-llama1b-s42: [gpu1] env PYTHONPATH=. .venv-rocm/bin/python -u scripts/run_exp24_cross_model_transfer.py
+  71 gpub    Queued                        -  exp21-p2-qwen15b-cached: [gpu1] env PYTHONPATH=/home/tadej/.gemini/antigravity/worktrees/reasoning-core/decoupled_c
+  72 gpub    Queued                        -  exp21-p2-qwen3b-cached: [gpu1] env PYTHONPATH=/home/tadej/.gemini/antigravity/worktrees/reasoning-core/decoupled_c
+  73 gpub    Queued                        -  exp24-v21-05b-to-3b-s7-sdpa: [gpu1] env PYTHONPATH=. .venv-rocm/bin/python -u scripts/run_exp24_cross_model_transfer.py
+  74 gpub    Queued                        -  exp24-v21-05b-to-3b-s42-sdpa: [gpu1] env PYTHONPATH=. .venv-rocm/bin/python -u scripts/run_exp24_cross_model_transfer.py
 ```
 
 ### Recent GCP runs (pulled locally; live: `ccbg gcp list`)
-- `20261229-183554-exp18-cf-v2-05b-n500`: done exit=0 (27m54s ago)
-- `20261229-202753-exp18-cf-v2-ccbg-fix`: done exit=0 (49m47s ago)
-- `20261229-193335-exp18-mq-v2-05b`: done exit=0 (1h37m ago)
-- `20261229-183540-exp18-cf-v2-05b-n100`: done exit=0 (2h38m ago)
-- `20261229-153313-exp18-cf-05b-n500`: done exit=0 (4h28m ago)
-- `20261229-145956-exp18-cf-05b-n100`: done exit=0 (5h37m ago)
+- `20261230-130029-exp23-q05b-lm-cpu`: done exit=0 (4h15m ago)
+- `20261230-125659-exp23-pilot-qwen05b-em-c`: failed exit=1 (7h52m ago)
+- `20261230-065939-exp23-pilot-cpu`: running exit=0 (10h48m ago)
+- `20261229-224512-exp23-tpu-smoke`: running exit=0 (21h48m ago)
+- `20261229-183554-exp18-cf-v2-05b-n500`: done exit=0 (23h14m ago)
+- `20261229-202753-exp18-cf-v2-ccbg-fix`: done exit=0 (23h36m ago)
 
 ### Newest result JSONs (`ccbg results summary <file>`)
-- `reports/exp18_mquake_qwen25_05b.json` (9m00s ago)
-- `reports/exp18_counterfact_qwen25_05b.json` (9m00s ago)
-- `reports/exp21_phase1_atlas_qwen2p5_0p5b_instruct.json` (19m39s ago)
-- `reports/exp21_phase1_atlas_qwen2p5_1p5b_instruct.json` (19m39s ago)
-- `reports/exp21_phase1_atlas_qwen2p5_3b_instruct.json` (19m39s ago)
-- `reports/exp21_phase1_atlas_smollm2_1p7b_instruct.json` (19m39s ago)
-- `reports/exp21_phase1_atlas_llama_3p2_1b_instruct.json` (19m39s ago)
-- `reports/exp22_4frame_qwen05b_bonus.json` (54m15s ago)
-- `reports/exp22_4frame_sharding.json` (1h55m ago)
-- `reports/exp22_4frame_qwen15b.json` (5h17m ago)
+- `reports/exp24_hybrid_qwen15b_to_smollm2_1p7b_s42.json` (17m42s ago)
+- `reports/exp24_hybrid_qwen15b_to_smollm2_1p7b_s7.json` (35m36s ago)
+- `reports/exp24_hybrid_qwen05b_to_15b_s42.json` (1h29m ago)
+- `reports/exp24_hybrid_qwen05b_to_15b_s101.json` (1h59m ago)
+- `reports/exp24_hybrid_qwen15b_to_llama32_1b_s7.json` (3h23m ago)
+- `reports/exp24_hybrid_qwen05b_to_15b_s7.json` (3h58m ago)
+- `reports/exp23_streaming_qwen05b.json` (4h33m ago)
+- `reports/exp18_mquake_smollm2_1p7b.json` (14h20m ago)
+- `reports/exp18_counterfact_smollm2_1p7b.json` (14h37m ago)
+- `reports/exp24_early2ab_qwen05b_to_15b_s7_cpu.json` (15h13m ago)
 
 ### Smoke records
-- (none)
+- `scripts/run_exp24_cross_model_transfer.py`: FAIL wall=900.72s (7h01m ago)
+- `None`: None wall=Nones (7h10m ago)
+- `None`: None wall=Nones (11h16m ago)
+- `None`: None wall=Nones (11h26m ago)
+- `None`: None wall=Nones (21h13m ago)
 
 ### Latest docs
 - `docs/11_LITERATURE_SURVEY_2026H2.md`

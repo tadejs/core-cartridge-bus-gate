@@ -230,7 +230,23 @@ def _causal_window_pool(
     b, t, d = h_f.shape
     w = max(1, int(window))
     if attn_mask is not None:
-        h_f = h_f * attn_mask.to(device=h_f.device, dtype=torch.float32).unsqueeze(-1)
+        m = attn_mask.to(device=h_f.device, dtype=torch.float32)
+        h_f = h_f * m.unsqueeze(-1)
+        if w == 1 or t == 1:
+            return h_f
+        csum = torch.cumsum(h_f, dim=1)
+        msum = torch.cumsum(m, dim=1)
+        if t > w:
+            shifted = torch.zeros_like(csum)
+            shifted[:, w:, :] = csum[:, :-w, :]
+            win_sum = csum - shifted
+            mshifted = torch.zeros_like(msum)
+            mshifted[:, w:] = msum[:, :-w]
+            counts = (msum - mshifted).clamp_min(1.0)
+        else:
+            win_sum = csum
+            counts = msum.clamp_min(1.0)
+        return win_sum / counts.unsqueeze(-1)
     if w == 1 or t == 1:
         return h_f
     csum = torch.cumsum(h_f, dim=1)
