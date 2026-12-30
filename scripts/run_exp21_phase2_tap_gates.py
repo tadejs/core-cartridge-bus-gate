@@ -32,6 +32,7 @@ Features:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import gc
 import json
 import math
@@ -158,7 +159,48 @@ def _batched_greedy_generate_dispatch(
 ) -> List[str]:
     dev = get_model_device(model)
     if not is_xla_device(dev):
-        return _batched_greedy_generate(model, tok, prompts, max_new_tokens=max_new_tokens, batch_size=batch_size)
+        if not prompts:
+            return []
+        use_math_sdpa = (
+            dev.type == "cuda"
+            and hasattr(torch.nn.attention, "sdpa_kernel")
+            and hasattr(torch.nn.attention, "SDPBackend")
+        )
+        pad_id = int(tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id)
+        eos_id = int(tok.eos_token_id) if tok.eos_token_id is not None else pad_id
+        vocab_sz = int(len(tok))
+        eff_bs = max(1, min(int(batch_size), len(prompts)))
+        outputs: List[str] = []
+        ctx = (
+            torch.nn.attention.sdpa_kernel(torch.nn.attention.SDPBackend.MATH)
+            if use_math_sdpa
+            else contextlib.nullcontext()
+        )
+        from scripts.run_exp17_wikidata_compression import _tokenize_padded
+        if dev.type == "cuda":
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
+        with ctx:
+            for i0 in range(0, len(prompts), eff_bs):
+                chunk = prompts[i0 : i0 + eff_bs]
+                ids, am = _tokenize_padded(tok, chunk, dev)
+                plen = int(ids.shape[1])
+                gen = model.generate(
+                    input_ids=ids,
+                    attention_mask=am,
+                    max_new_tokens=max_new_tokens,
+                    do_sample=False,
+                    pad_token_id=pad_id,
+                    eos_token_id=eos_id,
+                )
+                for bi in range(len(chunk)):
+                    tids = [int(t) for t in gen[bi, plen:].tolist()]
+                    if vocab_sz > 0 and any(t < 0 or t >= vocab_sz for t in tids):
+                        print(f"  [warn] out-of-range token IDs in greedy generate (vocab={vocab_sz}); clamping invalid tokens to pad_id", flush=True)
+                        tids = [t if (0 <= t < vocab_sz) else pad_id for t in tids]
+                    txt = tok.decode(tids, skip_special_tokens=True)
+                    outputs.append(txt.split("\n", 1)[0].strip())
+        return outputs
     if not prompts:
         return []
     pad_id = int(tok.pad_token_id if getattr(tok, "pad_token_id", None) is not None else (getattr(tok, "eos_token_id", None) or 0))
@@ -969,14 +1011,15 @@ def _get_or_compile_cartridge(
     dev_cur = get_model_device(model)
     is_xla = is_xla_device(dev_cur)
     batch_sz = 16 if smoke else 48
+    is_med = n_params_approx > 1.2e9
     micro_bs = (
         8 if smoke
         else (
             12 if (is_3b and (str(dev_cur).startswith("cuda") or is_xla))
-            else (24 if (is_xla and n_params_approx > 0.9e9) else 48)
+            else (24 if (is_med and (str(dev_cur).startswith("cuda") or is_xla)) else 48)
         )
     )
-    gen_bs = 8 if smoke else (16 if is_3b else 32)
+    gen_bs = 8 if smoke else (16 if (is_3b or is_med) else 32)
 
     null_prompts = _build_null_prompts(snapshot, facts)
     gc.collect()
@@ -1054,9 +1097,26 @@ def _get_or_compile_cartridge(
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
+    use_math_ctx = (
+        str(dev_cur).startswith("cuda")
+        and hasattr(torch.nn, "attention")
+        and hasattr(torch.nn.attention, "sdpa_kernel")
+    )
+    if dev_cur.type == "cuda":
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
     tap_check = get_causal_horizon(write_layers)
     check_prompts = [facts[0]["eval_qas"][0], facts[min(1, len(facts) - 1)]["eval_qas"][1]]
     inv = verify_causal_tap_invariance(model, tok, cart, tap_check, check_prompts)
+    if inv["max_abs_restore_diff"] != 0.0 and use_math_ctx:
+        print(
+            f"  [warn] {c_name} restore_diff={inv['max_abs_restore_diff']} != 0.0; retrying invariance check under SDPBackend.MATH ...",
+            flush=True,
+        )
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
+        with torch.nn.attention.sdpa_kernel(torch.nn.attention.SDPBackend.MATH):
+            inv = verify_causal_tap_invariance(model, tok, cart, tap_check, check_prompts)
     assert inv["max_abs_causal_u_diff"] == 0.0, f"Causal u diff {inv['max_abs_causal_u_diff']} != 0.0 in {c_name}"
     assert inv["max_abs_restore_diff"] == 0.0, f"Restore diff {inv['max_abs_restore_diff']} != 0.0 in {c_name}"
 
