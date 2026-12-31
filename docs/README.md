@@ -13,7 +13,7 @@ This directory holds the theory, glossary, lab reports, and active research spec
 - **[../reports/INDEX.md](../reports/INDEX.md)** — Reports index (live & archived experiment reports).
 
 ## Core Package & Tooling
-- **Library & CLI:** [`ccbg/`](../ccbg/) (`python3 -m ccbg` — `operators.py`, `bus_controller.py`, `tap_gate.py`, `ood_silence.py`, `recipes.py`, `sharding.py`, `baselines.py`, `splice.py`, `atlas.py`, `library.py`, `decomposer.py`, `benchmarks.py`, `realworld_benchmarks.py`, `micro_jev.py`, `hooks.py`, `env.py`, `gcp.py`, `cli.py`).
+- **Library & CLI:** [`ccbg/`](../ccbg/) (`python3 -m ccbg` — `operators.py`, `bus_controller.py`, `tap_gate.py`, `ood_silence.py`, `alignment.py`, `sidecar.py`, `recipes.py`, `sharding.py`, `baselines.py`, `splice.py`, `atlas.py`, `library.py`, `decomposer.py`, `benchmarks.py`, `realworld_benchmarks.py`, `micro_jev.py`, `hooks.py`, `env.py`, `gcp.py`, `cli.py`).
 - **Examples:** [`examples/`](../examples/) (`--toy` instant CPU or `--model <hf>`).
 - **Tests:** [`tests/`](../tests/) (run with `PYTHONPATH=. pytest`).
 - **Scripts:** [`scripts/`](../scripts/).
@@ -38,9 +38,20 @@ This directory holds the theory, glossary, lab reports, and active research spec
 | `12` | [12_FUTURE_RESEARCH_DIRECTIONS.md](12_FUTURE_RESEARCH_DIRECTIONS.md) | CCBG roadmap (Tracks 1–6, incl. decoupled tap depths §6). |
 | `13` | [13_lab_report_07_transparent_abstention_bus.md](13_lab_report_07_transparent_abstention_bus.md) | Lab Report 07 (`exp15`): 1-Pass Gate + Non-Terminating Scoped Memory-Bus (6 models). |
 | `14` | [14_lab_report_08_decoupled_baselines.md](14_lab_report_08_decoupled_baselines.md) | Lab Report 08 (`exp16`): Decoupled baselines (`LoRA+Gate`, `MEMIT`, `AlphaEdit`, `RAG`). |
+| `16b` | [16_lab_report_10_cross_model_transfer.md](16_lab_report_10_cross_model_transfer.md) | Lab Report 10 (`exp24` v2.1): Cross-model & cross-tokenizer transfer sweep (`9/9` runs). |
 | — | [exp22_ood_silence_design.md](exp22_ood_silence_design.md) | `exp22` OOD-silence / index-free provenance design. |
 | — | [exp22_experiment_suite_design.md](exp22_experiment_suite_design.md) | `exp22` 4-frame experiment suite design. |
 | — | [exp22_carbon_methodology_redteam.md](exp22_carbon_methodology_redteam.md) | `exp22` Carbon methodology red-team review. |
+| — | [exp24_cross_model_transfer_design.md](exp24_cross_model_transfer_design.md) | `exp24` cross-model cartridge & gate transfer design spec. |
 | — | [SWARM_MULTIMACHINE.md](SWARM_MULTIMACHINE.md) | Multi-machine swarm bootstrap & SSH push workflow. |
+
+## Track Handovers (Ready to Execute)
+
+| Provisional ID | Document | Track / Focus |
+|---|---|---|
+| `exp28` | [exp28_cross_model_transfer_v3_and_lego_handover.md](exp28_cross_model_transfer_v3_and_lego_handover.md) | Track 5: v3 transfer (post-RMSNorm, `e_shared`, `.ccbg` bundle) & cross-model Lego backplane. |
+| `exp29` | [exp29_precision_portable_quantized_cores_handover.md](exp29_precision_portable_quantized_cores_handover.md) | Track 8: FP16 cartridge + Gate zero-shot on `W4A16`/`W3A16`/GSQ-mixed quantized Cores. |
+| `exp30` | [exp30_orthogonal_attn_mlp_composition_handover.md](exp30_orthogonal_attn_mlp_composition_handover.md) | Track 7: Orthogonal `Δ_Attn ⊥ Δ_MLP` composition & causal Gate invariance. |
+| `exp31` | [exp31_capacity_ceiling_sharded_scale_handover.md](exp31_capacity_ceiling_sharded_scale_handover.md) | Track 3: `exp20` synthesis & dense vs. `simhash` sharded scaling at `N=3K–16K`. |
 
 *Frozen / ignored trees (see `.ignore` / `.geminiignore`): `site/`, `paper/`, `docs/social/`, `colab/`, `notebooks/`, `reports/archive/`, `docs/archive/`, `scripts/archive/`.*

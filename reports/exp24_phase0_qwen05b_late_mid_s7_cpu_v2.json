@@ -1,0 +1,232 @@
+{
+  "experiment": "exp24_cross_model_transfer",
+  "timestamp_utc": "2026-12-30T04:52:30.266129+00:00",
+  "git_sha": "4d29c47593cc8db757130466a4774f77268e0307",
+  "config": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "dtype": "bfloat16",
+    "device": "cpu",
+    "smoke": false,
+    "seed": 7,
+    "recipe": {
+      "name": "canonical",
+      "overrides": {},
+      "resolved": {
+        "arch": "gate_up_down",
+        "rank": 4,
+        "epochs": 24,
+        "lr": 0.0025,
+        "kl_weight": 3.5,
+        "null_act_weight": 0.0,
+        "batch_size": 48,
+        "anchors_per_step": 8,
+        "weight_decay": 0.0,
+        "kl_tail_tokens": 16,
+        "core_nullspace_proj": false,
+        "core_nullspace_k": 16,
+        "include_qa_paraphrases": true,
+        "supervise_stop_token": true,
+        "seed": 7,
+        "min_steps": 450,
+        "cosine_lr": true,
+        "warmup_frac": 0.05,
+        "lr_min_frac": 0.1,
+        "micro_batch_size": 48,
+        "ood_silence_weight": 0.0,
+        "ood_kl_weight": 0.25,
+        "ood_kl_direction": "reverse",
+        "ood_token_mode": "weighted_all",
+        "ood_batch_size": 8,
+        "ood_warmup_frac": 0.1,
+        "ood_ramp_frac": 0.2,
+        "target_steps": null,
+        "train_frames": 4
+      }
+    }
+  },
+  "recipe": {
+    "name": "canonical",
+    "overrides": {},
+    "resolved": {
+      "arch": "gate_up_down",
+      "rank": 4,
+      "epochs": 24,
+      "lr": 0.0025,
+      "kl_weight": 3.5,
+      "null_act_weight": 0.0,
+      "batch_size": 48,
+      "anchors_per_step": 8,
+      "weight_decay": 0.0,
+      "kl_tail_tokens": 16,
+      "core_nullspace_proj": false,
+      "core_nullspace_k": 16,
+      "include_qa_paraphrases": true,
+      "supervise_stop_token": true,
+      "seed": 7,
+      "min_steps": 450,
+      "cosine_lr": true,
+      "warmup_frac": 0.05,
+      "lr_min_frac": 0.1,
+      "micro_batch_size": 48,
+      "ood_silence_weight": 0.0,
+      "ood_kl_weight": 0.25,
+      "ood_kl_direction": "reverse",
+      "ood_token_mode": "weighted_all",
+      "ood_batch_size": 8,
+      "ood_warmup_frac": 0.1,
+      "ood_ramp_frac": 0.2,
+      "target_steps": null,
+      "train_frames": 4
+    }
+  },
+  "source_model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "target_model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "src_dtype": "float32",
+  "tgt_dtype": "float32",
+  "bands": [
+    "late_mid"
+  ],
+  "d_cart": 64,
+  "snap_steps": [
+    5,
+    15,
+    30
+  ],
+  "phase0": {
+    "late_mid": {
+      "layers": [
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "l_pre": 14,
+      "sidecar_meta": {
+        "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+        "d_cart": 64,
+        "freeze_keys": false,
+        "warm_started": false,
+        "rms_by_layer": {
+          "15": 0.6526446124358912,
+          "16": 0.7387169345563113,
+          "17": 0.9478929091913526,
+          "18": 1.102057911268284,
+          "19": 1.2336166686679728
+        },
+        "epochs": 24,
+        "eff_epochs": 24,
+        "steps_run": 720,
+        "batch_size": 48,
+        "lr": 0.0025,
+        "kl_weight": 3.5,
+        "kl_tail_tokens": 16,
+        "ood_silence_weight": 0.0,
+        "ood_kl_weight": 0.25,
+        "ood_kl_direction": "reverse",
+        "ood_loss_end": 0.010037,
+        "seed": 7,
+        "n_examples": 1440,
+        "n_anchors": 12,
+        "ce_start": 4.6708,
+        "ce_end": 0.0014,
+        "nan_grad_skips": 0,
+        "compile_wall_s": 7061.67,
+        "params_total": 860800,
+        "params_trainable": 860800,
+        "size_bytes_fp16": 1721620
+      },
+      "restore_diff": {
+        "max_abs_gamma0_diff": 0.0,
+        "max_abs_unmount_diff": 0.0,
+        "max_abs_restore_diff": 0.0
+      },
+      "bare_mcq": 0.0222,
+      "sidecar_ungated": {
+        "eval_mcq": 0.9208,
+        "eval_first_tok_acc": 0.8764,
+        "eval_em": 0.8556,
+        "eval_em_rel_first": 0.7833,
+        "eval_em_ent_first": 0.9278,
+        "eval_bits_gain": 12.1094,
+        "alias_mcq": 0.3125,
+        "alias_em": 0.2188,
+        "ppl_ratio": 1.02108,
+        "delta_kl_prose": 0.001667,
+        "old_world_delta_kl": 0.33191,
+        "ood_delta_kl": 0.422682,
+        "ood_0kb_auroc": 0.9895
+      },
+      "sidecar_gated": {
+        "eval_mcq": 0.8806,
+        "eval_first_tok_acc": 0.8306,
+        "eval_em": 0.8111,
+        "eval_em_rel_first": 0.7472,
+        "eval_em_ent_first": 0.875,
+        "eval_bits_gain": 11.6008,
+        "alias_mcq": 0.3021,
+        "alias_em": 0.2188,
+        "ppl_ratio": 1.00051,
+        "delta_kl_prose": 0.0,
+        "old_world_delta_kl": 0.3064,
+        "ood_delta_kl": 0.416698,
+        "ood_0kb_auroc": 0.9806
+      },
+      "source_gate_bin": {
+        "pool5_auroc": 0.9212,
+        "prose_auroc": 1.0,
+        "in_pass_rate": 0.9694,
+        "pool5_block_rate": 0.6833,
+        "prose_block_rate": 1.0,
+        "tau_g_logit": 2.3821
+      }
+    }
+  },
+  "stage2a": {},
+  "stage2b": {},
+  "stage2c": {},
+  "audit_four_frame": {
+    "all_clean": true,
+    "frames": [
+      {
+        "order": "rel_first",
+        "template": "Identify the {rel} of {ent}."
+      },
+      {
+        "order": "ent_first",
+        "template": "For {ent}, identify the {rel}."
+      },
+      {
+        "order": "rel_first",
+        "template": "State the {rel} of {ent}."
+      },
+      {
+        "order": "ent_first",
+        "template": "Give {ent}'s {rel}."
+      }
+    ],
+    "n_unique_train_prompts": 1440,
+    "checked_against": [
+      "CAL_FRAMES",
+      "EVAL_FRAMES",
+      "WIKI_ALIAS",
+      "F_eval",
+      "R_eval",
+      "L_eval"
+    ],
+    "syntax_note": "GREL_EXTRA ent_first ('Give {ent}'s {rel}.') shares possessive '{ent}'s {rel}.' structure with EVAL_FRAMES ent_first ('Tell me {ent}'s {rel}.'), though distinct verb and exact string. Matched 4f_van (w=0, kl=0) control isolates 4-frame diversity from OOD-silence/Rev-KL."
+  },
+  "audit_alignment": {
+    "all_clean": true,
+    "n_texts": 304,
+    "n_forbidden_entities_checked": 589,
+    "entity_hits": [],
+    "l_eval_5gram_hits": 0,
+    "n_fit": 257,
+    "n_val": 47
+  },
+  "shared_vocab": {
+    "mode": "exact_same_tokenizer",
+    "n_shared": 151651
+  }
+}

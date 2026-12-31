@@ -1,6 +1,6 @@
 # Reports Index
 
-Canonical mapping from each experiment (`exp01`–`exp22`, `redteam`, `screen`) to its report / JSON path(s). Archived historical, intermediate, and superseded files live in [`reports/archive/`](archive/).
+Canonical mapping from each experiment (`exp01`–`exp24`, `redteam`, `screen`) to its report / JSON path(s). Archived historical, intermediate, and superseded files live in [`reports/archive/`](archive/).
 
 | Experiment | Canonical Path(s) | Status |
 |---|---|---|
@@ -28,9 +28,10 @@ Canonical mapping from each experiment (`exp01`–`exp22`, `redteam`, `screen`) 
 | `exp17b` | `reports/exp17b_comparison_summary.md`, `reports/exp17b_neon_review.md`, `reports/exp17b_baselines_{llama32_1b,qwen25_05b,qwen25_1p5b}.json`, `reports/exp17b_fixed_bus_1pass.json`, `reports/exp17b_llama32_1b_cf.json` | Active |
 | `exp17c` | `reports/exp17c_summary.md`, `reports/exp17c_neon_review.md`, `reports/exp17c_fair_{llama32_1b,qwen25_05b,qwen25_1p5b}.json` | Active |
 | `exp18` | `reports/exp18_handoff.md`, `reports/exp18_counterfact_qwen25_05b.json`, `reports/exp18_mquake_qwen25_05b.json` | Active |
-| `exp20` | `reports/exp20_capacity_ceiling_n3k_lr_rank_qwen25_05b.json` | Active |
+| `exp20` | `reports/exp20_capacity_ceiling_n3k_lr_rank_qwen25_05b.json`, `reports/exp20_capacity_ceiling_n16k_ep20_qwen25_05b.json`, `reports/exp20_capacity_ceiling_width_scale_qwen25_1p5b.json` | Active |
 | `exp21` | `reports/exp21_phase1_atlas_summary.md`, `reports/exp21_handoff.md`, `reports/exp21_phase1_atlas_{llama_3p2_1b_instruct,qwen2p5_0p5b_instruct,qwen2p5_1p5b_instruct,qwen2p5_3b_instruct,smollm2_1p7b_instruct}.json` | Active |
 | `exp22` | `reports/exp22_4frame_{qwen05b,qwen05b_bonus,qwen15b,sharding}.json`, `reports/exp22_phase1_{qwen05b,diag_qwen05b}.json`; smoke run in `reports/archive/exp22_smoke_qwen05b.json` | Active |
+| `exp24` | `docs/16_lab_report_10_cross_model_transfer.md`, `reports/exp24_hybrid_{qwen05b_to_15b,qwen05b_to_3b,qwen15b_to_llama32_1b,qwen15b_to_smollm2_1p7b}_s*.json`, `reports/exp24_phase0_qwen05b_late_mid_s7_cpu_v2.json`, `reports/figures/exp24_cross_model_transfer.png` | Active |
 | `redteam` | `reports/redteam_falsification_{qwen25_05b,smollm2_1p7b}.json` | Active |
 | Early summary | `reports/archive/FINAL_REPORT.md` | Archived (pre-exp17) |
 

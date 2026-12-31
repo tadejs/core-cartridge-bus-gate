@@ -422,6 +422,7 @@ def load_model_and_tokenizer(
     num_threads: int = 12,
     device: str = "auto",
     device_map: str | dict | None = None,
+    attn_implementation: str = "eager",
 ) -> Tuple[Any, Any]:
     """Load a HuggingFace CausalLM on GPU(s) (when available) or CPU with deterministic eval settings.
 
@@ -459,7 +460,7 @@ def load_model_and_tokenizer(
             model_id,
             dtype=torch_dtype,
             low_cpu_mem_usage=True,
-            attn_implementation="eager",
+            attn_implementation=str(attn_implementation),
             device_map=use_device_map,
             max_memory=max_memory,
         )
@@ -468,7 +469,7 @@ def load_model_and_tokenizer(
             model_id,
             dtype=torch_dtype,
             low_cpu_mem_usage=True,
-            attn_implementation="eager",
+            attn_implementation=str(attn_implementation),
             device_map=use_device_map,
         )
     else:
@@ -486,7 +487,7 @@ def load_model_and_tokenizer(
             model_id,
             dtype=torch_dtype,
             low_cpu_mem_usage=True,
-            attn_implementation="eager",
+            attn_implementation=str(attn_implementation),
         )
         if target_device == "xla":
             xla_dev = _try_get_xla_device()

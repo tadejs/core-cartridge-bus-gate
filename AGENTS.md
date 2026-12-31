@@ -14,6 +14,7 @@ Read [docs/STATUS.md](docs/STATUS.md) (handoff state) and [docs/README.md](docs/
 ## `ccbg/` Module Map
 - `ccbg/__init__.py` — Public CCBG package exports.
 - `ccbg/__main__.py` — `python3 -m ccbg` entrypoint.
+- `ccbg/alignment.py` — Cross-model & cross-tokenizer linear/unembedding alignment and zero-shot gate/sidecar transfer (exp24).
 - `ccbg/atlas.py` — Activation Atlas diagnostics (Core vs. DB vs. Conflict vs. Language).
 - `ccbg/baselines.py` — Re-export facade over `baselines_common.py`, `baselines_adapters.py` (LoRA/MEMIT/AlphaEdit + CCBG gate), and `baselines_rag.py` (BM25/Dense/RAG counterfactual gate).
 - `ccbg/benchmarks.py` — Zero-overlap synthetic benchmarks and multi-token exact scoring.
@@ -31,6 +32,7 @@ Read [docs/STATUS.md](docs/STATUS.md) (handoff state) and [docs/README.md](docs/
 - `ccbg/realworld_benchmarks.py` — Leak-free CounterFact & MQuAKE-CF loaders (exp18).
 - `ccbg/recipes.py` — Single source of truth for cartridge training hyperparameters (`ccbg recipe diff`).
 - `ccbg/sharding.py` — Multi-cartridge sharded routing, subspace interference, and single-fact revocation.
+- `ccbg/sidecar.py` — Reversible parallel & hybrid SwiGLU residual sidecars (`mask_pos0=True`, `restore_diff == 0.0`) (exp24).
 - `ccbg/splice.py` — Battery B spliced backbone, two-axis multiplicative uncertainty, and `CoT-BUS`.
 - `ccbg/tap_gate.py` — Unpinned, strictly causal 1-pass `DecoupledTapGate` (`l_key < l_rel <= min(L_write)`).
 
