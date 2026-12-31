@@ -763,6 +763,7 @@ def build_value_masked_kl_mlp_db(
     min_steps: int = 0,
     cosine_lr: bool = False,
     warmup_frac: float = 0.0,
+    gate_active_last_k: Optional[int] = None,
     lr_min_frac: float = 0.10,
     micro_batch_size: int = 0,
 ) -> DBCartridge:
@@ -1022,6 +1023,7 @@ def build_value_masked_kl_mlp_db(
             params.extend([A, B])
 
     record_null_deltas = False
+    active_token_mask: Optional[torch.Tensor] = None
     null_delta_buf: Dict[Tuple[int, str], torch.Tensor] = {}
     handles = []
     for li in layers_sorted:
@@ -1050,6 +1052,8 @@ def build_value_masked_kl_mlp_db(
                 delta = ((x @ A_p.T) @ B_p.T) * sc
                 if P_out is not None:
                     delta = delta - (delta @ P_out) @ P_out.T
+                if active_token_mask is not None and active_token_mask.shape[:2] == delta.shape[:2]:
+                    delta = delta * active_token_mask.to(device=delta.device, dtype=delta.dtype).unsqueeze(-1)
                 if record_null_deltas:
                     null_delta_buf[key] = delta
                 return out + delta.to(out.dtype)
@@ -1168,8 +1172,22 @@ def build_value_masked_kl_mlp_db(
                         if n_val > max_val_toks:
                             max_val_toks = n_val
 
+                    if gate_active_last_k is not None:
+                        am_gate = torch.zeros((len(mb), max_len), dtype=torch.float32)
+                        k_tail = max(1, int(gate_active_last_k))
+                        for bi, (s, lb) in enumerate(mb):
+                            n_val = sum(1 for v in lb if v != -100)
+                            prompt_end = max(0, max_len - n_val)
+                            am_gate[bi, max(0, prompt_end - k_tail) :] = 1.0
+                        active_token_mask = am_gate.to(dev)
+                    else:
+                        active_token_mask = None
+
                     keep_ce = min(max_len - 1, max_val_toks + 1)
-                    logits_tail = _forward_logits_tail(in_ids.to(dev), amask.to(dev), keep_ce + 1)[:, :-1, :]
+                    try:
+                        logits_tail = _forward_logits_tail(in_ids.to(dev), amask.to(dev), keep_ce + 1)[:, :-1, :]
+                    finally:
+                        active_token_mask = None
                     logits_dev = logits_tail.device
                     ce_mb = F.cross_entropy(
                         logits_tail.reshape(-1, logits_tail.shape[-1]),

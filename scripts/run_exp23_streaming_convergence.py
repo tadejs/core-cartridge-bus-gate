@@ -738,12 +738,14 @@ class StreamingGatedCartridge:
         mode: Literal["core", "ungated", "gated"] = "gated",
         ingress_gate: Optional[PreBandIngressGate] = None,
         key_bank: Optional[StreamingKeyBank] = None,
+        binary_gate: bool = False,
     ) -> None:
         self.model = model
         self.cartridge = cartridge
         self.mode = mode
         self.ingress_gate = ingress_gate
         self.key_bank = key_bank
+        self.binary_gate = bool(binary_gate)
         self._handles: List[Any] = []
         self._state: Dict[str, torch.Tensor] = {}
         self.current_valid_mask: Optional[torch.Tensor] = None
@@ -895,11 +897,14 @@ class StreamingGatedCartridge:
             g = self._state.get("g_rel")
             p = self._state.get("p_key")
             if g is not None and p is not None:
-                gam = g.to(device=p.device, dtype=torch.float32) * p.float()
+                if self.binary_gate:
+                    gam = ((g.to(device=p.device, dtype=torch.float32) >= 0.5) & (p.float() >= 0.5)).float()
+                else:
+                    gam = g.to(device=p.device, dtype=torch.float32) * p.float()
             elif g is not None:
-                gam = g.float()
+                gam = (g.float() >= 0.5).float() if self.binary_gate else g.float()
             elif p is not None:
-                gam = p.float()
+                gam = (p.float() >= 0.5).float() if self.binary_gate else p.float()
             else:
                 gam = a.new_ones(a.shape[:-1], dtype=torch.float32)
             self._state["gamma"] = gam
@@ -1497,6 +1502,7 @@ def evaluate_arm(
     seq_buckets: Tuple[int, ...] = (64, 128, 256),
     xla_static: bool = False,
     eval_greedy: bool = True,
+    binary_gate: bool = False,
 ) -> Dict[str, Any]:
     """Evaluate a single arm across STREAM_PROSE, STREAM_2STORED, STREAM_MIXED, and isolated/provenance controls."""
     t_start = time.monotonic()
@@ -1520,6 +1526,7 @@ def evaluate_arm(
         mode=mode,
         ingress_gate=ingress_gate,
         key_bank=key_bank,
+        binary_gate=binary_gate,
     )
 
     restore_gamma0_diff = 0.0
