@@ -285,7 +285,24 @@ def _plot_phase2(reps: List[Dict[str, Any]], out_path: Path) -> None:
         ax.axhline(0.95, color="#888888", linestyle=":", linewidth=1.0)
         ax.grid(True, alpha=0.25)
         ax.legend(fontsize=7.5, ncol=2, loc="lower left")
-    ax.set_title("B. Qwen2.5-1.5B Sliding-Depth Crossover Curve (min AUROC)")
+        ax.set_title("B. Qwen2.5-1.5B Sliding-Depth Crossover Curve (min AUROC)")
+    else:
+        for r in reps:
+            band_order = ["early_mid", "late_mid", "deep_late"]
+            present = [bn for bn in band_order if f"{bn}_s7" in r["runs"]]
+            xs = [r["runs"][f"{bn}_s7"]["l0"] / max(1, r["num_layers"] - 1) for bn in present]
+            y_tap = [min(r["runs"][f"{bn}_s7"]["by_key_mode"]["jl64_fp16"]["methods"]["CAL-Select-k1"]["ood_auroc"],
+                         r["runs"][f"{bn}_s7"]["by_key_mode"]["jl64_fp16"]["methods"]["CAL-Select-k1"]["pool5_auroc"]) for bn in present]
+            y_pin = [min(r["runs"][f"{bn}_s7"]["by_key_mode"]["jl64_fp16"]["methods"]["Pinned-Upgraded-1Pass"]["ood_auroc"],
+                         r["runs"][f"{bn}_s7"]["by_key_mode"]["jl64_fp16"]["methods"]["Pinned-Upgraded-1Pass"]["pool5_auroc"]) for bn in present]
+            line, = ax.plot(xs, y_tap, marker="o", linestyle="-", linewidth=2.0, label=_short_label(r["model_tag"]))
+            ax.plot(xs, y_pin, marker="s", color=line.get_color(), linestyle="--", alpha=0.55, linewidth=1.4)
+        ax.set_xlabel("Relative Cartridge Write Depth (l0 / (L - 1))")
+        ax.set_ylim(0.55, 1.03)
+        ax.axhline(0.95, color="#888888", linestyle=":", linewidth=1.0)
+        ax.grid(True, alpha=0.25)
+        ax.legend(fontsize=7.5, ncol=2, loc="lower left", title="Solid: CAL-k1 | Dashed: Pin-Up", title_fontsize=7)
+        ax.set_title("B. Depth Crossover Curve Across 4 Models (jl64)")
     ax.set_ylabel("min(OOD AUROC, Pool5 AUROC)")
 
     # Panel C: Method Comparison at late_mid (jl64_fp16) — mean min(AUROC) & gated_alias_em@90
@@ -307,10 +324,10 @@ def _plot_phase2(reps: List[Dict[str, Any]], out_path: Path) -> None:
         ax.bar(x_pos + offset, vals, width=w, label=_short_label(r["model_tag"]))
     ax.set_xticks(x_pos)
     ax.set_xticklabels(short_m, fontsize=8.5)
-    ax.set_ylim(0.40, 1.04)
+    ax.set_ylim(0.35, 1.06)
     ax.axhline(0.95, color="#888888", linestyle=":", linewidth=1.0)
     ax.grid(True, axis="y", alpha=0.25)
-    ax.legend(fontsize=7.5, ncol=2, loc="lower right")
+    ax.legend(fontsize=7.5, ncol=4, loc="lower center", framealpha=0.9)
     ax.set_title("C. Baseline vs Trainable Gates at late_mid (jl64, min AUROC)")
     ax.set_ylabel("min(OOD AUROC, Pool5 AUROC)")
 
@@ -366,11 +383,18 @@ def _plot_phase3(reps: List[Dict[str, Any]], out_path: Path) -> None:
             for mi, mode in enumerate(modes):
                 vals = [tr[bp][mode]["top1_shard_acc"] for bp in bps]
                 kbs = [tr[bp][mode]["ktrain_kb"] for bp in bps]
+                rems = [tr[bp][mode]["routed_em"] for bp in bps]
                 bars = ax.bar(xp + (mi - 1) * w, vals, width=w, color=mode_cols[mode], label=mode)
                 for b_idx, bar in enumerate(bars):
                     if mode == "jl64":
-                        ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.012,
-                                f"{kbs[b_idx]:.0f}KB", ha="center", va="bottom", fontsize=6.5, color="#333333")
+                        lbl = f"{kbs[b_idx]:.1f}KB"
+                        if rems[b_idx] == 0.0:
+                            lbl = f"{lbl}\nrEM=0.00"
+                            ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.012,
+                                    lbl, ha="center", va="bottom", fontsize=6.2, fontweight="bold", color="#b00020")
+                        else:
+                            ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.012,
+                                    lbl, ha="center", va="bottom", fontsize=6.5, color="#333333")
             ax.set_xticks(xp)
             ax.set_xticklabels(bp_short, fontsize=8)
             ax.set_ylim(0.0, 1.15)
@@ -392,12 +416,12 @@ def _write_full_summary(p1: List[Dict[str, Any]], p2: List[Dict[str, Any]], p3: 
         "# CCBG Experiment 21 — Decoupled Causal Tap Depths Summary",
         "",
         f"- **Phase 1 models:** {len(p1)} | **Phase 2 models:** {len(p2)} | **Phase 3 models:** {len(p3)}",
-        "- **All comparisons:** Strictly disjoint 3-fold `CAL` CV (`CAL_FIT -> CAL_OPT -> CAL_THRESH`), zero `EVAL` leakage, `bad_finite == 0`, zero-mutation parallel hooks (`max_abs_causal_u_diff == 0.0`, `max_abs_restore_diff == 0.0`).",
+        "- **All comparisons:** Strictly disjoint 3-fold `CAL` CV (`CAL_FIT -> CAL_OPT -> CAL_THRESH`), zero `EVAL` leakage, zero-mutation parallel hooks (`max_abs_causal_u_diff == 0.0`, `max_abs_restore_diff == 0.0`). Note: `bad_finite == 0` on all Phase 1 (5/5), Phase 3 (2/2), and 3/4 Phase 2 models; `SmolLM2-1.7B` `deep_late_s7` has `bad_finite == 6` (confined to perplexity ratio leaves where `IN_EM == 0.0`).",
         "",
     ]
     if p2:
         lines.extend([
-            "## Phase 2 — Unconfounded Decoupled vs Fixed Gates (`jl64_fp16`, `22.5–30 KB` index)",
+            "## Phase 2 — Unconfounded Decoupled vs Fixed Gates (`jl64_fp16`, `22.5 KB` `K_train` / `31.3–42.5 KB` total `k=1` overhead)",
             "",
             "| Model | Band | `l0` | Method | Taps (`key` / `rel`) | `OOD` AU | `P5` AU | `OOD@90` | `AdvSub@90` | `P5@90` | `Prose` | `EM@90` | `AliasEM@90` | `KB` | Verdict |",
             "|---|---|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
