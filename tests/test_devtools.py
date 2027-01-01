@@ -189,26 +189,33 @@ def test_parse_pueue_status_variants():
     assert queue._runtime(st[2], st[3]) == "10h47m"  # noqa: SLF001
 
 
-def test_queue_add_builds_guarded_command(monkeypatch, tmp_path):
-    (tmp_path / "scripts").mkdir()
-    (tmp_path / "scripts" / "gpu1_pueue_run.sh").write_text("#!/bin/bash\n")
+def test_queue_add_delegates_to_pq(monkeypatch, tmp_path):
     calls = []
 
     class R:
         def __init__(self, out):
             self.stdout, self.returncode, self.stderr = out, 0, ""
 
-    def fake(*args, check=True):
+    def fake_pq(*args, check=True):
         calls.append(args)
-        return R("41\n") if args[0] == "add" else R(json.dumps({"groups": {"gpub": {"status": "Paused"}}, "tasks": {}}))
+        return R("Enqueued task 41\n")
 
-    monkeypatch.setattr(queue, "_pueue", fake)
+    monkeypatch.setattr(queue, "_pq", fake_pq)
     monkeypatch.setattr(queue, "repo_root", lambda: tmp_path)
-    tid = queue.queue_add(["--", "echo", "hi"], label="demo", quiet=True)
+    monkeypatch.setattr(queue, "default_hf_env", lambda: {"HF_HOME": "/hf"})
+    tid = queue.queue_add(["--", "echo", "hi"], label="demo", after=(7,), quiet=True)
     assert tid == 41
-    add = calls[0]
-    assert add[:6] == ("add", "-p", "-g", "gpub", "-w", str(tmp_path))
-    assert add[-1].startswith("bash scripts/gpu1_pueue_run.sh echo hi")
+    assert calls[0] == ("gpu", "--cwd", str(tmp_path), "-l", "demo", "-a", "7", "--", "env", "HF_HOME=/hf", "echo", "hi")
+
+    calls.clear()
+    tid = queue.queue_add(["--", "echo", "cpu"], group="cpu", quiet=True)
+    assert tid == 41
+    assert calls[0] == ("cpu", "--cwd", str(tmp_path), "--", "env", "HF_HOME=/hf", "echo", "cpu")
+
+    calls.clear()
+    tid = queue.queue_add(["--", "echo", "ng"], guard=False, quiet=True)
+    assert tid == 41
+    assert "--no-guard" in calls[0]
 
 
 # ---------------------------------------------------------------- status / context pack / bib / cli

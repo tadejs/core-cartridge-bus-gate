@@ -100,6 +100,7 @@ Before any multi-run sweep:
    - Axis-2 ungated AUROCs logged alongside gated AUROCs to separate ingress vs. egress failures.
 
 3. **Run it mechanically:** `python3 -m ccbg smoke scripts/<exp>.py --require-key <metric>` (auto-adds `--smoke`;
-   checks exit code, NaN/Inf, `restore_diff`, wall time, RSS). Then queue the sweep on GPU[1] with
-   `python3 -m ccbg queue add -l <label> -- python scripts/<exp>.py ...` and wait with `python3 -m ccbg queue wait <id>`.
+   checks exit code, NaN/Inf, `restore_diff`, wall time, RSS). Then queue the sweep locally with
+   `pq gpu -l <label> -- env HF_HOME=/mnt/storage/tadej/reasoning-core-cache/hf .venv/bin/python -u scripts/<exp>.py ...`
+   and wait with `pq wait <id> --tail 40` (per the global `compute-pueue` skill).
    The process rules are in the `ccbg-experiment-protocol` skill.

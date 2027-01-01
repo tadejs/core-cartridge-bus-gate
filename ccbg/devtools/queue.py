@@ -1,9 +1,9 @@
-"""`ccbg queue add|ls|wait|log` — one GPU queue for every session, and blocking waits.
+"""`ccbg queue add|ls|wait|log` — thin repo wrapper over `pq` and Pueue.
 
-All local GPU work goes through pueue group `gpub` (parallel=1) wrapped in
-`scripts/gpu1_pueue_run.sh` (pins HIP_VISIBLE_DEVICES=1, waits for GPU[1] to be idle).
-That serialises jobs across *all* agent conversations, which prevents the dual-GPU reboots and
-VRAM collisions seen in the retrospective.
+Local GPU/CPU jobs are delegated to `pq gpu` (group `gpus`, parallel=2, per-GPU `flock` +
+idle guard + `systemd-run` MemoryMax) and `pq cpu` (group `cpu`, GPUs hidden). `ccbg queue`
+adds reasoning-core ergonomics on top: `.venv` python resolution, bulk-storage `HF_HOME`/`TMPDIR`,
+smoke-test notices, repo-scoped `queue ls`, and compact result-JSON summaries in `queue wait`.
 
 `ccbg queue wait <id>` blocks in the shell (cheap) and prints ONE compact summary at the end
 (status, runtime, last log lines, result-JSON headline metrics). Agents should run it as a single
@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -21,16 +22,49 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from ._common import find_pueue, find_python, fmt_duration, main_repo_root, repo_root, tail_text
+from ._common import default_hf_env, find_pueue, find_python, fmt_duration, main_repo_root, repo_root, tail_text
 
-GPU_GROUP = "gpub"
+GPU_GROUP = "gpus"
 CPU_GROUP = "cpu"
-GPU_WRAPPER = "scripts/gpu1_pueue_run.sh"
 RESULT_JSON_RE = re.compile(r"((?:/[\w.-]+)+\.json|(?:reports|results)/[\w./-]+\.json)")
+TASK_ID_RE = re.compile(r"\b(?:id|task)\s*[:=#]?\s*(\d+)\b", re.IGNORECASE)
 
 
 class PueueError(RuntimeError):
     pass
+
+
+def find_pq() -> Optional[str]:
+    found = shutil.which("pq")
+    if found:
+        return found
+    for candidate in (Path.home() / ".local/bin/pq", Path.home() / "bin/pq"):
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+def _pq(*args: str, check: bool = True) -> subprocess.CompletedProcess:
+    exe = find_pq()
+    if not exe:
+        raise PueueError("pq not found (looked in PATH, ~/.local/bin/pq)")
+    res = subprocess.run([exe, *args], text=True, capture_output=True, check=False, timeout=60)
+    if check and res.returncode != 0:
+        raise PueueError(f"pq {' '.join(args)} failed: {res.stderr.strip() or res.stdout.strip()}")
+    return res
+
+
+def _parse_task_id(output: str) -> int:
+    text = output.strip()
+    if text.isdigit():
+        return int(text)
+    m = TASK_ID_RE.search(text)
+    if m:
+        return int(m.group(1))
+    nums = re.findall(r"\b(\d+)\b", text)
+    if nums:
+        return int(nums[-1])
+    raise PueueError(f"could not parse task id from output: {text!r}")
 
 
 def _pueue(*args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -103,18 +137,31 @@ def queue_add(
         if "/.venv" in py:
             notes.append(f"[queue] using {py} instead of bare `{cmd[0]}`")
             cmd[0] = py
-    if group == GPU_GROUP and guard:
-        cmd = ["bash", GPU_WRAPPER, *cmd]
     workdir = cwd or repo_root()
-    if group == GPU_GROUP and guard and not (workdir / GPU_WRAPPER).exists():
-        raise SystemExit(f"{GPU_WRAPPER} not found under {workdir}")
-    args = ["add", "-p", "-g", group, "-w", str(workdir)]
-    if label:
-        args += ["-l", label]
-    for a in after:
-        args += ["-a", str(a)]
-    args += ["--", " ".join(shlex.quote(c) for c in cmd)]
-    task_id = int(_pueue(*args).stdout.strip().split()[-1])
+    env_pairs = [f"{k}={v}" for k, v in default_hf_env().items()]
+    if env_pairs:
+        cmd = ["env", *env_pairs, *cmd]
+
+    if group in (GPU_GROUP, CPU_GROUP):
+        sub = "cpu" if group == CPU_GROUP else "gpu"
+        args = [sub, "--cwd", str(workdir)]
+        if label:
+            args += ["-l", label]
+        for a in after:
+            args += ["-a", str(a)]
+        if sub == "gpu" and not guard:
+            args.append("--no-guard")
+        args += ["--", *cmd]
+        task_id = _parse_task_id(_pq(*args).stdout)
+    else:
+        args = ["add", "-p", "-g", group, "-w", str(workdir)]
+        if label:
+            args += ["-l", label]
+        for a in after:
+            args += ["-a", str(a)]
+        args += ["--", " ".join(shlex.quote(c) for c in cmd)]
+        task_id = _parse_task_id(_pueue(*args).stdout)
+
     if not quiet:
         for n in notes:
             print(n)
@@ -153,6 +200,7 @@ def queue_ls(show_all: bool = False, n: int = 15) -> str:
         s = state if state != "Done" else f"Done:{result}"
         cmd = t.get("command", "")
         cmd = re.sub(r"^bash scripts/gpu1_pueue_run\.sh\s+", "[gpu1] ", cmd)
+        cmd = re.sub(r"^\S*pq\.py\s+_exec\s+.*?--\s+", "[pq] ", cmd)
         cmd = re.sub(r"\S*/\.venv(-rocm)?/bin/python\s+(-u\s+)?", "py ", cmd)
         lab = t.get("label") or ""
         lines.append(f"{t['id']:>4} {t.get('group', ''):<7} {s:<22} {_runtime(start, end):>8}  {lab + ': ' if lab else ''}{cmd[:90]}")

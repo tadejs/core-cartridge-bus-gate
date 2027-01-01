@@ -18,7 +18,7 @@ Run all project commands through the single `ccbg` entrypoint (`python3 -m ccbg`
   ```bash
   python3 -m ccbg gcp <subcommand>
   ```
-- **ML commands (`atlas`, `diagnose`, `compile-db`, `query`, `swap`)**: Use `.venv-rocm/bin/python -m ccbg ...` (`.venv/bin/ccbg` currently has a broken `torch` install).
+- **ML commands (`atlas`, `diagnose`, `compile-db`, `query`, `swap`)**: Use `.venv/bin/python -m ccbg ...` (the single canonical ROCm venv; currently symlinked to `/mnt/storage/tadej/reasoning-core-cache/venv-rocm` until active/queued `.venv-rocm` jobs finish and it is renamed to `venv`). **Do not run plain `uv sync`**, as `pyproject.toml` lists unpinned `torch>=2.4.0` and `uv sync` would overwrite the ROCm wheel with PyPI CUDA wheels.
 - **Compatibility shim**: `python3 scripts/gcp_launch.py <subcommand>` delegates to `ccbg.gcp.main()`.
 
 ## 2. Command Tree
@@ -76,8 +76,8 @@ Related devtools (same entrypoint, see the `ccbg-experiment-protocol` skill): `s
    The notes are warnings only; nothing is refused.
 2. **Backend decision rule:** GPU (L4) for training, hook-heavy eval and anything with variable
    sequence lengths; CPU VMs only for short CPU-bound jobs (< 45 min, no training); TPU only for
-   fixed-shape code that has been smoke-tested on TPU. Local GPU[1] via `ccbg queue` is free and
-   usually the best choice when the queue is short.
+   fixed-shape code that has been smoke-tested on TPU. Local GPUs via `pq gpu` (global `compute-pueue`
+   skill) are free and usually the best choice when the queue is short.
 3. **Launch detached and wait with one blocking call:**
    ```bash
    python3 -m ccbg gcp run ... --no-wait            # prints run_id

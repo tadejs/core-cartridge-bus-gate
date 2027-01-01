@@ -16,7 +16,7 @@ for 65%. Most reruns came from bugs a 1-batch smoke test would catch, and from r
 that ran *after* sweeps instead of before. These rules exist to stop that.
 
 All tools below are stdlib-only `ccbg` subcommands; run them with system `python3 -m ccbg ...`
-(no torch import). ML scripts themselves run with `.venv-rocm/bin/python` (the tools pick it automatically).
+(no torch import). ML scripts themselves run with `.venv/bin/python` (the tools pick it automatically). **Do not run plain `uv sync`**, as it can overwrite ROCm `torch` with PyPI CUDA wheels.
 
 ## 1. Session hygiene (biggest lever)
 
@@ -57,12 +57,12 @@ design → red-team the protocol → smoke → cheap pilot → full sweep → sh
 3. **Implement**, then `python3 -m ccbg recipe diff scripts/<exp>.py`. Every deviation from the
    canonical recipe must be intentional and recorded as an override.
 4. **Smoke** (advisory, never blocks): `python3 -m ccbg smoke scripts/<exp>.py [-- reduced args]`
-   (`--cpu` for a CPU check; `--gpu1` only when `ccbg queue ls` shows GPU1 idle). Every new
+   (`--cpu` for a CPU check; `--gpu1` only when `pq status` shows GPU[1] idle). Every new
    script should have a `--smoke` flag that exercises **all** arms/eval branches on 1 batch.
    Use the reported wall time and RSS to size the full run.
 5. **Cheap pilot first**: ~100 steps × 1 seed, with the matched control, on real data. Scale only
    what survives. The exp22 result (4-frame training beats norm-silence) came from this kind of pilot.
-6. **Full sweep**: local GPU → `python3 -m ccbg queue add -l <label> -- python scripts/<exp>.py ...`;
+6. **Full sweep**: local GPU → `pq gpu -l <label> -- env HF_HOME=/mnt/storage/tadej/reasoning-core-cache/hf .venv/bin/python -u scripts/<exp>.py ...` (see global `compute-pueue` skill);
    cloud → `python3 -m ccbg gcp run ... --preflight-only` first, then launch with `--no-wait`.
    Checkpoint per arm/model so a TTL hit or preemption loses at most one arm.
 7. **Result audit** (short): ≥3 seeds or an explicit single-seed caveat, exact tests for small n,
@@ -71,7 +71,7 @@ design → red-team the protocol → smoke → cheap pilot → full sweep → sh
 
 ## 3. Waiting on long jobs (never poll from the agent)
 
-- Local: `python3 -m ccbg queue wait <id>`. Cloud: `python3 -m ccbg watch gcp:<run_id> --pull`.
+- Local: `pq wait <id> --tail 40` (per global `compute-pueue` skill). Cloud: `python3 -m ccbg watch gcp:<run_id> --pull`.
   Any PID: `python3 -m ccbg watch pid:<pid> --log <file>`.
 - Run it as **one** `run_command` with `WaitMsBeforeAsync=500` and `NotificationTimeoutSeconds` set to
   the expected runtime plus margin, then end the turn. You get woken once, with a compact summary
@@ -80,13 +80,15 @@ design → red-team the protocol → smoke → cheap pilot → full sweep → sh
   `rocm-smi` polling to watch jobs. Each wakeup re-sends the whole context. In the retrospective,
   15–30-minute timers at 200–400k context burned millions of tokens while saying "still running".
 - If a heartbeat is truly needed (overnight `/goal`), make it a tiny separate conversation on a
-  light model that only runs `ccbg queue ls` / `ccbg status --auto-only`.
-- `ccbg queue add`/`wait` warn when the pueue group is **paused** (a queued task would never start).
+  light model that only runs `pq status` / `ccbg status --auto-only`.
+- Both `pq` and `ccbg queue` warn when a pueue group is **paused** (a queued task would never start).
 
 ## 4. GPU & cloud rules
 
-- GPU[1] only, always through `ccbg queue` (pueue group `gpub`, parallel 1, guard script).
-  Never launch directly on a GPU from two conversations; never use GPU[0] (display).
+- Use the global `pq` wrapper (`compute-pueue` skill): both GPUs are pooled in `gpus` (`parallel=2`,
+  per-GPU `flock` + idle guard + `systemd-run` MemoryMax). Use `.venv/bin/python` and set
+  `HF_HOME=/mnt/storage/tadej/reasoning-core-cache/hf` (and `TMPDIR=.../tmp`). Never launch directly
+  on a GPU outside `pq`.
 - No bfloat16 on ROCm gfx1030.
 - Cloud: GPU (L4) for training/hook-heavy work; no long fp32 training on CPU VMs; avoid TPU/XLA for
   variable-length PyTorch hook code. Pass `--hf-model` for every model; keep data the job needs
@@ -120,7 +122,7 @@ design → red-team the protocol → smoke → cheap pilot → full sweep → sh
 | Code map / one symbol | `python3 -m ccbg context-pack [--symbol NAME]` |
 | Canonical hyper-params / drift | `python3 -m ccbg recipe show` · `recipe diff scripts/x.py` |
 | Pre-flight a script | `python3 -m ccbg smoke scripts/x.py [-- args]` |
-| Queue GPU job / list / wait | `python3 -m ccbg queue add -l L -- python scripts/x.py ...` · `queue ls` · `queue wait ID` |
+| Queue GPU job / list / wait | `pq gpu -l L -- env HF_HOME=/mnt/storage/tadej/reasoning-core-cache/hf .venv/bin/python -u scripts/x.py ...` · `pq status` · `pq wait ID` |
 | Wait for cloud run | `python3 -m ccbg watch gcp:RUN --pull` |
 | Read results | `python3 -m ccbg results summary F.json` · `results compare A.json B.json` |
 | Verify citations | `python3 -m ccbg lint-bib` |

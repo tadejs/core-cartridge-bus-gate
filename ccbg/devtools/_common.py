@@ -46,7 +46,7 @@ def repo_root() -> Path:
 
 @lru_cache(maxsize=1)
 def main_repo_root() -> Path:
-    """The primary checkout (holds .venv-rocm etc.), even when running inside a git worktree."""
+    """The primary checkout (holds .venv etc.), even when running inside a git worktree."""
     common = _git("rev-parse", "--path-format=absolute", "--git-common-dir")
     if common:
         p = Path(common)
@@ -66,10 +66,10 @@ def git_dirty_count() -> int:
 
 
 def find_python(prefer_rocm: bool = True) -> str:
-    """Best interpreter for ML scripts: .venv-rocm (repo or main checkout), else .venv, else current."""
+    """Best interpreter for ML scripts: .venv (repo or main checkout), else legacy .venv-rocm, else current."""
     import sys
 
-    names = [".venv-rocm", ".venv"] if prefer_rocm else [".venv", ".venv-rocm"]
+    names = [".venv", ".venv-rocm"]
     for root in (repo_root(), main_repo_root()):
         for name in names:
             cand = root / name / "bin" / "python"
@@ -166,7 +166,7 @@ def fmt_duration(seconds: float) -> str:
 
 
 def default_hf_env() -> dict:
-    """Bulk-storage cache dirs used by scripts/gpu1_pueue_run.sh, when present and not already set."""
+    """Bulk-storage cache dirs for HF_HOME and TMPDIR, when present and not already set."""
     env = {}
     bulk = Path("/mnt/storage/tadej/reasoning-core-cache")
     if bulk.is_dir():

@@ -17,11 +17,11 @@ from ._common import find_python, main_repo_root, repo_root
 
 ENV_RULES = """\
 ## Environment rules
-- Python for ML/GPU work: `{py}` (system `python3` is fine for `ccbg gcp|queue|watch|status|results|recipe|smoke` itself).
-- Local GPU: GPU[1] only (GPU[0] drives the display). Queue every GPU job: `python3 -m ccbg queue add -l <label> -- python scripts/<exp>.py ...`
-  (pueue group `gpub`, wrapped by `scripts/gpu1_pueue_run.sh`; sets HIP_VISIBLE_DEVICES=1 and HF_HOME on bulk storage).
+- Python for ML/GPU work: `{py}` (system `python3` is fine for `ccbg gcp|watch|status|results|recipe|smoke` itself).
+- Local GPUs: use global `pq` (`compute-pueue` skill; pooled `gpus`, `parallel=2`, per-GPU `flock` + idle guard):
+  `pq gpu -l <label> -- env HF_HOME=/mnt/storage/tadej/reasoning-core-cache/hf .venv/bin/python -u scripts/<exp>.py ...`.
 - Never use bfloat16 on ROCm gfx1030; use float32 (float16 only where validated).
-- Wait for jobs with `python3 -m ccbg queue wait <id>` / `python3 -m ccbg watch gcp:<run_id>` (one blocking call, no polling).
+- Wait for jobs with `pq wait <id> --tail 40` / `python3 -m ccbg watch gcp:<run_id>` (one blocking call, no polling).
 - Smoke-test before long runs: `python3 -m ccbg smoke scripts/<exp>.py [-- reduced args]`.
 - Hyper-parameters: `ccbg.recipes` (`python3 -m ccbg recipe show canonical`); check drift with `python3 -m ccbg recipe diff <script>`.
 - Results: `python3 -m ccbg results summary reports/<file>.json` (never dump whole JSONs into context).
