@@ -38,7 +38,11 @@ This directory holds the theory, glossary, lab reports, and active research spec
 | `12` | [12_FUTURE_RESEARCH_DIRECTIONS.md](12_FUTURE_RESEARCH_DIRECTIONS.md) | CCBG roadmap (Tracks 1–6, incl. decoupled tap depths §6). |
 | `13` | [13_lab_report_07_transparent_abstention_bus.md](13_lab_report_07_transparent_abstention_bus.md) | Lab Report 07 (`exp15`): 1-Pass Gate + Non-Terminating Scoped Memory-Bus (6 models). |
 | `14` | [14_lab_report_08_decoupled_baselines.md](14_lab_report_08_decoupled_baselines.md) | Lab Report 08 (`exp16`): Decoupled baselines (`LoRA+Gate`, `MEMIT`, `AlphaEdit`, `RAG`). |
+| `15` | [15_lab_report_09_decoupled_causal_tap_depths.md](15_lab_report_09_decoupled_causal_tap_depths.md) | Lab Report 09 (`exp21`): Decoupled causal tap depths (`l_key < l_rel <= min(L_write)`). |
+| `16` | [16_exp25_profiling_and_transfer_handover.md](16_exp25_profiling_and_transfer_handover.md) | `exp25` reusable Phase 1 profiling protocol & Q4 2026 transfer handover spec. |
 | `16b` | [16_lab_report_10_cross_model_transfer.md](16_lab_report_10_cross_model_transfer.md) | Lab Report 10 (`exp24` v2.1): Cross-model & cross-tokenizer transfer sweep (`9/9` runs). |
+| `17` | [17_lab_report_10_exp25_transfer_validation.md](17_lab_report_10_exp25_transfer_validation.md) | Lab Report 10 (`exp25`): Transfer validation on `microsoft/Aion-1.0-Instruct-2.3B` (hybrid sliding/full). |
+| `18` | [18_gauge_covariant_causal_susceptibility_research_program.md](18_gauge_covariant_causal_susceptibility_research_program.md) | **Draft Research Program (GCST):** Physical theory of Transformer tap response, profiling invariants, and PhD-scale universal transferability plan. |
 | — | [exp22_ood_silence_design.md](exp22_ood_silence_design.md) | `exp22` OOD-silence / index-free provenance design. |
 | — | [exp22_experiment_suite_design.md](exp22_experiment_suite_design.md) | `exp22` 4-frame experiment suite design. |
 | — | [exp22_carbon_methodology_redteam.md](exp22_carbon_methodology_redteam.md) | `exp22` Carbon methodology red-team review. |

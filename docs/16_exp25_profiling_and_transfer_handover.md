@@ -1,6 +1,6 @@
 # Experiment 25 Handover — Reusable Tap Profiling Protocol & Recent Sub-8B Transfer Validation
 
-**Track:** `docs/12_FUTURE_RESEARCH_DIRECTIONS.md` §6 (Follow-up to `exp21` / [Lab Report 09](file:///home/tadej/.gemini/antigravity/worktrees/reasoning-core/decoupled_causal_tap_depths/docs/15_lab_report_09_decoupled_causal_tap_depths.md))  
+**Track:** `docs/12_FUTURE_RESEARCH_DIRECTIONS.md` §6 (Follow-up to `exp21` / [Lab Report 09](15_lab_report_09_decoupled_causal_tap_depths.md))  
 **Date:** 2026-12-31  
 **Status:** Ready to execute (handover specification; zero runs executed yet)  
 **Purpose:**
@@ -14,14 +14,14 @@
 This procedure profiles a frozen `AutoModelForCausalLM` across every layer `l ∈ {0, …, L−1}` before any cartridge training, using strictly disjoint 3-fold `CAL` CV (`CAL_FIT -> CAL_OPT -> CAL_THRESH`).
 
 ### 1.1 Runtime Contract (Unchanged Across All Models)
-Every selector (`CAL-Select`, `JointTapGate`, `DynamicDepthRouter-Margin`) compiles to the **same single-pass runtime** ([tap_gate.py](file:///home/tadej/.gemini/antigravity/worktrees/reasoning-core/decoupled_causal_tap_depths/ccbg/tap_gate.py)):
+Every selector (`CAL-Select`, `JointTapGate`, `DynamicDepthRouter-Margin`) compiles to the **same single-pass runtime** ([tap_gate.py](../ccbg/tap_gate.py)):
 - **Hook site:** Pre-MLP (`layer_mod.mlp` / `mlp_u`) read-only probe, strictly upstream of or coincident with the write band: `max(all taps) <= min(L_write)`.
 - **Preprocessing:** Tokenizer-exact `content_mask` (strips `"Question:"` / `"\nAnswer:"` wrappers, handles BOS and padding) + `ABTT-3` background removal + `jl64_fp16` key projection.
 - **Hard invariants:** `max_abs_causal_u_diff == 0.0`, `max_abs_restore_diff == 0.0`, `disjoint_cal_audit.all_clean == True`, and live KV-cache (`use_cache=True`) parity `1.000`.
 - **Practical default tap count:** **`k = 2–4`** (`JointTapGate-k2` for minimal index overhead, `DynamicDepthRouter-Margin` `k = 4` for zero-collapse robustness across all depths). In `exp21`, `k=4` already saturated at `0.984–0.997` `OOD` AUROC and `0.922–0.980` `Pool5` AUROC across all 11/11 `(model, band)` runs; `k=1` was the only brittle regime.
 
 ### 1.2 Diagnostic Metrics Collected per Layer `l`
-Implemented in [run_exp21_phase1_atlas.py](file:///home/tadej/.gemini/antigravity/worktrees/reasoning-core/decoupled_causal_tap_depths/scripts/run_exp21_phase1_atlas.py):
+Implemented in [run_exp21_phase1_atlas.py](../scripts/run_exp21_phase1_atlas.py):
 
 | Cluster | Metric | What It Diagnoses |
 |---|---|---|
@@ -39,6 +39,7 @@ Evaluate the late write region (`depth ∈ [0.65, 0.90]`) on the frozen Phase 1 
 |---|---|---|
 | `r_eff` preserved (`>= 0.70 × peak r_eff`), `Aniso <= 0.35`, `LocAcc(ab3) >= 0.90`, raw `ent_mean >= 0.90` | **`RANK_PRESERVING`** (like `Llama-3.2-1B`) | Pinned late will be healthy (`min AU >= 0.85`), **but decoupling `k=2–4` will still add a modest precision gain** (`l_key` early, `l_rel` mid/late where `dz` is low). |
 | `ABTT-3+cm − ent_mean >= 0.15` **and** (`r_eff < 0.60 × peak r_eff` **or** `LocAcc(ab3) < 0.75`) | **`COLLAPSE_WITH_SINKS`** (like `Qwen2.5-0.5B/1.5B/3B`) | Pinned late will degrade sharply (`min AU < 0.80`). **Unpinning + `k=2–4` multi-tap** will yield a large gain (`>= +0.10` `min(OOD, P5)` AUROC). |
+| *Boundary note (added post-`exp25` for future models)* | `LocAcc(ab3) ∈ [0.75, 0.80)` dead zone | Explicitly tie-break by `r_eff / peak` (`< 0.60` → `COLLAPSE_WITH_SINKS`, else `MIXED_MODERATE`) before running Phase 2. |
 | `ABTT-3+cm − ent_mean >= 0.15`, `r_eff` moderate (`0.50–0.70 × peak`), `LocAcc(ab3) >= 0.80` | **`MIXED_MODERATE`** (like `SmolLM2-1.7B`) | Single-tap discrete `CAL-Select-k1` may be brittle; **`JointTapGate-k2` / `DynamicDepthRouter-Margin` (`k=4`)** is predicted to outperform `k=1` and pinned late. |
 
 ---
@@ -146,7 +147,7 @@ HIP_VISIBLE_DEVICES=1 PYTHONPATH=. .venv-rocm/bin/python scripts/run_exp21_phase
    - Live KV-cache parity `1.000` (`24/24` prefill/decode)
 2. Compare Phase 2 actuals directly against `reports/exp25/phase1_prediction_memo.md` (**H1–H4 pass/fail table**).
 3. Produce a compact figure comparing `Aion-1.0-Instruct-2.3B` layerwise `r_eff`, `LocAcc`, `ABTT-3+cm`, and `ent_mean` (highlighting the 7 full-attention layers vs. 21 sliding-window layers!) alongside the Phase 2 `k=1` vs. `k=2` vs. `k=4` vs. `Pinned-Upgraded-1Pass` bars.
-4. Write `docs/17_lab_report_10_exp25_transfer_validation.md` and update §6 of [12_FUTURE_RESEARCH_DIRECTIONS.md](file:///home/tadej/.gemini/antigravity/worktrees/reasoning-core/decoupled_causal_tap_depths/docs/12_FUTURE_RESEARCH_DIRECTIONS.md).
+4. Write `docs/17_lab_report_10_exp25_transfer_validation.md` and update §6 of [12_FUTURE_RESEARCH_DIRECTIONS.md](12_FUTURE_RESEARCH_DIRECTIONS.md).
 5. Run a quick **Neon (`Gemini Neon (High)`)** red-team check on methodology, pre-registered prediction honesty, and numbers before marking `exp25` complete.
 
 ---
@@ -166,5 +167,5 @@ HIP_VISIBLE_DEVICES=1 PYTHONPATH=. .venv-rocm/bin/python scripts/run_exp21_phase
 ## 6. Optional Stretch Items (Keep Separate from Core `exp25`)
 Do **not** block core `exp25` on these, but if time permits:
 1. **Repeat `exp25` on `Nanbeige/Nanbeige4.3-3B`** (looped transformer, Dec 2026) to test depth-reused layer hooking.
-2. **Unblock `exp21` Track 3B (`K=6` overlapping schema):** Pass disjoint `CAL` prompts into `cal_pos_prompts_for_tau` in `fit_shard_ingress_gate` ([sharding.py](file:///home/tadej/.gemini/antigravity/worktrees/reasoning-core/decoupled_causal_tap_depths/ccbg/sharding.py#L514-L529)) and stratify eval across `rel_first` and `ent_first` templates.
+2. **Unblock `exp21` Track 3B (`K=6` overlapping schema):** Pass disjoint `CAL` prompts into `cal_pos_prompts_for_tau` in `fit_shard_ingress_gate` ([sharding.py](../ccbg/sharding.py#L514-L529)) and stratify eval across `rel_first` and `ent_first` templates.
 3. **Close `exp21` hardware exclusions** (`Qwen2.5-1.5B` Phase 2 and `Qwen2.5-3B` `deep_late_s7`) if a non-`gfx1030` GPU is available.

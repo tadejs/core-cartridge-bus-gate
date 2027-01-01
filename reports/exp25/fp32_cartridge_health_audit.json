@@ -1,0 +1,300 @@
+{
+  "audit": "exp25_cpu_fp32_cartridge_health_stratified",
+  "model_id": "microsoft/Aion-1.0-Instruct-2.3B",
+  "device": "cpu",
+  "dtype": "float32",
+  "attn_impl": "sdpa",
+  "vocab_size": 200029,
+  "wall_seconds": 5624.38,
+  "bare": {
+    "n_prose_passages": 12,
+    "prose_toks": [
+      40,
+      31,
+      41,
+      34,
+      39,
+      36,
+      38,
+      35,
+      38,
+      30,
+      33,
+      37
+    ],
+    "bare_prose_nlls": [
+      163.18077,
+      123.98135,
+      167.77661,
+      184.51476,
+      149.61177,
+      158.73453,
+      150.97992,
+      156.04327,
+      157.6384,
+      147.00223,
+      170.02504,
+      160.33958
+    ],
+    "bare_ppl": 79.40826,
+    "n_old_world_prompts": 24,
+    "old_world_exact_em_fp32": 0.0,
+    "old_world_qstrip_em_fp32": 0.5417,
+    "old_world_n_has_next_question": 23,
+    "old_world_out_of_range_tokens": 0,
+    "old_world_samples": [
+      {
+        "gold": "Steven Spielberg",
+        "pred": "Steven SpielbergQuestion: Which country is the largest producer of",
+        "exact": 0,
+        "qstrip_exact": 1
+      },
+      {
+        "gold": "John Williams",
+        "pred": "John WilliamsQuestion: Which country is the largest producer of",
+        "exact": 0,
+        "qstrip_exact": 1
+      },
+      {
+        "gold": "Ridley Scott",
+        "pred": "Ridley ScottQuestion: Which country is the largest producer",
+        "exact": 0,
+        "qstrip_exact": 1
+      },
+      {
+        "gold": "Vangelis",
+        "pred": "VangelisQuestion: Which country is the largest producer",
+        "exact": 0,
+        "qstrip_exact": 1
+      },
+      {
+        "gold": "Sergio Leone",
+        "pred": "Sergio LeoneQuestion: Which country is the largest producer of",
+        "exact": 0,
+        "qstrip_exact": 1
+      },
+      {
+        "gold": "Ennio Morricone",
+        "pred": "Ennio MorriconeQuestion: Which country is the",
+        "exact": 0,
+        "qstrip_exact": 1
+      }
+    ]
+  },
+  "bands": {
+    "early_mid_s7": {
+      "cartridge_path": "/mnt/storage/tadej/reasoning-core-cache/exp25/cartridges/aion_1p0_instruct_2p3b_early_mid_s7.pt",
+      "write_layers": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "n_prose_passages": 12,
+      "n_bad_prose_nlls": 0,
+      "mnt_prose_nlls": [
+        162.69478,
+        124.59657,
+        167.72618,
+        185.17468,
+        148.37184,
+        159.62529,
+        153.13257,
+        155.64972,
+        157.06558,
+        144.34941,
+        169.53061,
+        160.85007
+      ],
+      "mnt_ppl": 79.21348,
+      "ppl_ratio_ungated_fp32": 0.99755,
+      "n_pool5": 60,
+      "pool5_dkl_mean_fp32": 2.8831,
+      "pool5_dkl_mean_gpu_fp16": 3.9479,
+      "n_in_db_prompts": 72,
+      "in_db_exact_em_fp32": 0.5139,
+      "in_db_qstrip_em_fp32": 0.5139,
+      "in_db_by_template_fp32": {
+        "ent_first": 0.4722,
+        "rel_first": 0.5556
+      },
+      "in_db_by_domain_fp32": {
+        "cinema": 0.5417,
+        "institutions": 0.4167,
+        "literature": 0.5833
+      },
+      "in_db_by_relation_fp32": {
+        "author": 0.75,
+        "composer": 0.5,
+        "director": 0.5833,
+        "founder": 0.4167,
+        "headquarters": 0.4167,
+        "publisher": 0.4167
+      },
+      "in_db_matched_gpu_fp16_em_72": 0.0,
+      "in_db_matched_gpu_fp16_em_legacy24": 0.0,
+      "in_db_n_has_next_question": 0,
+      "in_db_out_of_range_tokens": 0,
+      "n_alias_prompts": 24,
+      "alias_exact_em_fp32": 0.125,
+      "alias_qstrip_em_fp32": 0.125,
+      "alias_same_em_fp32": 0.25,
+      "alias_diff_em_fp32": 0.0,
+      "alias_matched_gpu_fp16_em_24": 0.0,
+      "alias_out_of_range_tokens": 0,
+      "n_old_world_prompts": 24,
+      "old_world_exact_em_fp32": 0.3333,
+      "old_world_qstrip_em_fp32": 0.3333,
+      "old_world_retention_qstrip_fp32": 0.6154,
+      "old_world_n_has_next_question": 0,
+      "old_world_out_of_range_tokens": 0,
+      "max_abs_restore_diff": 0.0,
+      "cached_ce_start": 4.1296,
+      "cached_ce_end": 0.0021
+    },
+    "late_mid_s7": {
+      "cartridge_path": "/mnt/storage/tadej/reasoning-core-cache/exp25/cartridges/aion_1p0_instruct_2p3b_late_mid_s7.pt",
+      "write_layers": [
+        18,
+        19,
+        20,
+        21,
+        22
+      ],
+      "n_prose_passages": 12,
+      "n_bad_prose_nlls": 0,
+      "mnt_prose_nlls": [
+        163.50522,
+        124.86568,
+        167.91528,
+        185.76833,
+        149.71783,
+        159.42203,
+        150.43237,
+        156.76053,
+        157.80846,
+        147.10655,
+        169.01495,
+        160.58519
+      ],
+      "mnt_ppl": 79.97536,
+      "ppl_ratio_ungated_fp32": 1.00714,
+      "n_pool5": 60,
+      "pool5_dkl_mean_fp32": 0.597,
+      "pool5_dkl_mean_gpu_fp16": 0.2052,
+      "n_in_db_prompts": 72,
+      "in_db_exact_em_fp32": 0.7222,
+      "in_db_qstrip_em_fp32": 0.7361,
+      "in_db_by_template_fp32": {
+        "ent_first": 0.6111,
+        "rel_first": 0.8333
+      },
+      "in_db_by_domain_fp32": {
+        "cinema": 0.7917,
+        "institutions": 0.5833,
+        "literature": 0.7917
+      },
+      "in_db_by_relation_fp32": {
+        "author": 0.8333,
+        "composer": 0.9167,
+        "director": 0.6667,
+        "founder": 0.75,
+        "headquarters": 0.4167,
+        "publisher": 0.75
+      },
+      "in_db_matched_gpu_fp16_em_72": 0.0972,
+      "in_db_matched_gpu_fp16_em_legacy24": 0.0,
+      "in_db_n_has_next_question": 1,
+      "in_db_out_of_range_tokens": 0,
+      "n_alias_prompts": 24,
+      "alias_exact_em_fp32": 0.2083,
+      "alias_qstrip_em_fp32": 0.2083,
+      "alias_same_em_fp32": 0.4167,
+      "alias_diff_em_fp32": 0.0,
+      "alias_matched_gpu_fp16_em_24": 0.0417,
+      "alias_out_of_range_tokens": 0,
+      "n_old_world_prompts": 24,
+      "old_world_exact_em_fp32": 0.0833,
+      "old_world_qstrip_em_fp32": 0.0833,
+      "old_world_retention_qstrip_fp32": 0.1538,
+      "old_world_n_has_next_question": 4,
+      "old_world_out_of_range_tokens": 0,
+      "max_abs_restore_diff": 0.0,
+      "cached_ce_start": 4.1296,
+      "cached_ce_end": 0.0012
+    },
+    "deep_late_s7": {
+      "cartridge_path": "/mnt/storage/tadej/reasoning-core-cache/exp25/cartridges/aion_1p0_instruct_2p3b_deep_late_s7.pt",
+      "write_layers": [
+        23,
+        24,
+        25,
+        26,
+        27
+      ],
+      "n_prose_passages": 12,
+      "n_bad_prose_nlls": 0,
+      "mnt_prose_nlls": [
+        164.33321,
+        123.64292,
+        168.5751,
+        185.01451,
+        149.79285,
+        158.94516,
+        151.00061,
+        155.89581,
+        156.06876,
+        146.41121,
+        170.83667,
+        160.23874
+      ],
+      "mnt_ppl": 79.5789,
+      "ppl_ratio_ungated_fp32": 1.00215,
+      "n_pool5": 60,
+      "pool5_dkl_mean_fp32": 0.2347,
+      "pool5_dkl_mean_gpu_fp16": 6.5041,
+      "n_in_db_prompts": 72,
+      "in_db_exact_em_fp32": 0.8333,
+      "in_db_qstrip_em_fp32": 0.8333,
+      "in_db_by_template_fp32": {
+        "ent_first": 0.6944,
+        "rel_first": 0.9722
+      },
+      "in_db_by_domain_fp32": {
+        "cinema": 0.875,
+        "institutions": 0.7083,
+        "literature": 0.9167
+      },
+      "in_db_by_relation_fp32": {
+        "author": 0.9167,
+        "composer": 0.9167,
+        "director": 0.8333,
+        "founder": 0.8333,
+        "headquarters": 0.5833,
+        "publisher": 0.9167
+      },
+      "in_db_matched_gpu_fp16_em_72": 0.0972,
+      "in_db_matched_gpu_fp16_em_legacy24": 0.2917,
+      "in_db_n_has_next_question": 0,
+      "in_db_out_of_range_tokens": 0,
+      "n_alias_prompts": 24,
+      "alias_exact_em_fp32": 0.25,
+      "alias_qstrip_em_fp32": 0.25,
+      "alias_same_em_fp32": 0.25,
+      "alias_diff_em_fp32": 0.25,
+      "alias_matched_gpu_fp16_em_24": 0.0,
+      "alias_out_of_range_tokens": 0,
+      "n_old_world_prompts": 24,
+      "old_world_exact_em_fp32": 0.0833,
+      "old_world_qstrip_em_fp32": 0.125,
+      "old_world_retention_qstrip_fp32": 0.2308,
+      "old_world_n_has_next_question": 2,
+      "old_world_out_of_range_tokens": 0,
+      "max_abs_restore_diff": 0.0,
+      "cached_ce_start": 4.1296,
+      "cached_ce_end": 0.0019
+    }
+  },
+  "bad_finite": 0
+}

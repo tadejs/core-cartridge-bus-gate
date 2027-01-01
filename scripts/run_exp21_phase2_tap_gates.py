@@ -2228,7 +2228,18 @@ def _evaluate_all_gates_for_cartridge(
                  if use_entm else k_norm_thr[li])
                 for li in k_layers
             ], axis=-1)
-            tg, tk = _cal_taus((gm_thr @ rw).astype(np.float32), (km_thr @ kw).astype(np.float32))
+            if router is not None:
+                ent_g_thr = np.zeros((gm_thr.shape[0],), dtype=np.float32)
+                ent_k_thr = np.zeros((km_thr.shape[0],), dtype=np.float32)
+                kmg_thr = np.stack(
+                    [np.concatenate([ks_abtt[li]["marg_cal_in_thr"], ks_abtt[li]["marg_cal_neg_thr"]]) for li in k_layers],
+                    axis=-1,
+                )
+                g_thr_sc = router.route_rel(gm_thr, ent_g_thr, base_rel_w=rw)
+                k_thr_sc = router.route_key(km_thr, kmg_thr, ent_k_thr, base_key_w=kw)
+                tg, tk = _cal_taus(g_thr_sc, k_thr_sc)
+            else:
+                tg, tk = _cal_taus((gm_thr @ rw).astype(np.float32), (km_thr @ kw).astype(np.float32))
 
             gi, ki = _combine("in")
             ga, ka = _combine("al")
@@ -2410,12 +2421,15 @@ def _evaluate_all_gates_for_cartridge(
         stats_block: Dict[str, Any] = {}
         verdicts: Dict[str, str] = {}
         eff_boot = 200 if smoke else int(n_boot)
-        for mname in ("CAL-Select-k1", "JointTapGate-k1"):
+        cal_k1_r = methods_raw["CAL-Select-k1"]
+        for mname in ("CAL-Select-k1", "CAL-Select-k2", "JointTapGate-k1", "JointTapGate-k2", "DynamicDepthRouter-Margin"):
             mr = methods_raw[mname]
             ci_pin = _bootstrap_min_auroc_diff(mr, pin_r, n_boot=eff_boot, seed=seed)
             ci_coup = _bootstrap_min_auroc_diff(mr, coup_r, n_boot=eff_boot, seed=seed)
             stats_block[f"{mname}_vs_Pinned-Upgraded-1Pass"] = ci_pin
             stats_block[f"{mname}_vs_Coupled-Best-1Pass"] = ci_coup
+            if mname in ("CAL-Select-k2", "JointTapGate-k2", "DynamicDepthRouter-Margin"):
+                stats_block[f"{mname}_vs_CAL-Select-k1"] = _bootstrap_min_auroc_diff(mr, cal_k1_r, n_boot=eff_boot, seed=seed)
             verdicts[mname] = classify_regime_verdict(
                 tap_ood_auroc=mr["ood_auroc"],
                 tap_pool5_auroc=mr["pool5_auroc"],
@@ -2637,14 +2651,15 @@ def _build_model_activation_banks(
                 s_p5, m_p5, _ = _score_token_bank_cos_max(b_p5_ev["tokens_fp16"][li], b_p5_ev["content_masks"], k_mat, mode=mode, normalizer=nm_obj, ent_mean=em_obj, jl_mat=jl_mat, use_content_mask=use_cm)
                 s_pr, m_pr, _ = _score_token_bank_cos_max(b_pr_ev["tokens_fp16"][li], b_pr_ev["content_masks"], k_mat, mode=mode, normalizer=nm_obj, ent_mean=em_obj, jl_mat=jl_mat, use_content_mask=use_cm)
                 s_cio, m_cio, _ = _score_token_bank_cos_max(b_k_in_opt["tokens_fp16"][li], b_k_in_opt["content_masks"], k_mat, mode=mode, normalizer=nm_obj, ent_mean=em_obj, jl_mat=jl_mat, use_content_mask=use_cm)
-                s_cit, _, _ = _score_token_bank_cos_max(b_k_in_thr["tokens_fp16"][li], b_k_in_thr["content_masks"], k_mat, mode=mode, normalizer=nm_obj, ent_mean=em_obj, jl_mat=jl_mat, use_content_mask=use_cm)
+                s_cit, m_cit, _ = _score_token_bank_cos_max(b_k_in_thr["tokens_fp16"][li], b_k_in_thr["content_masks"], k_mat, mode=mode, normalizer=nm_obj, ent_mean=em_obj, jl_mat=jl_mat, use_content_mask=use_cm)
                 s_cno, m_cno, _ = _score_token_bank_cos_max(b_k_neg_opt["tokens_fp16"][li], b_k_neg_opt["content_masks"], k_mat, mode=mode, normalizer=nm_obj, ent_mean=em_obj, jl_mat=jl_mat, use_content_mask=use_cm)
-                s_cnt, _, _ = _score_token_bank_cos_max(b_k_neg_thr["tokens_fp16"][li], b_k_neg_thr["content_masks"], k_mat, mode=mode, normalizer=nm_obj, ent_mean=em_obj, jl_mat=jl_mat, use_content_mask=use_cm)
+                s_cnt, m_cnt, _ = _score_token_bank_cos_max(b_k_neg_thr["tokens_fp16"][li], b_k_neg_thr["content_masks"], k_mat, mode=mode, normalizer=nm_obj, ent_mean=em_obj, jl_mat=jl_mat, use_content_mask=use_cm)
                 key_scores[mode][norm_k][li] = {
                     "in": s_in, "al": s_al, "ood": s_oo, "adv": s_av, "p5": s_p5, "pr": s_pr,
                     "marg_in": m_in, "marg_al": m_al, "marg_ood": m_oo, "marg_adv": m_av, "marg_p5": m_p5, "marg_pr": m_pr,
                     "cal_in_opt": s_cio, "cal_in_thr": s_cit, "cal_neg_opt": s_cno, "cal_neg_thr": s_cnt,
                     "marg_cal_in_opt": m_cio, "marg_cal_neg_opt": m_cno,
+                    "marg_cal_in_thr": m_cit, "marg_cal_neg_thr": m_cnt,
                 }
             # CAL_NULL self-alias positive vs shifted negative similarity (strictly disjoint from IN_DB!)
             u_c = b_cn_c["ent_pos"][li]
@@ -2813,6 +2828,7 @@ def run_phase2_for_model(
     n_boot: int,
     smoke: bool,
     skip_existing: bool,
+    trust_remote_code: bool = False,
 ) -> Path:
     tag = _model_tag(model_id)
     out_path = out_dir / (f"smoke_exp21_phase2_gates_{tag}.json" if smoke else f"exp21_phase2_gates_{tag}.json")
@@ -2827,7 +2843,9 @@ def run_phase2_for_model(
     folds = build_disjoint_cal_folds(snap, bench, n_folds=3, seed=7)
     assert folds["all_clean"] is True
 
-    model, tok = _load_model_exp21(model_id, dtype=dtype, device=device, attn_impl=attn_impl)
+    model, tok = _load_model_exp21(
+        model_id, dtype=dtype, device=device, attn_impl=attn_impl, trust_remote_code=trust_remote_code
+    )
     n_l = len(get_transformer_layers(model))
     special_ids = get_special_token_ids(tok, model.config.vocab_size)
     adv_subword_ood = _build_adversarial_subword_ood(snap, tok, max_items=(12 if smoke else 72))
@@ -2987,6 +3005,7 @@ def main() -> None:
     ap.add_argument("--n-boot", type=int, default=10000)
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--skip-existing", action="store_true")
+    ap.add_argument("--trust-remote-code", action="store_true", default=False)
     args = ap.parse_args()
 
     cache_dir = Path(args.cache_dir)
@@ -3006,6 +3025,7 @@ def main() -> None:
             n_boot=args.n_boot,
             smoke=args.smoke,
             skip_existing=args.skip_existing,
+            trust_remote_code=args.trust_remote_code,
         )
 
 

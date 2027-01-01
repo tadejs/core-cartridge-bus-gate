@@ -684,3 +684,167 @@ def test_abtt_svd_nonconvergence_fallback(monkeypatch):
     assert np.allclose(y_fb, y_exact, atol=1e-4)
     assert np.isfinite(y_fb).all()
 
+
+def test_last_token_attn_extractor_qk_norm_hybrid_layers():
+    """Offline test: QK-norm + GQA (4Q/2KV) across sliding_attention and full_attention layers."""
+    import torch.nn as nn
+    import torch.nn.functional as F
+    from types import SimpleNamespace
+    from ccbg.tap_gate import LastTokenAttnExtractor
+
+    class _MiniRMSNorm(nn.Module):
+        def __init__(self, dim: int, eps: float = 1e-6):
+            super().__init__()
+            self.weight = nn.Parameter(torch.linspace(0.8, 1.2, dim))
+            self.eps = eps
+
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            xf = x.float()
+            var = xf.pow(2).mean(-1, keepdim=True)
+            return (xf * torch.rsqrt(var + self.eps) * self.weight.float()).to(x.dtype)
+
+    def _rot_half(x: torch.Tensor) -> torch.Tensor:
+        return torch.cat((-x[..., x.shape[-1] // 2 :], x[..., : x.shape[-1] // 2]), dim=-1)
+
+    class _SyntheticHybridAttn(nn.Module):
+        def __init__(self, d_model: int = 64, n_q: int = 4, n_kv: int = 2, head_dim: int = 16, layer_type: str = "full_attention"):
+            super().__init__()
+            self.config = SimpleNamespace(num_attention_heads=n_q)
+            self.head_dim = head_dim
+            self.num_key_value_groups = n_q // n_kv
+            self.scaling = head_dim ** -0.5
+            self.layer_type = layer_type
+            self.q_proj = nn.Linear(d_model, n_q * head_dim, bias=False)
+            self.k_proj = nn.Linear(d_model, n_kv * head_dim, bias=False)
+            self.q_norm = _MiniRMSNorm(head_dim)
+            self.k_norm = _MiniRMSNorm(head_dim)
+
+        def forward(self, hidden_states, position_embeddings=None, attention_mask=None):
+            b, t, _ = hidden_states.shape
+            q = self.q_norm(self.q_proj(hidden_states).view(b, t, -1, self.head_dim)).transpose(1, 2)
+            k = self.k_norm(self.k_proj(hidden_states).view(b, t, -1, self.head_dim)).transpose(1, 2)
+            if position_embeddings is not None:
+                cos, sin = position_embeddings
+                c, s = cos.unsqueeze(1), sin.unsqueeze(1)
+                q = (q * c) + (_rot_half(q) * s)
+                k = (k * c) + (_rot_half(k) * s)
+            k = k[:, :, None, :, :].expand(b, k.shape[1], self.num_key_value_groups, t, self.head_dim).reshape(b, q.shape[1], t, self.head_dim)
+            scores = torch.matmul(q, k.transpose(-2, -1)) * self.scaling
+            if attention_mask is not None:
+                scores = scores + attention_mask
+            probs = F.softmax(scores, dim=-1)
+            return hidden_states, probs
+
+    class _SyntheticLayer(nn.Module):
+        def __init__(self, layer_type: str):
+            super().__init__()
+            self.self_attn = _SyntheticHybridAttn(layer_type=layer_type)
+
+    class _SyntheticHybridModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.model = SimpleNamespace(layers=nn.ModuleList([
+                _SyntheticLayer("sliding_attention"),
+                _SyntheticLayer("full_attention"),
+            ]))
+
+        def forward(self, hs, pos_by_type, mask_by_type):
+            probs = {}
+            for li, lyr in enumerate(self.model.layers):
+                lt = lyr.self_attn.layer_type
+                _, p = lyr.self_attn(hs, position_embeddings=pos_by_type[lt], attention_mask=mask_by_type[lt])
+                probs[li] = p
+            return probs
+
+    torch.manual_seed(42)
+    m = _SyntheticHybridModel()
+    m.eval()
+    bsz, seqlen, d_model, head_dim = 2, 10, 64, 16
+    hs = torch.randn(bsz, seqlen, d_model)
+    am_2d = torch.ones((bsz, seqlen), dtype=torch.long)
+    am_2d[0, :3] = 0  # left-padded row
+
+    # Different RoPE freqs + YaRN attention_scaling (1.28) on full_attention layers
+    angles_s = torch.randn(1, seqlen, head_dim)
+    angles_f = torch.randn(1, seqlen, head_dim) * 0.5
+    yarn_scale = 1.28
+    pos_by_type = {
+        "sliding_attention": (angles_s.cos(), angles_s.sin()),
+        "full_attention": (angles_f.cos() * yarn_scale, angles_f.sin() * yarn_scale),
+    }
+    # Build 4D additive mask: pad masked out; sliding mask also masks old tokens
+    full_mask = torch.zeros((bsz, 1, seqlen, seqlen), dtype=torch.float32)
+    full_mask[0, :, :, :3] = -1e9
+    slide_mask = full_mask.clone()
+    slide_mask[:, :, -1, :2] = -1e9  # synthetic window strictly excludes tokens 0,1 on both rows
+    mask_by_type = {"sliding_attention": slide_mask, "full_attention": full_mask}
+
+    with torch.no_grad(), LastTokenAttnExtractor(m, [0, 1], fallback_amask_fn=lambda: am_2d) as ext:
+        ref_probs = m(hs, pos_by_type, mask_by_type)
+
+    for li in (0, 1):
+        got = ext.attn_rows[li]
+        ref = ref_probs[li][:, :, -1, :]
+        assert got.shape == (bsz, 4, seqlen)
+        assert torch.isfinite(got).all()
+        assert torch.allclose(got.sum(dim=-1), torch.ones((bsz, 4)), atol=1e-5)
+        assert float(got[0, :, :3].abs().max()) < 1e-6
+        assert float((got - ref).abs().max()) < 1e-5, f"L{li}: diff={float((got - ref).abs().max()):.3e}"
+        if li == 0:
+            # Verify sliding window mask actually zeroed out early tokens on row 1 too
+            assert float(got[1, :, :2].abs().max()) < 1e-6
+
+    # Also verify float16 parity with YaRN attention_scaling (mirrors real Aion checkpoint dtype)
+    m_fp16 = m
+    m_fp16.model.layers.half()
+    hs_fp16 = hs.half()
+    pos_fp16 = {k: (c.half(), s.half()) for k, (c, s) in pos_by_type.items()}
+    mask_fp16 = {k: v.clamp(min=-1e4).half() for k, v in mask_by_type.items()}
+    with torch.no_grad(), LastTokenAttnExtractor(m_fp16, [0, 1], fallback_amask_fn=lambda: am_2d) as ext16:
+        ref_probs16 = m_fp16(hs_fp16, pos_fp16, mask_fp16)
+    for li in (0, 1):
+        got16 = ext16.attn_rows[li].float()
+        ref16 = ref_probs16[li][:, :, -1, :].float()
+        assert torch.isfinite(got16).all()
+        assert torch.allclose(got16.sum(dim=-1), torch.ones((bsz, 4)), atol=1e-3)
+        assert float((got16 - ref16).abs().max()) < 2e-3
+
+
+def test_dynamic_depth_router_separable_route_rel_key():
+    """route_rel and route_key match route_and_score bit-for-bit and support mismatched CAL_THRESH lengths."""
+    from ccbg.tap_gate import DynamicDepthRouterMargin
+
+    rng = np.random.default_rng(123)
+    router = DynamicDepthRouterMargin(
+        w_rel_feat=np.array([0.45, -0.1], dtype=np.float32),
+        b_rel_layer=np.array([0.2, -0.1, 0.05, 0.3], dtype=np.float32),
+        w_key_feat=np.array([0.6, 0.25, -0.05], dtype=np.float32),
+        b_key_layer=np.array([-0.2, 0.15, 0.1, 0.0], dtype=np.float32),
+        temp=0.85,
+    )
+    g_mat = rng.standard_normal((19, 4)).astype(np.float32)
+    k_mat = rng.standard_normal((19, 4)).astype(np.float32)
+    k_marg = rng.uniform(0.0, 0.5, size=(19, 4)).astype(np.float32)
+    ent = np.zeros((19,), dtype=np.float32)
+    rw = np.array([0.25, 0.25, 0.25, 0.25], dtype=np.float32)
+    kw = np.array([0.25, 0.25, 0.25, 0.25], dtype=np.float32)
+
+    g_joint, k_joint = router.route_and_score(g_mat, k_mat, k_marg, ent, base_rel_w=rw, base_key_w=kw)
+    g_sep = router.route_rel(g_mat, ent, base_rel_w=rw)
+    k_sep = router.route_key(k_mat, k_marg, ent, base_key_w=kw)
+    assert np.array_equal(g_sep, g_joint)
+    assert np.array_equal(k_sep, k_joint)
+
+    # Mismatched CAL_THRESH sizes (e.g. n_g=37 != n_k=23)
+    g_thr = rng.standard_normal((37, 4)).astype(np.float32)
+    k_thr = rng.standard_normal((23, 4)).astype(np.float32)
+    k_marg_thr = rng.uniform(0.0, 0.5, size=(23, 4)).astype(np.float32)
+    g_out = router.route_rel(g_thr, np.zeros((37,), dtype=np.float32), base_rel_w=rw)
+    k_out = router.route_key(k_thr, k_marg_thr, np.zeros((23,), dtype=np.float32), base_key_w=kw)
+    assert g_out.shape == (37,) and np.isfinite(g_out).all()
+    assert k_out.shape == (23,) and np.isfinite(k_out).all()
+    # Dynamic routing must differ from naive static uniform mean
+    assert not np.allclose(g_out, (g_thr @ rw), atol=1e-4)
+    assert not np.allclose(k_out, (k_thr @ kw), atol=1e-4)
+
+

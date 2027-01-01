@@ -106,7 +106,14 @@ def _select_bucket(length: int, buckets: Sequence[int] = T_BUCKETS) -> int:
     return int(buckets[-1])
 
 
-def _load_model_exp21(model_id: str, dtype: str, device: str, attn_impl: str) -> Tuple[Any, Any]:
+def _load_model_exp21(
+    model_id: str,
+    dtype: str,
+    device: str,
+    attn_impl: str,
+    *,
+    trust_remote_code: bool = False,
+) -> Tuple[Any, Any]:
     """Load model with explicit `attn_implementation` (supports `sdpa` on ROCm/CPU & `eager` on XLA)."""
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -125,7 +132,7 @@ def _load_model_exp21(model_id: str, dtype: str, device: str, attn_impl: str) ->
         if _sys.platform.startswith("linux") and Path("/dev/kfd").exists():
             raise RuntimeError("Refusing bfloat16 on ROCm gfx1030; use --dtype float16 or float32.")
 
-    tok = AutoTokenizer.from_pretrained(model_id)
+    tok = AutoTokenizer.from_pretrained(model_id, trust_remote_code=trust_remote_code)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     tok.padding_side = "left"
@@ -135,6 +142,7 @@ def _load_model_exp21(model_id: str, dtype: str, device: str, attn_impl: str) ->
         dtype=torch_dtype,
         low_cpu_mem_usage=True,
         attn_implementation=attn_impl,
+        trust_remote_code=trust_remote_code,
     )
     if target == "xla":
         from ccbg.env import get_xla_device
@@ -922,10 +930,13 @@ def run_phase1_for_model(
     attn_impl: str = "eager",
     batch_fixed: int = 16,
     seed: int = 7,
+    trust_remote_code: bool = False,
 ) -> Dict[str, Any]:
     t0 = time.time()
-    print(f"[exp21-p1] === Loading {model_id} (dtype={dtype}, device={device}, attn={attn_impl}) ===", flush=True)
-    model, tok = _load_model_exp21(model_id, dtype=dtype, device=device, attn_impl=attn_impl)
+    print(f"[exp21-p1] === Loading {model_id} (dtype={dtype}, device={device}, attn={attn_impl}, trust_remote_code={trust_remote_code}) ===", flush=True)
+    model, tok = _load_model_exp21(
+        model_id, dtype=dtype, device=device, attn_impl=attn_impl, trust_remote_code=trust_remote_code
+    )
     all_layers = get_transformer_layers(model)
     n_layers = len(all_layers)
     d_model = int(model.config.hidden_size)
@@ -1350,6 +1361,7 @@ def main() -> None:
     parser.add_argument("--batch-fixed", type=int, default=16)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--out-dir", type=str, default="reports")
+    parser.add_argument("--trust-remote-code", action="store_true", default=False)
     args = parser.parse_args()
 
     snap_path = Path(args.snapshot)
@@ -1366,6 +1378,7 @@ def main() -> None:
             mid, snapshot, bench,
             dtype=args.dtype, device=args.device, attn_impl=args.attn_impl,
             batch_fixed=args.batch_fixed, seed=args.seed,
+            trust_remote_code=args.trust_remote_code,
         )
         out_path = out_dir / f"exp21_phase1_atlas_{rep['model_tag']}.json"
         out_path.write_text(json.dumps(rep, indent=2), encoding="utf-8")

@@ -1893,6 +1893,46 @@ class DynamicDepthRouterMargin:
         e = np.exp(np.clip(z, -20.0, 20.0))
         return e / np.maximum(e.sum(axis=-1, keepdims=True), 1e-12)
 
+    def route_rel(
+        self,
+        g_mat: np.ndarray,
+        attn_ent: np.ndarray,
+        *,
+        base_rel_w: Optional[np.ndarray] = None,
+    ) -> np.ndarray:
+        n, n_r = g_mat.shape
+        ent_r = np.broadcast_to(attn_ent[:, None], (n, n_r))
+        r_logits = (
+            self.b_rel_layer[None, :]
+            + self.w_rel_feat[0] * np.abs(g_mat)
+            + self.w_rel_feat[1] * ent_r
+        ) / max(self.temp, 1e-3)
+        if base_rel_w is not None:
+            r_logits = r_logits + np.log(np.maximum(base_rel_w[None, :], 1e-6))
+        a_r = self._softmax(r_logits)
+        return (a_r * g_mat).sum(axis=-1).astype(np.float32)
+
+    def route_key(
+        self,
+        k_mat: np.ndarray,
+        k_margin_mat: np.ndarray,
+        attn_ent: np.ndarray,
+        *,
+        base_key_w: Optional[np.ndarray] = None,
+    ) -> np.ndarray:
+        n, n_k = k_mat.shape
+        ent_k = np.broadcast_to(attn_ent[:, None], (n, n_k))
+        k_logits = (
+            self.b_key_layer[None, :]
+            + self.w_key_feat[0] * k_mat
+            + self.w_key_feat[1] * k_margin_mat
+            + self.w_key_feat[2] * ent_k
+        ) / max(self.temp, 1e-3)
+        if base_key_w is not None:
+            k_logits = k_logits + np.log(np.maximum(base_key_w[None, :], 1e-6))
+        a_k = self._softmax(k_logits)
+        return (a_k * k_mat).sum(axis=-1).astype(np.float32)
+
     def route_and_score(
         self,
         g_mat: np.ndarray,
@@ -1903,28 +1943,10 @@ class DynamicDepthRouterMargin:
         base_rel_w: Optional[np.ndarray] = None,
         base_key_w: Optional[np.ndarray] = None,
     ) -> Tuple[np.ndarray, np.ndarray]:
-        n, n_r = g_mat.shape
-        _, n_k = k_mat.shape
-        ent_r = np.broadcast_to(attn_ent[:, None], (n, n_r))
-        ent_k = np.broadcast_to(attn_ent[:, None], (n, n_k))
-        r_logits = (
-            self.b_rel_layer[None, :]
-            + self.w_rel_feat[0] * np.abs(g_mat)
-            + self.w_rel_feat[1] * ent_r
-        ) / max(self.temp, 1e-3)
-        k_logits = (
-            self.b_key_layer[None, :]
-            + self.w_key_feat[0] * k_mat
-            + self.w_key_feat[1] * k_margin_mat
-            + self.w_key_feat[2] * ent_k
-        ) / max(self.temp, 1e-3)
-        if base_rel_w is not None:
-            r_logits = r_logits + np.log(np.maximum(base_rel_w[None, :], 1e-6))
-        if base_key_w is not None:
-            k_logits = k_logits + np.log(np.maximum(base_key_w[None, :], 1e-6))
-        a_r = self._softmax(r_logits)
-        a_k = self._softmax(k_logits)
-        return (a_r * g_mat).sum(axis=-1).astype(np.float32), (a_k * k_mat).sum(axis=-1).astype(np.float32)
+        return (
+            self.route_rel(g_mat, attn_ent, base_rel_w=base_rel_w),
+            self.route_key(k_mat, k_margin_mat, attn_ent, base_key_w=base_key_w),
+        )
 
     @classmethod
     def fit(

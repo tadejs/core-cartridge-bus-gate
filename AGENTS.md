@@ -44,10 +44,10 @@ Read [docs/STATUS.md](docs/STATUS.md) (handoff state) and [docs/README.md](docs/
 ## Gate & Tap-Depth Status (Provisional)
 - `exp21` decoupled tap gate (`ccbg/tap_gate.py`, `DecoupledTapGate`) is the **provisional** leading candidate for `early_mid` / `late_mid` bands using `content_mask + ABTT-3`.
 - `PreBandIngressGate`, `LocalMidBandEgress`, and `KeyMatchCausalGate` live in `ccbg/bus_controller.py`.
-- `exp21` Phase 2 is **in progress** across 5 models (not yet finalized); see [reports/exp21_handoff.md](reports/exp21_handoff.md).
+- `exp21` Phases 1–3 are **complete** (Phase 1: 5/5 models, Phase 2: 4/5 models, Phase 3: 2/2 models; two ROCm `gfx1030` `fp16` exclusions documented); see [docs/15_lab_report_09_decoupled_causal_tap_depths.md](docs/15_lab_report_09_decoupled_causal_tap_depths.md) and [reports/exp21_handoff.md](reports/exp21_handoff.md).
 
 ## Environment & GPU Rules
-- Local ROCm interpreter: `.venv-rocm/bin/python`
+- Local ROCm interpreter: `.venv/bin/python` (do **not** run plain `uv sync`; it overwrites ROCm `torch` with PyPI CUDA wheels).
 - Always pin GPU 1 (never touch display GPU 0):
   ```bash
   unset ROCR_VISIBLE_DEVICES; export HIP_VISIBLE_DEVICES=1
