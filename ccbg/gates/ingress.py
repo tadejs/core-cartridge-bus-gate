@@ -578,18 +578,49 @@ def fit_slda_preband_ingress_gate(
 
     raw_pos_tids = list(cal_stored_template_ids) if cal_stored_template_ids is not None else [0] * len(cal_stored_prompts)
     raw_neg_tids = list(cal_unstored_template_ids) if cal_unstored_template_ids is not None else [0] * len(cal_unstored_prompts)
+    uniq_t_init = sorted(set(int(t) for t in raw_pos_tids)) or [0]
 
-    snippets = _make_lcal_prefix_snippets(prose_list, max_snippets=24) if (use_multi_ctx and use_prose) else []
+    # Paragraph-grouped fold assignment so LOTO CV holds out entire L_cal paragraphs (zero leakage).
+    para_fold_by_text: Dict[str, int] = {}
+    for txt in prose_list:
+        if txt not in para_fold_by_text:
+            para_fold_by_text[txt] = uniq_t_init[len(para_fold_by_text) % len(uniq_t_init)]
+
+    snippets: List[str] = []
+    snippet_fold_map: Dict[str, int] = {}
+    snippets_by_fold: Dict[int, List[str]] = defaultdict(list)
+    if use_multi_ctx and use_prose:
+        seen_sn: set[str] = set()
+        for txt, f_id in para_fold_by_text.items():
+            sn_list = _make_lcal_prefix_snippets([txt], max_snippets=1)
+            for cand in sn_list:
+                if cand == "Here is a brief note from the background text. " and len(prose_list) > 1:
+                    continue
+                if cand not in seen_sn:
+                    seen_sn.add(cand)
+                    snippets.append(cand)
+                    snippet_fold_map[cand] = f_id
+                    snippets_by_fold[f_id].append(cand)
+                if len(snippets) >= 24:
+                    break
+            if len(snippets) >= 24:
+                break
+        if not snippets:
+            snippets = _make_lcal_prefix_snippets(prose_list, max_snippets=24)
+            for i_sn, cand in enumerate(snippets):
+                f_id = uniq_t_init[i_sn % len(uniq_t_init)]
+                snippet_fold_map[cand] = f_id
+                snippets_by_fold[f_id].append(cand)
 
     def _expand_views(
         prompts: Sequence[str], rels: Sequence[str], tids: Sequence[int], seed_off: int
-    ) -> Tuple[List[str], List[str], List[int], List[bool], List[Tuple[str, str]]]:
-        """Return (prompts, rels, tids, is_wrapped, prefixed_meta[(full_p, prefix)])."""
+    ) -> Tuple[List[str], List[str], List[int], List[bool], List[Tuple[str, str, int]]]:
+        """Return (prompts, rels, tids, is_wrapped, prefixed_meta[(full_p, prefix, para_fold)])."""
         out_p: List[str] = []
         out_r: List[str] = []
         out_t: List[int] = []
         out_w: List[bool] = []
-        pref_meta: List[Tuple[str, str]] = []
+        pref_meta: List[Tuple[str, str, int]] = []
         if not use_multi_ctx:
             for p, r, t in zip(prompts, rels, tids):
                 out_p.append(p)
@@ -620,14 +651,20 @@ def fit_slda_preband_ingress_gate(
                     out_t.append(tid)
                     out_w.append(False)
                 else:
-                    pref = snippets[sn_idx % len(snippets)]
+                    fold_sns = snippets_by_fold.get(tid)
+                    if len(uniq_t_init) >= 2 and fold_sns:
+                        pref = fold_sns[sn_idx % len(fold_sns)]
+                        p_fold = tid
+                    else:
+                        pref = snippets[sn_idx % len(snippets)]
+                        p_fold = int(snippet_fold_map.get(pref, uniq_t_init[0]))
                     sn_idx += 1
                     fp = pref + q
                     out_p.append(fp)
                     out_r.append(r)
                     out_t.append(tid)
                     out_w.append(False)
-                    pref_meta.append((fp, pref))
+                    pref_meta.append((fp, pref, p_fold))
         return out_p, out_r, out_t, out_w, pref_meta
 
     pos_p, pos_rels, pos_tids_l, pos_wrap_l, pos_pref_meta = _expand_views(
@@ -694,10 +731,13 @@ def fit_slda_preband_ingress_gate(
     # Leak-free prose negatives from `cal_prose_texts` and calibration prefix-end tokens
     pr_mats: Optional[List[np.ndarray]] = None
     pr_rels: List[str] = []
+    prose_ref_folds: List[int] = []
     if use_prose:
         uniq_lcal: List[Tuple[str, int]] = []
+        uniq_lcal_folds: List[int] = []
         seen_pr: set[Tuple[str, int]] = set()
         for txt in prose_list:
+            f_id = int(para_fold_by_text[txt])
             t_len = len(seqs[p2i[txt]])
             cands_t = [t for t in (10, 20, 30, t_len - 1) if 6 <= t < t_len]
             if not cands_t and t_len >= 2:
@@ -707,8 +747,10 @@ def fit_slda_preband_ingress_gate(
                 if pair not in seen_pr:
                     seen_pr.add(pair)
                     uniq_lcal.append(pair)
+                    uniq_lcal_folds.append(f_id)
         pref_refs: List[Tuple[str, int]] = []
-        for fp, pref in pos_pref_meta + neg_pref_meta:
+        pref_refs_folds: List[int] = []
+        for fp, pref, p_fold in pos_pref_meta + neg_pref_meta:
             f_ids = seqs[p2i[fp]]
             pref_ids = tok.encode(pref.rstrip(), add_special_tokens=True)
             n_pref = max(1, min(len(pref_ids), len(f_ids) - 2))
@@ -718,7 +760,9 @@ def fit_slda_preband_ingress_gate(
                 if pair not in seen_pr:
                     seen_pr.add(pair)
                     pref_refs.append(pair)
+                    pref_refs_folds.append(int(p_fold))
         prose_refs = uniq_lcal + pref_refs
+        prose_ref_folds = uniq_lcal_folds + pref_refs_folds
         max_prose = 120
         if len(prose_refs) > max_prose:
             rng = np.random.default_rng(seed)
@@ -729,6 +773,7 @@ def fit_slda_preband_ingress_gate(
             il = sorted(rng.choice(len(uniq_lcal), size=n_l, replace=False).tolist()) if n_l > 0 else []
             ip = sorted(rng.choice(len(pref_refs), size=n_p, replace=False).tolist()) if n_p > 0 else []
             prose_refs = [uniq_lcal[i] for i in il] + [pref_refs[i] for i in ip]
+            prose_ref_folds = [uniq_lcal_folds[i] for i in il] + [pref_refs_folds[i] for i in ip]
         if prose_refs:
             buckets_pr: List[List[np.ndarray]] = [[] for _ in range(n_scales)]
             for p_ref, t_ref in prose_refs:
@@ -767,8 +812,8 @@ def fit_slda_preband_ingress_gate(
     p_wrap = np.asarray(pos_wrap_l, dtype=bool)
     uniq_t = sorted(set(int(t) for t in p_tids.tolist()))
     pr_tids = (
-        np.asarray([uniq_t[i % len(uniq_t)] for i in range(len(pr_rels))], dtype=np.int32)
-        if (pr_mats is not None and uniq_t)
+        np.asarray(prose_ref_folds, dtype=np.int32)
+        if (pr_mats is not None and uniq_t and len(prose_ref_folds) == len(pr_rels))
         else None
     )
 

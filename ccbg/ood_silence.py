@@ -420,6 +420,7 @@ def compute_ood_silence_loss(
         )
 
     need_logits = float(cfg.kl_weight) > 0.0
+    need_sil = (float(cfg.weight) > 0.0) or (float(cfg.margin_weight) > 0.0)
     if need_logits and ood_cache.log_p0_last is None:
         raise ValueError(
             "cfg.kl_weight > 0 requires OODBaseCache built with capture_last_log_probs=True."
@@ -435,12 +436,13 @@ def compute_ood_silence_loss(
 
     y_patch: Dict[int, torch.Tensor] = {}
     handles: List[Any] = []
-    for li in layers_sorted:
-        def _cap_live(_m: Any, _inp: Any, out: Any, idx: int = li) -> None:
-            t = out[0] if isinstance(out, tuple) else out
-            y_patch[idx] = t  # Keep autograd graph intact (NO .detach())
+    if need_sil:
+        for li in layers_sorted:
+            def _cap_live(_m: Any, _inp: Any, out: Any, idx: int = li) -> None:
+                t = out[0] if isinstance(out, tuple) else out
+                y_patch[idx] = t  # Keep autograd graph intact (NO .detach())
 
-        handles.append(all_layers[li].mlp.register_forward_hook(_cap_live))
+            handles.append(all_layers[li].mlp.register_forward_hook(_cap_live))
 
     if use_early_stop:
         def _stop(_m: Any, _inp: Any, _out: Any) -> None:
@@ -461,44 +463,49 @@ def compute_ood_silence_loss(
         for h in handles:
             h.remove()
 
-    # Accumulate relative composed MLP delta energy strictly in float32
-    sil_terms: List[torch.Tensor] = []
+    # Accumulate relative composed MLP delta energy strictly in float32 (only when needed; avoids 0.0 * inf = NaN)
     ent_vals: List[float] = []
     last_vals: List[float] = []
     all_vals: List[float] = []
-    cw = float(cfg.crit_weight)
-    loss_dev = y_patch[layers_sorted[0]].device
+    if need_sil:
+        sil_terms: List[torch.Tensor] = []
+        cw = float(cfg.crit_weight)
+        loss_dev = y_patch[layers_sorted[0]].device
 
-    for li in layers_sorted:
-        yp_layer = y_patch[li]
-        for bi, si in enumerate(idxs):
-            pad = pads[bi]
-            yp = yp_layer[bi, pad:, :].float()
-            y0_t = ood_cache.y0[li][si].to(device=yp.device, dtype=torch.float32)
-            denom = ood_cache.y0_denom[li][si].to(device=yp.device, dtype=torch.float32)
-            e_tok = (yp - y0_t).pow(2).sum(dim=-1) / denom  # (T_i,)
+        for li in layers_sorted:
+            yp_layer = y_patch[li]
+            for bi, si in enumerate(idxs):
+                pad = pads[bi]
+                yp = yp_layer[bi, pad:, :].float()
+                y0_t = ood_cache.y0[li][si].to(device=yp.device, dtype=torch.float32)
+                denom = ood_cache.y0_denom[li][si].to(device=yp.device, dtype=torch.float32)
+                e_tok = (yp - y0_t).pow(2).sum(dim=-1) / denom  # (T_i,)
 
-            t_ent = int(ood_cache.ent_rel_pos[si])
-            t_last = int(e_tok.shape[0]) - 1
-            e_ent = e_tok[t_ent]
-            e_last = e_tok[t_last]
-            e_crit = 0.5 * (e_ent + e_last)
-            e_all = e_tok.mean()
+                t_ent = int(ood_cache.ent_rel_pos[si])
+                t_last = int(e_tok.shape[0]) - 1
+                e_ent = e_tok[t_ent]
+                e_last = e_tok[t_last]
+                e_crit = 0.5 * (e_ent + e_last)
+                e_all = e_tok.mean()
 
-            if cfg.token_mode == "weighted_all":
-                e_b = cw * e_crit + (1.0 - cw) * e_all
-            elif cfg.token_mode == "ent_and_last":
-                e_b = e_crit
-            else:
-                e_b = e_all
+                if cfg.token_mode == "weighted_all":
+                    e_b = cw * e_crit + (1.0 - cw) * e_all
+                elif cfg.token_mode == "ent_and_last":
+                    e_b = e_crit
+                else:
+                    e_b = e_all
 
-            sil_terms.append(e_b.to(loss_dev))
-            ent_vals.append(float(e_ent.detach().item()))
-            last_vals.append(float(e_last.detach().item()))
-            all_vals.append(float(e_all.detach().item()))
+                sil_terms.append(e_b.to(loss_dev))
+                ent_vals.append(float(e_ent.detach().item()))
+                last_vals.append(float(e_last.detach().item()))
+                all_vals.append(float(e_all.detach().item()))
 
-    loss_sil = torch.stack(sil_terms).mean()
-    total = float(cfg.weight) * loss_sil
+        loss_sil = torch.stack(sil_terms).mean()
+        total = float(cfg.weight) * loss_sil
+    else:
+        loss_dev = dev
+        loss_sil = torch.tensor(0.0, device=loss_dev, dtype=torch.float32)
+        total = torch.tensor(0.0, device=loss_dev, dtype=torch.float32)
 
     loss_ood_kl = torch.tensor(0.0, device=loss_dev, dtype=torch.float32)
     if need_logits:
