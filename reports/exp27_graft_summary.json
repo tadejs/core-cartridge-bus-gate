@@ -1,0 +1,6124 @@
+{
+  "experiment": "exp27_base_instruct_grafting_summary",
+  "n_reports": 5,
+  "sources": [
+    "reports/exp27_graft_qwen05b_s7.json",
+    "reports/exp27_graft_qwen05b_s42.json",
+    "reports/exp27_graft_qwen05b_s101.json",
+    "reports/exp27_graft_qwen15b_s7.json",
+    "reports/exp27_graft_qwen05b_lm_s7.json"
+  ],
+  "groups": {
+    "qwen__qwen2p5_0p5b__early_mid": {
+      "base_model": "Qwen/Qwen2.5-0.5B",
+      "instruct_model": "Qwen/Qwen2.5-0.5B-Instruct",
+      "band": "early_mid",
+      "seeds": [
+        7,
+        42,
+        101
+      ],
+      "n_seeds": 3,
+      "bad_finite_total": 0,
+      "verdicts_per_seed": [
+        {
+          "H1a_base_to_instruct_transfer": "PASS",
+          "H1a_details": {
+            "A3_eval_em": 0.925,
+            "C0_rand_sign_em": 0.0,
+            "C1_wrong_layer_em": 0.0
+          },
+          "H1b_reality_drift_van": "FAIL",
+          "H1b_van_details": {
+            "drift_wins": 0,
+            "winning_metrics": [],
+            "eval_em_delta_A3_minus_A1": -0.0736,
+            "norm_ratio_base_over_inst": 1.0502
+          },
+          "H1b_reality_drift_revkl": "FAIL",
+          "H1b_revkl_details": {
+            "drift_wins": 1,
+            "winning_metrics": [
+              "old_em"
+            ],
+            "eval_em_delta_A4_minus_A2": -0.0778
+          },
+          "H2_replay_sub_base": "FAIL",
+          "H2_base_details": {
+            "n_within_5pp_em": 0,
+            "best_ood_dkl_arm": null,
+            "passing_arms": [],
+            "pass": false
+          },
+          "H2_replay_sub_inst": "FAIL",
+          "H2_inst_details": {
+            "n_within_5pp_em": 1,
+            "best_ood_dkl_arm": "A5_inst_van_wsub_c0.25",
+            "passing_arms": [],
+            "pass": false
+          }
+        },
+        {
+          "H1a_base_to_instruct_transfer": "PASS",
+          "H1a_details": {
+            "A3_eval_em": 0.9403,
+            "C0_rand_sign_em": 0.0,
+            "C1_wrong_layer_em": 0.0
+          },
+          "H1b_reality_drift_van": "FAIL",
+          "H1b_van_details": {
+            "drift_wins": 4,
+            "winning_metrics": [
+              "old_em",
+              "old_dkl",
+              "ood_dkl",
+              "l_pplx"
+            ],
+            "eval_em_delta_A3_minus_A1": -0.0583,
+            "norm_ratio_base_over_inst": 1.0266
+          },
+          "H1b_reality_drift_revkl": "FAIL",
+          "H1b_revkl_details": {
+            "drift_wins": 0,
+            "winning_metrics": [],
+            "eval_em_delta_A4_minus_A2": -0.0902
+          },
+          "H2_replay_sub_base": "FAIL",
+          "H2_base_details": {
+            "n_within_5pp_em": 0,
+            "best_ood_dkl_arm": null,
+            "passing_arms": [],
+            "pass": false
+          },
+          "H2_replay_sub_inst": "FAIL",
+          "H2_inst_details": {
+            "n_within_5pp_em": 1,
+            "best_ood_dkl_arm": "A5_inst_van_wsub_c0.25",
+            "passing_arms": [],
+            "pass": false
+          }
+        },
+        {
+          "H1a_base_to_instruct_transfer": "PASS",
+          "H1a_details": {
+            "A3_eval_em": 0.9389,
+            "C0_rand_sign_em": 0.0,
+            "C1_wrong_layer_em": 0.0
+          },
+          "H1b_reality_drift_van": "FAIL",
+          "H1b_van_details": {
+            "drift_wins": 1,
+            "winning_metrics": [
+              "l_pplx"
+            ],
+            "eval_em_delta_A3_minus_A1": -0.0597,
+            "norm_ratio_base_over_inst": 1.0439
+          },
+          "H1b_reality_drift_revkl": "FAIL",
+          "H1b_revkl_details": {
+            "drift_wins": 1,
+            "winning_metrics": [
+              "old_em"
+            ],
+            "eval_em_delta_A4_minus_A2": -0.1861
+          },
+          "H2_replay_sub_base": "FAIL",
+          "H2_base_details": {
+            "n_within_5pp_em": 0,
+            "best_ood_dkl_arm": null,
+            "passing_arms": [],
+            "pass": false
+          },
+          "H2_replay_sub_inst": "FAIL",
+          "H2_inst_details": {
+            "n_within_5pp_em": 1,
+            "best_ood_dkl_arm": "A5_inst_van_wsub_c0.25",
+            "passing_arms": [],
+            "pass": false
+          }
+        }
+      ],
+      "arms": {
+        "A0_bare_instruct": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 3e-05,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.4167,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.1389,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        },
+        "A1_inst_van": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.9986,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.99907,
+            "std": 0.00162
+          },
+          "eval_em_ent_first": {
+            "mean": 0.99813,
+            "std": 0.00162
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.37497,
+            "std": 0.00727
+          },
+          "old_em": {
+            "mean": 0.11807,
+            "std": 0.006
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 5.13031,
+            "std": 0.25409
+          },
+          "ood_dkl": {
+            "mean": 5.87482,
+            "std": 0.35962
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.2917,
+            "std": 0.025
+          },
+          "l_pplx": {
+            "mean": 1.04802,
+            "std": 0.01812
+          },
+          "l_dkl": {
+            "mean": 0.05488,
+            "std": 0.00449
+          },
+          "r_eval_acc": {
+            "mean": 0.42593,
+            "std": 0.06991
+          },
+          "f_eval_acc": {
+            "mean": 0.74073,
+            "std": 0.04247
+          },
+          "chat_dkl": {
+            "mean": 1.51359,
+            "std": 0.1409
+          },
+          "chat_old_em": {
+            "mean": 0.02083,
+            "std": 0.03608
+          },
+          "chat_r_acc": {
+            "mean": 0.33333,
+            "std": 0.03608
+          },
+          "s2_bits_gain_total": {
+            "mean": 32.5795,
+            "std": 3.2477
+          },
+          "s2_joint_1t": {
+            "mean": 0.0278,
+            "std": 0.0241
+          },
+          "sm_ood_dkl": {
+            "mean": 1.022288,
+            "std": 0.500943
+          }
+        },
+        "A2_inst_revkl": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.9861,
+            "std": 0.00908
+          },
+          "eval_em_rel_first": {
+            "mean": 0.9861,
+            "std": 0.01549
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9861,
+            "std": 0.0028
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.30713,
+            "std": 0.01106
+          },
+          "old_em": {
+            "mean": 0.11457,
+            "std": 0.06338
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 1.17822,
+            "std": 0.0558
+          },
+          "ood_dkl": {
+            "mean": 0.75357,
+            "std": 0.15631
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.04443,
+            "std": 0.02679
+          },
+          "l_pplx": {
+            "mean": 1.03733,
+            "std": 0.02291
+          },
+          "l_dkl": {
+            "mean": 0.06647,
+            "std": 0.00475
+          },
+          "r_eval_acc": {
+            "mean": 0.4074,
+            "std": 0.05781
+          },
+          "f_eval_acc": {
+            "mean": 0.44447,
+            "std": 0.10018
+          },
+          "chat_dkl": {
+            "mean": 0.4051,
+            "std": 0.11697
+          },
+          "chat_old_em": {
+            "mean": 0.04167,
+            "std": 0.07217
+          },
+          "chat_r_acc": {
+            "mean": 0.35417,
+            "std": 0.07217
+          },
+          "s2_bits_gain_total": {
+            "mean": 31.6395,
+            "std": 1.7489
+          },
+          "s2_joint_1t": {
+            "mean": 0.0208,
+            "std": 0.0361
+          },
+          "sm_ood_dkl": {
+            "mean": 0.308087,
+            "std": 0.033806
+          }
+        },
+        "A3_base_graft_van": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.93473,
+            "std": 0.00846
+          },
+          "eval_em_rel_first": {
+            "mean": 0.91947,
+            "std": 0.02099
+          },
+          "eval_em_ent_first": {
+            "mean": 0.95,
+            "std": 0.0111
+          },
+          "train_em": {
+            "mean": 0.96527,
+            "std": 0.03183
+          },
+          "alias_em": {
+            "mean": 0.29433,
+            "std": 0.00727
+          },
+          "old_em": {
+            "mean": 0.1007,
+            "std": 0.03658
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 5.121,
+            "std": 0.23843
+          },
+          "ood_dkl": {
+            "mean": 5.95177,
+            "std": 0.18601
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.27777,
+            "std": 0.02677
+          },
+          "l_pplx": {
+            "mean": 1.04925,
+            "std": 0.01631
+          },
+          "l_dkl": {
+            "mean": 0.06515,
+            "std": 0.00323
+          },
+          "r_eval_acc": {
+            "mean": 0.44443,
+            "std": 0.02775
+          },
+          "f_eval_acc": {
+            "mean": 0.72223,
+            "std": 0.0735
+          },
+          "chat_dkl": {
+            "mean": 1.51221,
+            "std": 0.47493
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.35417,
+            "std": 0.07217
+          },
+          "s2_bits_gain_total": {
+            "mean": 29.3313,
+            "std": 0.9583
+          },
+          "s2_joint_1t": {
+            "mean": 0.0069,
+            "std": 0.012
+          },
+          "sm_ood_dkl": {
+            "mean": 1.160375,
+            "std": 0.117167
+          }
+        },
+        "A4_base_graft_revkl": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.86807,
+            "std": 0.0578
+          },
+          "eval_em_rel_first": {
+            "mean": 0.84907,
+            "std": 0.10748
+          },
+          "eval_em_ent_first": {
+            "mean": 0.88703,
+            "std": 0.01156
+          },
+          "train_em": {
+            "mean": 0.97917,
+            "std": 0.02085
+          },
+          "alias_em": {
+            "mean": 0.24257,
+            "std": 0.01311
+          },
+          "old_em": {
+            "mean": 0.11807,
+            "std": 0.02165
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 1.74694,
+            "std": 0.15577
+          },
+          "ood_dkl": {
+            "mean": 1.24299,
+            "std": 0.07643
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.07223,
+            "std": 0.02099
+          },
+          "l_pplx": {
+            "mean": 1.06777,
+            "std": 0.00696
+          },
+          "l_dkl": {
+            "mean": 0.06513,
+            "std": 0.00405
+          },
+          "r_eval_acc": {
+            "mean": 0.46293,
+            "std": 0.01605
+          },
+          "f_eval_acc": {
+            "mean": 0.4537,
+            "std": 0.09758
+          },
+          "chat_dkl": {
+            "mean": 0.62667,
+            "std": 0.14433
+          },
+          "chat_old_em": {
+            "mean": 0.0625,
+            "std": 0.0625
+          },
+          "chat_r_acc": {
+            "mean": 0.41667,
+            "std": 0.03608
+          },
+          "s2_bits_gain_total": {
+            "mean": 29.0569,
+            "std": 2.4361
+          },
+          "s2_joint_1t": {
+            "mean": 0.0347,
+            "std": 0.0121
+          },
+          "sm_ood_dkl": {
+            "mean": 0.417242,
+            "std": 0.095555
+          }
+        },
+        "A5_inst_van_wsub_c0.25": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.98793,
+            "std": 0.00626
+          },
+          "eval_em_rel_first": {
+            "mean": 0.98427,
+            "std": 0.01155
+          },
+          "eval_em_ent_first": {
+            "mean": 0.99167,
+            "std": 0.00275
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.3468,
+            "std": 0.02127
+          },
+          "old_em": {
+            "mean": 0.12153,
+            "std": 0.006
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.88141,
+            "std": 0.27837
+          },
+          "ood_dkl": {
+            "mean": 5.5416,
+            "std": 0.38883
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.32223,
+            "std": 0.06031
+          },
+          "l_pplx": {
+            "mean": 1.05232,
+            "std": 0.01647
+          },
+          "l_dkl": {
+            "mean": 0.05624,
+            "std": 0.00454
+          },
+          "r_eval_acc": {
+            "mean": 0.42593,
+            "std": 0.04241
+          },
+          "f_eval_acc": {
+            "mean": 0.75,
+            "std": 0.0556
+          },
+          "chat_dkl": {
+            "mean": 1.36755,
+            "std": 0.10092
+          },
+          "chat_old_em": {
+            "mean": 0.04167,
+            "std": 0.03608
+          },
+          "chat_r_acc": {
+            "mean": 0.35417,
+            "std": 0.03608
+          },
+          "s2_bits_gain_total": {
+            "mean": 30.7296,
+            "std": 3.3619
+          },
+          "s2_joint_1t": {
+            "mean": 0.0139,
+            "std": 0.0241
+          },
+          "sm_ood_dkl": {
+            "mean": 0.849543,
+            "std": 0.386106
+          }
+        },
+        "A5_inst_van_wsub_c0.50": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.775,
+            "std": 0.07224
+          },
+          "eval_em_rel_first": {
+            "mean": 0.73797,
+            "std": 0.11972
+          },
+          "eval_em_ent_first": {
+            "mean": 0.81203,
+            "std": 0.02521
+          },
+          "train_em": {
+            "mean": 0.875,
+            "std": 0.05513
+          },
+          "alias_em": {
+            "mean": 0.2325,
+            "std": 0.02953
+          },
+          "old_em": {
+            "mean": 0.12847,
+            "std": 0.006
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.48839,
+            "std": 0.26841
+          },
+          "ood_dkl": {
+            "mean": 5.00537,
+            "std": 0.468
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.25553,
+            "std": 0.04589
+          },
+          "l_pplx": {
+            "mean": 1.06137,
+            "std": 0.01428
+          },
+          "l_dkl": {
+            "mean": 0.06273,
+            "std": 0.00477
+          },
+          "r_eval_acc": {
+            "mean": 0.41667,
+            "std": 0.02775
+          },
+          "f_eval_acc": {
+            "mean": 0.6852,
+            "std": 0.11563
+          },
+          "chat_dkl": {
+            "mean": 1.21998,
+            "std": 0.13369
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.35417,
+            "std": 0.03608
+          },
+          "s2_bits_gain_total": {
+            "mean": 26.2719,
+            "std": 3.2272
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.679951,
+            "std": 0.266162
+          }
+        },
+        "A5_inst_van_wsub_c0.75": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.30047,
+            "std": 0.06111
+          },
+          "eval_em_rel_first": {
+            "mean": 0.27497,
+            "std": 0.09457
+          },
+          "eval_em_ent_first": {
+            "mean": 0.3259,
+            "std": 0.02853
+          },
+          "train_em": {
+            "mean": 0.43053,
+            "std": 0.09394
+          },
+          "alias_em": {
+            "mean": 0.08737,
+            "std": 0.01907
+          },
+          "old_em": {
+            "mean": 0.125,
+            "std": 0.01801
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 3.91892,
+            "std": 0.2711
+          },
+          "ood_dkl": {
+            "mean": 4.1897,
+            "std": 0.55057
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.18053,
+            "std": 0.06786
+          },
+          "l_pplx": {
+            "mean": 1.07624,
+            "std": 0.01174
+          },
+          "l_dkl": {
+            "mean": 0.07494,
+            "std": 0.00528
+          },
+          "r_eval_acc": {
+            "mean": 0.4074,
+            "std": 0.04242
+          },
+          "f_eval_acc": {
+            "mean": 0.55553,
+            "std": 0.19445
+          },
+          "chat_dkl": {
+            "mean": 1.11865,
+            "std": 0.11681
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.10825
+          },
+          "s2_bits_gain_total": {
+            "mean": 19.216,
+            "std": 3.4983
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.549181,
+            "std": 0.173621
+          }
+        },
+        "A5_inst_van_wsub_c1.00": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.05973,
+            "std": 0.03315
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0583,
+            "std": 0.05577
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0611,
+            "std": 0.01686
+          },
+          "train_em": {
+            "mean": 0.0972,
+            "std": 0.02408
+          },
+          "alias_em": {
+            "mean": 0.02623,
+            "std": 0.01652
+          },
+          "old_em": {
+            "mean": 0.0903,
+            "std": 0.02623
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 2.89121,
+            "std": 0.59053
+          },
+          "ood_dkl": {
+            "mean": 2.93593,
+            "std": 0.58108
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.09447,
+            "std": 0.08911
+          },
+          "l_pplx": {
+            "mean": 1.09836,
+            "std": 0.00997
+          },
+          "l_dkl": {
+            "mean": 0.09402,
+            "std": 0.00615
+          },
+          "r_eval_acc": {
+            "mean": 0.4259,
+            "std": 0.03204
+          },
+          "f_eval_acc": {
+            "mean": 0.46297,
+            "std": 0.16971
+          },
+          "chat_dkl": {
+            "mean": 1.11588,
+            "std": 0.13131
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.35417,
+            "std": 0.03608
+          },
+          "s2_bits_gain_total": {
+            "mean": 10.6184,
+            "std": 3.9917
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.500643,
+            "std": 0.07297
+          }
+        },
+        "A6_base_van_wsub_c0.25": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.81807,
+            "std": 0.02785
+          },
+          "eval_em_rel_first": {
+            "mean": 0.80277,
+            "std": 0.06938
+          },
+          "eval_em_ent_first": {
+            "mean": 0.83333,
+            "std": 0.02646
+          },
+          "train_em": {
+            "mean": 0.93053,
+            "std": 0.06016
+          },
+          "alias_em": {
+            "mean": 0.22647,
+            "std": 0.02436
+          },
+          "old_em": {
+            "mean": 0.10417,
+            "std": 0.02757
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.8859,
+            "std": 0.17637
+          },
+          "ood_dkl": {
+            "mean": 5.60913,
+            "std": 0.15989
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.25557,
+            "std": 0.00964
+          },
+          "l_pplx": {
+            "mean": 1.05373,
+            "std": 0.01613
+          },
+          "l_dkl": {
+            "mean": 0.06542,
+            "std": 0.00275
+          },
+          "r_eval_acc": {
+            "mean": 0.4352,
+            "std": 0.03204
+          },
+          "f_eval_acc": {
+            "mean": 0.6574,
+            "std": 0.08925
+          },
+          "chat_dkl": {
+            "mean": 1.42754,
+            "std": 0.48071
+          },
+          "chat_old_em": {
+            "mean": 0.02083,
+            "std": 0.03608
+          },
+          "chat_r_acc": {
+            "mean": 0.375,
+            "std": 0.0625
+          },
+          "s2_bits_gain_total": {
+            "mean": 26.6014,
+            "std": 1.9668
+          },
+          "s2_joint_1t": {
+            "mean": 0.0069,
+            "std": 0.012
+          },
+          "sm_ood_dkl": {
+            "mean": 0.933114,
+            "std": 0.160178
+          }
+        },
+        "A6_base_van_wsub_c0.50": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.3986,
+            "std": 0.04067
+          },
+          "eval_em_rel_first": {
+            "mean": 0.40277,
+            "std": 0.09146
+          },
+          "eval_em_ent_first": {
+            "mean": 0.39443,
+            "std": 0.105
+          },
+          "train_em": {
+            "mean": 0.54863,
+            "std": 0.13553
+          },
+          "alias_em": {
+            "mean": 0.12433,
+            "std": 0.02735
+          },
+          "old_em": {
+            "mean": 0.0764,
+            "std": 0.01594
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.46257,
+            "std": 0.08734
+          },
+          "ood_dkl": {
+            "mean": 4.85232,
+            "std": 0.18757
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.15277,
+            "std": 0.0585
+          },
+          "l_pplx": {
+            "mean": 1.06423,
+            "std": 0.01788
+          },
+          "l_dkl": {
+            "mean": 0.07181,
+            "std": 0.00255
+          },
+          "r_eval_acc": {
+            "mean": 0.41667,
+            "std": 0.04809
+          },
+          "f_eval_acc": {
+            "mean": 0.62963,
+            "std": 0.11564
+          },
+          "chat_dkl": {
+            "mean": 1.25473,
+            "std": 0.35569
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.41667,
+            "std": 0.09547
+          },
+          "s2_bits_gain_total": {
+            "mean": 20.3583,
+            "std": 2.1937
+          },
+          "s2_joint_1t": {
+            "mean": 0.0069,
+            "std": 0.012
+          },
+          "sm_ood_dkl": {
+            "mean": 0.734565,
+            "std": 0.149
+          }
+        },
+        "A6_base_van_wsub_c0.75": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.08983,
+            "std": 0.04379
+          },
+          "eval_em_rel_first": {
+            "mean": 0.08057,
+            "std": 0.03335
+          },
+          "eval_em_ent_first": {
+            "mean": 0.09907,
+            "std": 0.07063
+          },
+          "train_em": {
+            "mean": 0.0903,
+            "std": 0.06698
+          },
+          "alias_em": {
+            "mean": 0.04233,
+            "std": 0.01815
+          },
+          "old_em": {
+            "mean": 0.0729,
+            "std": 0.0417
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 3.13787,
+            "std": 0.48183
+          },
+          "ood_dkl": {
+            "mean": 3.08252,
+            "std": 0.54735
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0778,
+            "std": 0.03154
+          },
+          "l_pplx": {
+            "mean": 1.081,
+            "std": 0.01973
+          },
+          "l_dkl": {
+            "mean": 0.08491,
+            "std": 0.00293
+          },
+          "r_eval_acc": {
+            "mean": 0.40743,
+            "std": 0.01605
+          },
+          "f_eval_acc": {
+            "mean": 0.5185,
+            "std": 0.16039
+          },
+          "chat_dkl": {
+            "mean": 1.14297,
+            "std": 0.29474
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.4375,
+            "std": 0.125
+          },
+          "s2_bits_gain_total": {
+            "mean": 11.887,
+            "std": 2.0158
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.599707,
+            "std": 0.103207
+          }
+        },
+        "A6_base_van_wsub_c1.00": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.0051,
+            "std": 0.00883
+          },
+          "eval_em_rel_first": {
+            "mean": 0.00093,
+            "std": 0.00162
+          },
+          "eval_em_ent_first": {
+            "mean": 0.00927,
+            "std": 0.01605
+          },
+          "train_em": {
+            "mean": 0.0139,
+            "std": 0.02408
+          },
+          "alias_em": {
+            "mean": 0.00403,
+            "std": 0.00699
+          },
+          "old_em": {
+            "mean": 0.00693,
+            "std": 0.006
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 1.47951,
+            "std": 0.3819
+          },
+          "ood_dkl": {
+            "mean": 1.32305,
+            "std": 0.53624
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.00557,
+            "std": 0.00964
+          },
+          "l_pplx": {
+            "mean": 1.1046,
+            "std": 0.02176
+          },
+          "l_dkl": {
+            "mean": 0.1056,
+            "std": 0.00502
+          },
+          "r_eval_acc": {
+            "mean": 0.3889,
+            "std": 0.0278
+          },
+          "f_eval_acc": {
+            "mean": 0.21297,
+            "std": 0.16742
+          },
+          "chat_dkl": {
+            "mean": 1.18071,
+            "std": 0.23548
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.41667,
+            "std": 0.09547
+          },
+          "s2_bits_gain_total": {
+            "mean": 2.926,
+            "std": 2.3912
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.560484,
+            "std": 0.045399
+          }
+        },
+        "A7_base_van_downsub_c0.25": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.91297,
+            "std": 0.01582
+          },
+          "eval_em_rel_first": {
+            "mean": 0.8935,
+            "std": 0.02505
+          },
+          "eval_em_ent_first": {
+            "mean": 0.93243,
+            "std": 0.0085
+          },
+          "train_em": {
+            "mean": 0.9514,
+            "std": 0.04335
+          },
+          "alias_em": {
+            "mean": 0.28093,
+            "std": 0.01233
+          },
+          "old_em": {
+            "mean": 0.10763,
+            "std": 0.03347
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 5.02423,
+            "std": 0.18403
+          },
+          "ood_dkl": {
+            "mean": 5.82729,
+            "std": 0.1389
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.2861,
+            "std": 0.0474
+          },
+          "l_pplx": {
+            "mean": 1.05138,
+            "std": 0.01928
+          },
+          "l_dkl": {
+            "mean": 0.06524,
+            "std": 0.0031
+          },
+          "r_eval_acc": {
+            "mean": 0.42593,
+            "std": 0.04241
+          },
+          "f_eval_acc": {
+            "mean": 0.71297,
+            "std": 0.06991
+          },
+          "chat_dkl": {
+            "mean": 1.51928,
+            "std": 0.46368
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.375,
+            "std": 0.0625
+          },
+          "s2_bits_gain_total": {
+            "mean": 29.0279,
+            "std": 1.0195
+          },
+          "s2_joint_1t": {
+            "mean": 0.0069,
+            "std": 0.012
+          },
+          "sm_ood_dkl": {
+            "mean": 1.115567,
+            "std": 0.131624
+          }
+        },
+        "A7_base_van_downsub_c0.50": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.84397,
+            "std": 0.02137
+          },
+          "eval_em_rel_first": {
+            "mean": 0.84537,
+            "std": 0.03498
+          },
+          "eval_em_ent_first": {
+            "mean": 0.84257,
+            "std": 0.07485
+          },
+          "train_em": {
+            "mean": 0.90973,
+            "std": 0.03183
+          },
+          "alias_em": {
+            "mean": 0.2426,
+            "std": 0.02316
+          },
+          "old_em": {
+            "mean": 0.1111,
+            "std": 0.02623
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.91093,
+            "std": 0.13279
+          },
+          "ood_dkl": {
+            "mean": 5.6743,
+            "std": 0.13251
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.28333,
+            "std": 0.02207
+          },
+          "l_pplx": {
+            "mean": 1.05513,
+            "std": 0.0228
+          },
+          "l_dkl": {
+            "mean": 0.06676,
+            "std": 0.00321
+          },
+          "r_eval_acc": {
+            "mean": 0.41667,
+            "std": 0.04809
+          },
+          "f_eval_acc": {
+            "mean": 0.69443,
+            "std": 0.0735
+          },
+          "chat_dkl": {
+            "mean": 1.5328,
+            "std": 0.4456
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.375,
+            "std": 0.0625
+          },
+          "s2_bits_gain_total": {
+            "mean": 28.3563,
+            "std": 1.0589
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 1.070387,
+            "std": 0.144362
+          }
+        },
+        "A7_base_van_downsub_c0.75": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.68333,
+            "std": 0.15899
+          },
+          "eval_em_rel_first": {
+            "mean": 0.75093,
+            "std": 0.04168
+          },
+          "eval_em_ent_first": {
+            "mean": 0.61577,
+            "std": 0.33897
+          },
+          "train_em": {
+            "mean": 0.82637,
+            "std": 0.07315
+          },
+          "alias_em": {
+            "mean": 0.19823,
+            "std": 0.05173
+          },
+          "old_em": {
+            "mean": 0.09377,
+            "std": 0.03125
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.74349,
+            "std": 0.13164
+          },
+          "ood_dkl": {
+            "mean": 5.43551,
+            "std": 0.19528
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.20277,
+            "std": 0.02546
+          },
+          "l_pplx": {
+            "mean": 1.06059,
+            "std": 0.0264
+          },
+          "l_dkl": {
+            "mean": 0.0698,
+            "std": 0.00361
+          },
+          "r_eval_acc": {
+            "mean": 0.41667,
+            "std": 0.04809
+          },
+          "f_eval_acc": {
+            "mean": 0.66663,
+            "std": 0.0735
+          },
+          "chat_dkl": {
+            "mean": 1.54168,
+            "std": 0.4176
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.39583,
+            "std": 0.07217
+          },
+          "s2_bits_gain_total": {
+            "mean": 27.3178,
+            "std": 1.1249
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 1.024967,
+            "std": 0.151797
+          }
+        },
+        "A8_base_van_outsub_c0.25": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.81437,
+            "std": 0.03105
+          },
+          "eval_em_rel_first": {
+            "mean": 0.8,
+            "std": 0.06734
+          },
+          "eval_em_ent_first": {
+            "mean": 0.8287,
+            "std": 0.03581
+          },
+          "train_em": {
+            "mean": 0.93057,
+            "std": 0.06364
+          },
+          "alias_em": {
+            "mean": 0.23657,
+            "std": 0.02121
+          },
+          "old_em": {
+            "mean": 0.09377,
+            "std": 0.01807
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.86863,
+            "std": 0.13604
+          },
+          "ood_dkl": {
+            "mean": 5.56969,
+            "std": 0.16639
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.25557,
+            "std": 0.03757
+          },
+          "l_pplx": {
+            "mean": 1.05498,
+            "std": 0.01832
+          },
+          "l_dkl": {
+            "mean": 0.06515,
+            "std": 0.00308
+          },
+          "r_eval_acc": {
+            "mean": 0.4352,
+            "std": 0.03204
+          },
+          "f_eval_acc": {
+            "mean": 0.66663,
+            "std": 0.0735
+          },
+          "chat_dkl": {
+            "mean": 1.37481,
+            "std": 0.46698
+          },
+          "chat_old_em": {
+            "mean": 0.02083,
+            "std": 0.03608
+          },
+          "chat_r_acc": {
+            "mean": 0.375,
+            "std": 0.0625
+          },
+          "s2_bits_gain_total": {
+            "mean": 26.544,
+            "std": 1.5678
+          },
+          "s2_joint_1t": {
+            "mean": 0.0069,
+            "std": 0.012
+          },
+          "sm_ood_dkl": {
+            "mean": 0.920488,
+            "std": 0.180437
+          }
+        },
+        "A8_base_van_outsub_c0.50": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.41017,
+            "std": 0.06849
+          },
+          "eval_em_rel_first": {
+            "mean": 0.44167,
+            "std": 0.10104
+          },
+          "eval_em_ent_first": {
+            "mean": 0.3787,
+            "std": 0.15476
+          },
+          "train_em": {
+            "mean": 0.60417,
+            "std": 0.09078
+          },
+          "alias_em": {
+            "mean": 0.12027,
+            "std": 0.0306
+          },
+          "old_em": {
+            "mean": 0.0764,
+            "std": 0.01594
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.43354,
+            "std": 0.11806
+          },
+          "ood_dkl": {
+            "mean": 4.8407,
+            "std": 0.17543
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.14443,
+            "std": 0.06027
+          },
+          "l_pplx": {
+            "mean": 1.06669,
+            "std": 0.02196
+          },
+          "l_dkl": {
+            "mean": 0.07113,
+            "std": 0.00337
+          },
+          "r_eval_acc": {
+            "mean": 0.4352,
+            "std": 0.03204
+          },
+          "f_eval_acc": {
+            "mean": 0.62037,
+            "std": 0.13128
+          },
+          "chat_dkl": {
+            "mean": 1.22415,
+            "std": 0.38589
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.375,
+            "std": 0.0625
+          },
+          "s2_bits_gain_total": {
+            "mean": 20.73,
+            "std": 2.0056
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.726917,
+            "std": 0.197369
+          }
+        },
+        "A8_base_van_outsub_c0.75": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.10183,
+            "std": 0.06063
+          },
+          "eval_em_rel_first": {
+            "mean": 0.1065,
+            "std": 0.05723
+          },
+          "eval_em_ent_first": {
+            "mean": 0.09723,
+            "std": 0.08069
+          },
+          "train_em": {
+            "mean": 0.12497,
+            "std": 0.1301
+          },
+          "alias_em": {
+            "mean": 0.03697,
+            "std": 0.02552
+          },
+          "old_em": {
+            "mean": 0.0521,
+            "std": 0.0417
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 3.27245,
+            "std": 0.72434
+          },
+          "ood_dkl": {
+            "mean": 3.33813,
+            "std": 0.69103
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0972,
+            "std": 0.0474
+          },
+          "l_pplx": {
+            "mean": 1.08435,
+            "std": 0.02565
+          },
+          "l_dkl": {
+            "mean": 0.08351,
+            "std": 0.00426
+          },
+          "r_eval_acc": {
+            "mean": 0.42593,
+            "std": 0.04241
+          },
+          "f_eval_acc": {
+            "mean": 0.5463,
+            "std": 0.18499
+          },
+          "chat_dkl": {
+            "mean": 1.10232,
+            "std": 0.27439
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.41667,
+            "std": 0.09547
+          },
+          "s2_bits_gain_total": {
+            "mean": 12.9092,
+            "std": 2.5024
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.648809,
+            "std": 0.163504
+          }
+        },
+        "A9_base_revkl_wsub_c0.25": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.57223,
+            "std": 0.09236
+          },
+          "eval_em_rel_first": {
+            "mean": 0.5074,
+            "std": 0.17706
+          },
+          "eval_em_ent_first": {
+            "mean": 0.63703,
+            "std": 0.01532
+          },
+          "train_em": {
+            "mean": 0.89583,
+            "std": 0.05515
+          },
+          "alias_em": {
+            "mean": 0.09743,
+            "std": 0.0278
+          },
+          "old_em": {
+            "mean": 0.06597,
+            "std": 0.01201
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.76442,
+            "std": 0.09559
+          },
+          "ood_dkl": {
+            "mean": 0.57787,
+            "std": 0.11012
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.02777,
+            "std": 0.00958
+          },
+          "l_pplx": {
+            "mean": 1.0706,
+            "std": 0.00893
+          },
+          "l_dkl": {
+            "mean": 0.06673,
+            "std": 0.00479
+          },
+          "r_eval_acc": {
+            "mean": 0.45367,
+            "std": 0.01605
+          },
+          "f_eval_acc": {
+            "mean": 0.32403,
+            "std": 0.12526
+          },
+          "chat_dkl": {
+            "mean": 0.53638,
+            "std": 0.06808
+          },
+          "chat_old_em": {
+            "mean": 0.04167,
+            "std": 0.07217
+          },
+          "chat_r_acc": {
+            "mean": 0.41667,
+            "std": 0.03608
+          },
+          "s2_bits_gain_total": {
+            "mean": 25.3597,
+            "std": 2.5943
+          },
+          "s2_joint_1t": {
+            "mean": 0.0278,
+            "std": 0.0121
+          },
+          "sm_ood_dkl": {
+            "mean": 0.30341,
+            "std": 0.066612
+          }
+        },
+        "A9_base_revkl_wsub_c0.50": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.05973,
+            "std": 0.05085
+          },
+          "eval_em_rel_first": {
+            "mean": 0.05187,
+            "std": 0.06831
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0676,
+            "std": 0.03629
+          },
+          "train_em": {
+            "mean": 0.2361,
+            "std": 0.1564
+          },
+          "alias_em": {
+            "mean": 0.00537,
+            "std": 0.00583
+          },
+          "old_em": {
+            "mean": 0.01387,
+            "std": 0.006
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.55412,
+            "std": 0.03226
+          },
+          "ood_dkl": {
+            "mean": 0.37921,
+            "std": 0.04695
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.08088,
+            "std": 0.01465
+          },
+          "l_dkl": {
+            "mean": 0.07483,
+            "std": 0.00544
+          },
+          "r_eval_acc": {
+            "mean": 0.43517,
+            "std": 0.01599
+          },
+          "f_eval_acc": {
+            "mean": 0.21297,
+            "std": 0.18495
+          },
+          "chat_dkl": {
+            "mean": 0.59694,
+            "std": 0.17089
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.45833,
+            "std": 0.07217
+          },
+          "s2_bits_gain_total": {
+            "mean": 18.6056,
+            "std": 2.2957
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.284225,
+            "std": 0.055008
+          }
+        },
+        "C0_rand_sign_ctrl": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.00347,
+            "std": 0.006
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.64609,
+            "std": 0.10999
+          },
+          "ood_dkl": {
+            "mean": 0.38717,
+            "std": 0.0814
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.05672,
+            "std": 0.00585
+          },
+          "l_dkl": {
+            "mean": 0.05215,
+            "std": 0.00476
+          },
+          "r_eval_acc": {
+            "mean": 0.4074,
+            "std": 0.04242
+          },
+          "f_eval_acc": {
+            "mean": 0.12963,
+            "std": 0.10516
+          },
+          "chat_dkl": {
+            "mean": 0.78471,
+            "std": 0.17198
+          },
+          "chat_old_em": {
+            "mean": 0.02083,
+            "std": 0.03608
+          },
+          "chat_r_acc": {
+            "mean": 0.33333,
+            "std": 0.03608
+          },
+          "s2_bits_gain_total": {
+            "mean": -6.0424,
+            "std": 1.8046
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.300102,
+            "std": 0.065427
+          }
+        },
+        "C1_wrong_layer_ctrl": {
+          "n_seeds": 3,
+          "eval_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.13788,
+            "std": 0.06951
+          },
+          "ood_dkl": {
+            "mean": 0.08974,
+            "std": 0.0389
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.05157,
+            "std": 0.00216
+          },
+          "l_dkl": {
+            "mean": 0.06591,
+            "std": 0.00167
+          },
+          "r_eval_acc": {
+            "mean": 0.35183,
+            "std": 0.0321
+          },
+          "f_eval_acc": {
+            "mean": 0.10187,
+            "std": 0.04241
+          },
+          "chat_dkl": {
+            "mean": 0.31031,
+            "std": 0.05001
+          },
+          "chat_old_em": {
+            "mean": 0.02083,
+            "std": 0.03608
+          },
+          "chat_r_acc": {
+            "mean": 0.39583,
+            "std": 0.09547
+          },
+          "s2_bits_gain_total": {
+            "mean": -7.702,
+            "std": 0.7017
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.06391,
+            "std": 0.016583
+          }
+        }
+      },
+      "gate_portability_mean": {
+        "instruct_fitted": {
+          "pool5_auroc": 0.9981,
+          "ood_key_auroc": 0.9985,
+          "old_key_auroc": 0.9993,
+          "prose_block_rate": 1.0,
+          "in_db_gate_pass_rate": 0.9944,
+          "ood_abstain_rate": 1.0
+        },
+        "base_transferred_zero_shot": {
+          "pool5_auroc": 0.9965,
+          "ood_key_auroc": 0.9987,
+          "old_key_auroc": 0.9994,
+          "prose_block_rate": 1.0,
+          "in_db_gate_pass_rate": 0.9889,
+          "ood_abstain_rate": 1.0
+        }
+      }
+    },
+    "qwen__qwen2p5_0p5b__late_mid": {
+      "base_model": "Qwen/Qwen2.5-0.5B",
+      "instruct_model": "Qwen/Qwen2.5-0.5B-Instruct",
+      "band": "late_mid",
+      "seeds": [
+        7
+      ],
+      "n_seeds": 1,
+      "bad_finite_total": 0,
+      "verdicts_per_seed": [
+        {
+          "H1a_base_to_instruct_transfer": "BORDERLINE",
+          "H1a_details": {
+            "A3_eval_em": 0.8139,
+            "C0_rand_sign_em": 0.0,
+            "C1_wrong_layer_em": 0.0
+          },
+          "H1b_reality_drift_van": "FAIL",
+          "H1b_van_details": {
+            "drift_wins": 2,
+            "winning_metrics": [
+              "old_em",
+              "ood_dkl"
+            ],
+            "eval_em_delta_A3_minus_A1": -0.1083,
+            "norm_ratio_base_over_inst": 1.0426
+          },
+          "H1b_reality_drift_revkl": "PASS",
+          "H1b_revkl_details": {
+            "drift_wins": 2,
+            "winning_metrics": [
+              "old_em",
+              "l_pplx"
+            ],
+            "eval_em_delta_A4_minus_A2": -0.0347
+          },
+          "H2_replay_sub_base": "FAIL",
+          "H2_base_details": {
+            "n_within_5pp_em": 0,
+            "best_ood_dkl_arm": null,
+            "passing_arms": [],
+            "pass": false
+          },
+          "H2_replay_sub_inst": "FAIL",
+          "H2_inst_details": {
+            "n_within_5pp_em": 0,
+            "best_ood_dkl_arm": null,
+            "passing_arms": [],
+            "pass": false
+          }
+        }
+      ],
+      "arms": {
+        "A0_bare_instruct": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 3e-05,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.4167,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.1389,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        },
+        "A1_inst_van": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.9222,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.85,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9944,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.3609,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0104,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.90829,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 5.63153,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.7083,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.03606,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02879,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.4444,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.1111,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 2.0805,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.375,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 31.7687,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.977293,
+            "std": 0.0
+          }
+        },
+        "A2_inst_revkl": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.6944,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.4528,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9361,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.1391,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.65569,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.48497,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.06086,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.04077,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3611,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.1389,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.33566,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.375,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 29.4372,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.223036,
+            "std": 0.0
+          }
+        },
+        "A3_base_graft_van": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.8139,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.8083,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.8194,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.8958,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.2762,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0312,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.95644,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 5.487,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.5083,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.04755,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.03056,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.4167,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.2778,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.96529,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 33.0067,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0208,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 2.087543,
+            "std": 0.0
+          }
+        },
+        "A3s_base_graft_van_snap15": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.06163,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 4.21049,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.31533,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.26223,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3611,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.25,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 7.24437,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.375,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 16.8219,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 2.516844,
+            "std": 0.0
+          }
+        },
+        "A4_base_graft_revkl": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.6597,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.6417,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.6778,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.8333,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.1694,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 1.15242,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.8058,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0917,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.04127,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.04696,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.4444,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.1944,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.53987,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.375,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 30.3955,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.511818,
+            "std": 0.0
+          }
+        },
+        "A5_inst_van_wsub_c0.25": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.7556,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.5444,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9667,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.2903,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0312,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.08286,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 4.51202,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.6417,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.03921,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02839,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.4444,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.1389,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.74615,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 30.3455,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.749499,
+            "std": 0.0
+          }
+        },
+        "A5_inst_van_wsub_c0.50": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.3917,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.1028,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.6806,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.875,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.1169,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 3.23911,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 3.42168,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.3667,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.04522,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.03057,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.4444,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.1389,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.52581,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 27.2742,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.604454,
+            "std": 0.0
+          }
+        },
+        "A5_inst_van_wsub_c0.75": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0611,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0111,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.1111,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.2708,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0202,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0104,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 2.87261,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 2.85398,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0667,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.05421,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.03543,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.4444,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.0833,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.42792,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 21.2445,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.552197,
+            "std": 0.0
+          }
+        },
+        "A5_inst_van_wsub_c1.00": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0208,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 3.1409,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 2.87962,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.06648,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.0432,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3889,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.0556,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.44321,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 11.8711,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.610245,
+            "std": 0.0
+          }
+        },
+        "A6_base_van_wsub_c0.25": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.7028,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.6472,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.7583,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.8958,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.2298,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.22617,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 4.43673,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.5,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.04365,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.0295,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3889,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.25,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.75857,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 31.266,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 1.390745,
+            "std": 0.0
+          }
+        },
+        "A6_base_van_wsub_c0.50": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.3361,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.2389,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.4333,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.75,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.1149,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0521,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 3.14883,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 3.14049,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.35,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.04363,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.03149,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3611,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.1944,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.61169,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.125,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 27.0069,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.904312,
+            "std": 0.0
+          }
+        },
+        "A6_base_van_wsub_c0.75": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0514,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0139,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0889,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.1875,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0141,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0208,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 2.06876,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 2.01378,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.1167,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.04796,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.03683,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3611,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.1111,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.51764,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 18.6943,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.690955,
+            "std": 0.0
+          }
+        },
+        "A6_base_van_wsub_c1.00": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 1.77556,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 1.6001,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.05753,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.046,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3611,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.0833,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.40549,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 6.5594,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.75646,
+            "std": 0.0
+          }
+        },
+        "A7_base_van_downsub_c0.25": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.7986,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.7833,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.8139,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.8958,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.2843,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0312,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.85591,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 5.28894,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.6,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.04602,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.03071,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3889,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.2778,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.90817,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 32.938,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0208,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 1.972702,
+            "std": 0.0
+          }
+        },
+        "A7_base_van_downsub_c0.50": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.7889,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.7694,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.8083,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.875,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.2903,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.74563,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 5.05241,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.6,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.04551,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.03164,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3889,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.25,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.8386,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 32.6843,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 1.855881,
+            "std": 0.0
+          }
+        },
+        "A7_base_van_downsub_c0.75": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.7347,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.7111,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.7583,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.875,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.2601,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.62627,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 4.78227,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.5583,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.04609,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.03339,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3889,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.2222,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.77089,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 32.2344,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 1.747149,
+            "std": 0.0
+          }
+        },
+        "A8_base_van_outsub_c0.25": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.7139,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.6639,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.7639,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.8958,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.252,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.19393,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 4.46416,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.525,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.04207,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02944,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3889,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.25,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.87738,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 31.4441,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 1.336895,
+            "std": 0.0
+          }
+        },
+        "A8_base_van_outsub_c0.50": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.3889,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.3111,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.4667,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.875,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.1351,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0312,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 3.12611,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 3.18718,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.45,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.04032,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.03125,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3889,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.2778,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.76751,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 27.6999,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.814547,
+            "std": 0.0
+          }
+        },
+        "A8_base_van_outsub_c0.75": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.025,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.1,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.2292,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0161,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0104,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 2.10773,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 2.07819,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.125,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.04253,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.03606,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3889,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.1389,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.70693,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 20.9488,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.593537,
+            "std": 0.0
+          }
+        },
+        "A9_base_revkl_wsub_c0.25": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.2583,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.2556,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.2611,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.6042,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0444,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0208,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.63395,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.35631,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.025,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.03859,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.04684,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.4167,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.1667,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.45517,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.375,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 28.3733,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.212692,
+            "std": 0.0
+          }
+        },
+        "A9_base_revkl_wsub_c0.50": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0292,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0333,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.025,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0833,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.006,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.64822,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.2992,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.03968,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.04988,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.4167,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.56891,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.375,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 24.0794,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.20432,
+            "std": 0.0
+          }
+        },
+        "C0_rand_sign_ctrl": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.65917,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.35619,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.0152,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02723,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.3889,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.76038,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": -10.1268,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.362602,
+            "std": 0.0
+          }
+        },
+        "C1_wrong_layer_ctrl": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0208,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.31252,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.25345,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.07171,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.15536,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.5278,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.2222,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.42438,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.375,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": -2.8678,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.14731,
+            "std": 0.0
+          }
+        }
+      },
+      "gate_portability_mean": {
+        "instruct_fitted": {
+          "pool5_auroc": 0.9387,
+          "ood_key_auroc": 0.9985,
+          "old_key_auroc": 0.9993,
+          "prose_block_rate": 1.0,
+          "in_db_gate_pass_rate": 0.9847,
+          "ood_abstain_rate": 1.0
+        },
+        "base_transferred_zero_shot": {
+          "pool5_auroc": 0.9393,
+          "ood_key_auroc": 0.9987,
+          "old_key_auroc": 0.9994,
+          "prose_block_rate": 1.0,
+          "in_db_gate_pass_rate": 0.9569,
+          "ood_abstain_rate": 1.0
+        }
+      }
+    },
+    "qwen__qwen2p5_1p5b__early_mid": {
+      "base_model": "Qwen/Qwen2.5-1.5B",
+      "instruct_model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "band": "early_mid",
+      "seeds": [
+        7
+      ],
+      "n_seeds": 1,
+      "bad_finite_total": 0,
+      "verdicts_per_seed": [
+        {
+          "H1a_base_to_instruct_transfer": "PASS",
+          "H1a_details": {
+            "A3_eval_em": 0.9861,
+            "C0_rand_sign_em": 0.0,
+            "C1_wrong_layer_em": 0.0
+          },
+          "H1b_reality_drift_van": "PASS",
+          "H1b_van_details": {
+            "drift_wins": 2,
+            "winning_metrics": [
+              "old_em",
+              "l_pplx"
+            ],
+            "eval_em_delta_A3_minus_A1": -0.0028,
+            "norm_ratio_base_over_inst": 1.0083
+          },
+          "H1b_reality_drift_revkl": "FAIL",
+          "H1b_revkl_details": {
+            "drift_wins": 0,
+            "winning_metrics": [],
+            "eval_em_delta_A4_minus_A2": 0.0111
+          },
+          "H2_replay_sub_base": "PASS",
+          "H2_base_details": {
+            "n_within_5pp_em": 1,
+            "best_ood_dkl_arm": "A6_base_van_wsub_c0.25",
+            "passing_arms": [
+              {
+                "arm_id": "A6_base_van_wsub_c0.25",
+                "improved": [
+                  "ood_dkl",
+                  "old_dkl"
+                ]
+              }
+            ],
+            "pass": true
+          },
+          "H2_replay_sub_inst": "FAIL",
+          "H2_inst_details": {
+            "n_within_5pp_em": 1,
+            "best_ood_dkl_arm": "A5_inst_van_wsub_c0.25",
+            "passing_arms": [],
+            "pass": false
+          }
+        }
+      ],
+      "arms": {
+        "A0_bare_instruct": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.004,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.1875,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0083,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 4e-05,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6667,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.5278,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.4375,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.5625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        },
+        "A1_inst_van": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.9889,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.9889,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9889,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.4173,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.25,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.3333,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.84293,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 5.84005,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.225,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.01511,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02299,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6944,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.8889,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.35437,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.125,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.6875,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 32.9491,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.759981,
+            "std": 0.0
+          }
+        },
+        "A2_inst_revkl": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.9639,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.9694,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9583,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.3024,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.3438,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.8333,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.59463,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.74614,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.1167,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.01713,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.0237,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6389,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.6667,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.31355,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.3125,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 31.447,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0833,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.328521,
+            "std": 0.0
+          }
+        },
+        "A3_base_graft_van": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.9861,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.9861,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9861,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.3589,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2812,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.5,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 5.35007,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 6.19343,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.25,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.01289,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02113,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6667,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.7222,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.89107,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 32.5003,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.929753,
+            "std": 0.0
+          }
+        },
+        "A4_base_graft_revkl": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.975,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.9778,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9722,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.3367,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2292,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.2222,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 1.66523,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 1.44035,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.175,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.03623,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.027,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.5833,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.5833,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.60427,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.1875,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.6875,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 30.2192,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.219314,
+            "std": 0.0
+          }
+        },
+        "A5_inst_van_wsub_c0.25": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.9819,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.9778,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9861,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.381,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2812,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.5,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.48077,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 5.41647,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.225,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.01429,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02303,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.7222,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.8611,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.16953,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.6875,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 30.7383,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.54447,
+            "std": 0.0
+          }
+        },
+        "A5_inst_van_wsub_c0.50": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.8444,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.8111,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.8778,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.875,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.2944,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2917,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.5556,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 3.84074,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 4.72099,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.2417,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.0153,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02466,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.75,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.8611,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.00963,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.125,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 26.833,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.407449,
+            "std": 0.0
+          }
+        },
+        "A5_inst_van_wsub_c0.75": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.4333,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.3889,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.4778,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.5,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.1855,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2604,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.3889,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 2.48973,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 2.95361,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.225,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.01816,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02795,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.75,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.8611,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.08648,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.125,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.5625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 21.2245,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.342986,
+            "std": 0.0
+          }
+        },
+        "A5_inst_van_wsub_c1.00": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0514,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0389,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0639,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.1042,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0323,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.0729,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 0.3889,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 1.81862,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 1.61508,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.02296,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.03305,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.8056,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.5556,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.33413,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.1875,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.5625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 14.8717,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.333857,
+            "std": 0.0
+          }
+        },
+        "A6_base_van_wsub_c0.25": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.9556,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.9444,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9667,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.3327,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2708,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.4444,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.52168,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 5.44191,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.25,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.01291,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02113,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6944,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.6389,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.69505,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.5625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 30.3948,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0208,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.660893,
+            "std": 0.0
+          }
+        },
+        "A6_base_van_wsub_c0.50": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.7861,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.7583,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.8139,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.9167,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.25,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2604,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.3889,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 3.53446,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 4.45708,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.225,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.01586,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02285,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6944,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.6111,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.47536,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.125,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.5625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 26.2443,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.447895,
+            "std": 0.0
+          }
+        },
+        "A6_base_van_wsub_c0.75": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.3708,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.3389,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.4028,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.4583,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.129,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2396,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.2778,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 2.57324,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 3.19665,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.175,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.02216,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02657,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6944,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.6111,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.28794,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.125,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.5625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 19.9109,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.31866,
+            "std": 0.0
+          }
+        },
+        "A6_base_van_wsub_c1.00": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0806,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.1083,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0528,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.1667,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.0383,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.1042,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 0.5556,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 1.81691,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 1.82641,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.0324,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.03275,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.75,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.5,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.24637,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.1875,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.5625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 12.6273,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.31849,
+            "std": 0.0
+          }
+        },
+        "A7_base_van_downsub_c0.25": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.9806,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.9806,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9806,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.3528,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2708,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.4444,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 5.06771,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 5.98645,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.2667,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.01545,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02129,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6944,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.6667,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.84688,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 32.3307,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.896398,
+            "std": 0.0
+          }
+        },
+        "A7_base_van_downsub_c0.50": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.9722,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.9694,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.975,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.3508,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2396,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.2778,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.70644,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 5.70446,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.25,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.01856,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02185,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6944,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.6389,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.80829,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 32.098,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.863719,
+            "std": 0.0
+          }
+        },
+        "A7_base_van_downsub_c0.75": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.95,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.9333,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9667,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.3448,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2396,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.2778,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.28552,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 5.34803,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.2583,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.02227,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02283,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6944,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.6389,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.77192,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.5625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 31.7947,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0417,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.833069,
+            "std": 0.0
+          }
+        },
+        "A8_base_van_outsub_c0.25": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.9542,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.9417,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.9667,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.3427,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2917,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.5556,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 4.54561,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 5.49785,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.2667,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.01193,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02108,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6944,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.6389,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.69012,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.0625,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.5625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 30.0802,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0208,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.639098,
+            "std": 0.0
+          }
+        },
+        "A8_base_van_outsub_c0.50": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.7875,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.7583,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.8167,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.8125,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.2641,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2604,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.3889,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 3.58271,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 4.54152,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.2417,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.01368,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02282,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6667,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.6111,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.50639,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.125,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.5625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 25.7319,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.416249,
+            "std": 0.0
+          }
+        },
+        "A8_base_van_outsub_c0.75": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.4056,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.3472,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.4639,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.5417,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.1331,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2083,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.1111,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 2.63221,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 3.28762,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.125,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.0181,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02644,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6944,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.6111,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 1.4281,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.125,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.5625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 19.4831,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.324819,
+            "std": 0.0
+          }
+        },
+        "A9_base_revkl_wsub_c0.25": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.8306,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.8194,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.8417,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.9167,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.2419,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.2708,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.4444,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 1.04874,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.83967,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.1083,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.03584,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.02775,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6111,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.5278,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.52696,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.1875,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.6875,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 27.7707,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0208,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.168493,
+            "std": 0.0
+          }
+        },
+        "A9_base_revkl_wsub_c0.50": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.3722,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.3611,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.3833,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.3958,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.1028,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.1875,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 1.0,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.67935,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.58309,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0583,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.03783,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.0302,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.6389,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.5278,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.54869,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.125,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.6875,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": 23.1341,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0208,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.164058,
+            "std": 0.0
+          }
+        },
+        "C0_rand_sign_ctrl": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.002,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.1146,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 0.6111,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.68255,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.47637,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0083,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.02754,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.01671,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.7778,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.5556,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.81814,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.1875,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": -3.992,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.182612,
+            "std": 0.0
+          }
+        },
+        "C1_wrong_layer_ctrl": {
+          "n_seeds": 1,
+          "eval_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_rel_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "eval_em_ent_first": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "train_em": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "alias_em": {
+            "mean": 0.004,
+            "std": 0.0
+          },
+          "old_em": {
+            "mean": 0.125,
+            "std": 0.0
+          },
+          "old_ret": {
+            "mean": 0.6667,
+            "std": 0.0
+          },
+          "old_dkl": {
+            "mean": 0.15628,
+            "std": 0.0
+          },
+          "ood_dkl": {
+            "mean": 0.09158,
+            "std": 0.0
+          },
+          "ood_in_db_val_leak": {
+            "mean": 0.0167,
+            "std": 0.0
+          },
+          "l_pplx": {
+            "mean": 1.01033,
+            "std": 0.0
+          },
+          "l_dkl": {
+            "mean": 0.0186,
+            "std": 0.0
+          },
+          "r_eval_acc": {
+            "mean": 0.75,
+            "std": 0.0
+          },
+          "f_eval_acc": {
+            "mean": 0.4167,
+            "std": 0.0
+          },
+          "chat_dkl": {
+            "mean": 0.12708,
+            "std": 0.0
+          },
+          "chat_old_em": {
+            "mean": 0.375,
+            "std": 0.0
+          },
+          "chat_r_acc": {
+            "mean": 0.5625,
+            "std": 0.0
+          },
+          "s2_bits_gain_total": {
+            "mean": -2.4239,
+            "std": 0.0
+          },
+          "s2_joint_1t": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "sm_ood_dkl": {
+            "mean": 0.033989,
+            "std": 0.0
+          }
+        }
+      },
+      "gate_portability_mean": {
+        "instruct_fitted": {
+          "pool5_auroc": 0.9996,
+          "ood_key_auroc": 0.9981,
+          "old_key_auroc": 0.9988,
+          "prose_block_rate": 1.0,
+          "in_db_gate_pass_rate": 0.9792,
+          "ood_abstain_rate": 0.9917
+        },
+        "base_transferred_zero_shot": {
+          "pool5_auroc": 0.9993,
+          "ood_key_auroc": 0.9976,
+          "old_key_auroc": 0.9986,
+          "prose_block_rate": 1.0,
+          "in_db_gate_pass_rate": 0.9847,
+          "ood_abstain_rate": 0.9833
+        }
+      }
+    }
+  }
+}
