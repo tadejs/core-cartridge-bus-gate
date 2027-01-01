@@ -31,6 +31,14 @@ _EXPORT_MAP: dict[str, str] = {
     "format_bus_context_block": "ccbg.bus_controller",
     "run_transparent_turn": "ccbg.bus_controller",
     "trace_per_token_ingress": "ccbg.bus_controller",
+    # causal_controls
+    "compute_common_mode_alignment": "ccbg.causal_controls",
+    "compute_next_token_kl": "ccbg.causal_controls",
+    "evaluate_cartridge_orthogonal_control": "ccbg.causal_controls",
+    "evaluate_multilayer_steering_control": "ccbg.causal_controls",
+    "make_matched_norm_orthogonal_delta": "ccbg.causal_controls",
+    "matched_norm_orthogonal_control": "ccbg.causal_controls",
+    "sample_orthogonal_subspaces": "ccbg.causal_controls",
     # cli
     "compile_facts_db": "ccbg.cli",
     "load_cartridge": "ccbg.cli",
