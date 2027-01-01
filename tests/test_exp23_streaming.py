@@ -420,3 +420,204 @@ def test_compute_verdicts_zero_fpr_tie_and_v3_filter() -> None:
     })
     assert v_v3["V3_winning_arm"] == "A_em"
     assert v_v3["V3_winning_band"] == "early_mid"
+
+
+class _TinyHashTok:
+    def __init__(self, vocab_size: int = 64) -> None:
+        self.vocab_size = vocab_size
+        self.pad_token_id = 0
+        self.eos_token_id = 1
+        self.bos_token_id = None
+
+    def encode(self, text: str, add_special_tokens: bool = True, return_tensors: Optional[str] = None):
+        words = text.split()
+        ids = [2 + (sum(ord(c) for c in w) % (self.vocab_size - 2)) for w in words]
+        if not ids:
+            ids = [2]
+        if return_tensors == "pt":
+            return torch.tensor([ids], dtype=torch.long)
+        return ids
+
+    def decode(self, ids, skip_special_tokens: bool = False) -> str:
+        return " ".join(str(i) for i in ids)
+
+
+def test_gate_active_last_k_choices_validation_and_masking() -> None:
+    import pytest
+    from ccbg.benchmarks import AtomicFact
+    from ccbg.operators import build_value_masked_kl_mlp_db
+
+    torch.manual_seed(17)
+    model = _MockCausalLM(vocab_size=64, n_layers=4, d=16, d_ff=32)
+    model.eval()
+    tok = _TinyHashTok(vocab_size=64)
+    facts = [
+        AtomicFact(
+            world="A",
+            entity="Film Alpha",
+            relation="director",
+            value="Jane Doe",
+            distractors=(),
+            paraphrases=(),
+            eval_prompt="Who directed Film Alpha?",
+            train_qa_prompts=("Film Alpha's director is", "The director of Film Alpha is"),
+            cal_qa_prompts=("Catalog director Film Alpha",),
+        )
+    ]
+    anchors = ["Neutral anchor sentence one.", "Neutral anchor sentence two."]
+    probe_ids = torch.tensor([[2, 5, 9, 13, 17]], dtype=torch.long)
+    with torch.no_grad():
+        logits_before = model(probe_ids).logits.clone()
+
+    with pytest.raises(ValueError, match="non-empty"):
+        build_value_masked_kl_mlp_db(
+            model,
+            tok,
+            facts,
+            db_layers=[2],
+            anchor_texts=anchors,
+            rank=2,
+            epochs=1,
+            batch_size=2,
+            store_k_train=False,
+            gate_active_last_k_choices=(),
+        )
+
+    cart_choices = build_value_masked_kl_mlp_db(
+        model,
+        tok,
+        facts,
+        db_layers=[2],
+        anchor_texts=anchors,
+        rank=2,
+        epochs=1,
+        batch_size=2,
+        store_k_train=False,
+        gate_active_last_k_choices=(1, 2, None),
+        seed=7,
+    )
+    assert cart_choices.metadata["gate_active_last_k_choices"] == [1, 2, None]
+    assert cart_choices.metadata["gate_active_last_k"] is None
+    assert cart_choices.metadata["nan_grad_skips"] == 0
+    with torch.no_grad():
+        logits_after_choices = model(probe_ids).logits.clone()
+    assert float((logits_before - logits_after_choices).abs().max().item()) == 0.0
+
+    # Backward-compatible fixed gate_active_last_k path
+    cart_fixed = build_value_masked_kl_mlp_db(
+        model,
+        tok,
+        facts,
+        db_layers=[2],
+        anchor_texts=anchors,
+        rank=2,
+        epochs=1,
+        batch_size=2,
+        store_k_train=False,
+        gate_active_last_k=2,
+        seed=7,
+    )
+    assert cart_fixed.metadata["gate_active_last_k"] == 2
+    assert cart_fixed.metadata["gate_active_last_k_choices"] is None
+    with torch.no_grad():
+        logits_after_fixed = model(probe_ids).logits.clone()
+    assert float((logits_before - logits_after_fixed).abs().max().item()) == 0.0
+
+
+def test_exp23c_disjointness_and_augmentation() -> None:
+    from scripts.run_exp17_wikidata_compression import flatten_facts, normalize_answer
+    from scripts.run_exp22_ood_silence import build_domain_to_rels
+    from scripts.run_exp23c_streaming_v4_gate import (
+        PROSE_CLOZE_FRAMES,
+        QA_FRAMES_23C,
+        audit_template_disjointness_23c,
+        build_augmented_atomic_facts_23c,
+        build_mixed_ood_silence_prompts,
+        compute_verdicts_23c,
+        extract_clean_ood_distractor_facts,
+        extract_l_cal_sentences,
+        parse_k_choices,
+    )
+
+    assert parse_k_choices("1,2,3,5,8") == (1, 2, 3, 5, 8)
+    assert parse_k_choices("1, 3, all") == (1, 3, None)
+
+    audit = audit_template_disjointness_23c()
+    assert audit["all_clean"] is True
+    assert audit["n_qa_frames"] == 4
+    assert audit["n_prose_cloze_frames"] == 4
+
+    snap = json.loads((ROOT / "data" / "wikidata_exp17_snapshot.json").read_text(encoding="utf-8"))
+    pool = json.loads((ROOT / "data" / "wikidata_exp22_ood_silence_pool.json").read_text(encoding="utf-8"))
+    bench = build_all_benchmarks()
+    in_facts = flatten_facts(snap["in_db_entities"][:4])
+    stored_vals_norm = {normalize_answer(f["value"]) for f in flatten_facts(snap["in_db_entities"]) if normalize_answer(f["value"])}
+    l_cal_sents = extract_l_cal_sentences(bench["L_cal"])
+    dist_facts = extract_clean_ood_distractor_facts(pool["ood_silence_entities"], stored_vals_norm)
+    assert len(l_cal_sents) > 0 and len(dist_facts) > 0
+
+    afacts = build_augmented_atomic_facts_23c(in_facts, l_cal_sents, dist_facts, seed=7)
+    assert len(afacts) == len(in_facts)
+
+    # Disallowed entity labels in prefixes (in_db, ood_entities, old_world_popular)
+    forbidden = {
+        str(e["label"])
+        for split_k in ("in_db_entities", "ood_entities", "old_world_popular")
+        for e in snap.get(split_k, [])
+        if len(str(e["label"])) >= 5
+    }
+    for af in afacts:
+        qs = af.train_qa_prompts
+        assert len(qs) == 12
+        # 4 wrapped QA frames: 2 '.'-ended, 2 '?'-ended
+        qa_part = qs[:4]
+        assert all(p.startswith("Question: ") and p.endswith("\nAnswer:") for p in qa_part)
+        n_q = sum(1 for p in qa_part if "?\nAnswer:" in p)
+        n_d = sum(1 for p in qa_part if ".\nAnswer:" in p)
+        assert n_q == 2 and n_d == 2
+        # 4 raw unprefixed prose frames
+        prose_part = qs[4:8]
+        assert all(not p.startswith("Question: ") and not p.endswith("\nAnswer:") for p in prose_part)
+        # 4 raw prefixed prose frames (zero forbidden entity leaks in prefix portion)
+        aug_part = qs[8:12]
+        assert all(not p.startswith("Question: ") and not p.endswith("\nAnswer:") for p in aug_part)
+        for j, (raw_c, aug_c) in enumerate(zip(prose_part, aug_part)):
+            assert len(aug_c) > len(raw_c)
+            pfx_only = aug_c[: -(len(raw_c))]
+            for lbl in forbidden:
+                if lbl != af.entity:
+                    assert lbl not in pfx_only, f"Forbidden entity {lbl!r} leaked into aug prefix j={j}: {pfx_only!r}"
+
+    # Mixed OOD-silence prompts: QA wrapped, prose raw
+    d2r = build_domain_to_rels(snap)
+    op, oe = build_mixed_ood_silence_prompts(
+        pool["ood_silence_entities"][:2], d2r, qa_frames=QA_FRAMES_23C, prose_frames=PROSE_CLOZE_FRAMES
+    )
+    assert len(op) == len(oe) and len(op) > 0
+    n_wrap = sum(1 for p in op if p.startswith("Question: ") and p.endswith("\nAnswer:"))
+    n_raw = sum(1 for p in op if not p.startswith("Question: ") and not p.endswith("\nAnswer:"))
+    assert n_wrap == n_raw and n_wrap == len(op) // 2
+
+    # Verdicts thresholds
+    pass_arm = {
+        "status": "ok",
+        "fluency_pass": True,
+        "stream_2stored_joint_first_tok_acc": 0.72,
+        "eval_em": 0.91,
+        "prose_fpr": 0.0,
+        "stream_mixed_ood_leak_rate": 0.01,
+        "stream_mixed_ood_delta_kl": 0.03,
+        "order_gap": 0.08,
+        "band": "late_mid",
+    }
+    v_pass = compute_verdicts_23c({"C1_lm_revkl_aug_r4": pass_arm})
+    assert v_pass["v4_pass"] is True
+    assert v_pass["order_gap_pass"] is True
+    assert v_pass["v4_decision"] == "PASS_LOCK_RECIPE"
+
+    v_fail = compute_verdicts_23c({
+        "C1_lm_revkl_aug_r4": {**pass_arm, "stream_2stored_joint_first_tok_acc": 0.65, "order_gap": 0.15}
+    })
+    assert v_fail["v4_pass"] is False
+    assert v_fail["order_gap_pass"] is False
+    assert v_fail["v4_decision"] == "REFUTED_ON_05B_ESCALATE_BUS"

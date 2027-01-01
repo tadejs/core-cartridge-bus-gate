@@ -764,6 +764,7 @@ def build_value_masked_kl_mlp_db(
     cosine_lr: bool = False,
     warmup_frac: float = 0.0,
     gate_active_last_k: Optional[int] = None,
+    gate_active_last_k_choices: Optional[Sequence[Optional[int]]] = None,
     lr_min_frac: float = 0.10,
     micro_batch_size: int = 0,
 ) -> DBCartridge:
@@ -800,6 +801,12 @@ def build_value_masked_kl_mlp_db(
                 raise ValueError(
                     f"Layer {li} MLP ({type(mlp_mod).__name__}) missing projection {pr!r} required by arch={arch!r}."
                 )
+
+    k_choices: Optional[Tuple[Optional[int], ...]] = (
+        tuple(gate_active_last_k_choices) if gate_active_last_k_choices is not None else None
+    )
+    if k_choices is not None and len(k_choices) == 0:
+        raise ValueError("gate_active_last_k_choices must be non-empty when provided.")
 
     dev = get_model_device(model)
     d = int(model.config.hidden_size)
@@ -1172,13 +1179,27 @@ def build_value_masked_kl_mlp_db(
                         if n_val > max_val_toks:
                             max_val_toks = n_val
 
-                    if gate_active_last_k is not None:
+                    if k_choices is not None:
+                        am_gate = torch.zeros((len(mb), max_len), dtype=torch.float32)
+                        for bi, (s, lb) in enumerate(mb):
+                            pad_len = max_len - len(s)
+                            n_val = sum(1 for v in lb if v != -100)
+                            prompt_end = max(pad_len, max_len - n_val)
+                            k_pick = k_choices[int(rng.integers(len(k_choices)))]
+                            if k_pick is None:
+                                am_gate[bi, pad_len:] = 1.0
+                            else:
+                                k_tail = max(1, int(k_pick))
+                                am_gate[bi, max(pad_len, prompt_end - k_tail) :] = 1.0
+                        active_token_mask = am_gate.to(dev)
+                    elif gate_active_last_k is not None:
                         am_gate = torch.zeros((len(mb), max_len), dtype=torch.float32)
                         k_tail = max(1, int(gate_active_last_k))
                         for bi, (s, lb) in enumerate(mb):
+                            pad_len = max_len - len(s)
                             n_val = sum(1 for v in lb if v != -100)
-                            prompt_end = max(0, max_len - n_val)
-                            am_gate[bi, max(0, prompt_end - k_tail) :] = 1.0
+                            prompt_end = max(pad_len, max_len - n_val)
+                            am_gate[bi, max(pad_len, prompt_end - k_tail) :] = 1.0
                         active_token_mask = am_gate.to(dev)
                     else:
                         active_token_mask = None
@@ -1380,6 +1401,8 @@ def build_value_masked_kl_mlp_db(
             "ood_token_mode": str(ood_token_mode),
             "n_ood_silence_prompts": int(n_ood_silence_prompts),
             "ood_silence_loss_end": float(ood_silence_loss_end),
+            "gate_active_last_k": gate_active_last_k,
+            "gate_active_last_k_choices": list(k_choices) if k_choices is not None else None,
         },
     )
 
