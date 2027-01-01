@@ -472,7 +472,7 @@
   </div>
 
   <p>
-    Existing memory augmentation paradigms satisfy only subsets of these invariants. Retrieval-augmented generation (RAG) preserves inspectability and revocability, but scales inference cost with prompt length and falls back to parametric priors when retrieved context is incomplete. Low-rank adaptation (LoRA; Hu et al., 2022) writes compact weight deltas, yet standard adapters modify attention and MLP projections jointly, risk prose drift, and lack causal ownership; even refusal-supervised LoRA learns surface predicate triggers rather than verifying mounted facts (Section 6.5). Direct weight editors such as ROME and MEMIT (Meng et al., 2022a,b) target mid-layer MLPs, but mutate weights permanently, drift under sequential updates, provide no abstention gate, and fail single-pass multi-hop composition (Zhong et al., 2023; Cohen et al., 2024).
+    Existing memory augmentation paradigms satisfy only subsets of these invariants. Retrieval-augmented generation (RAG) preserves inspectability and revocability, but scales inference cost with prompt length and falls back to parametric priors when retrieved context is incomplete. Pretraining-time conditional memory architectures—Meta Memory Layers (Berges et al., 2025), Apple Hierarchical Memories (Pouransari et al., 2026), and DeepSeek Engram (Cheng et al., 2026)—confirm at scale that factoring static lookup out of the core frees reasoning capacity, yet require multi-billion-parameter pretrained memory tables without fine-grained (<i>s</i>, <i>p</i>, <i>o</i>) revocability or architectural abstention. Low-rank adaptation (LoRA; Hu et al., 2022) and post-hoc belief grafting (Nutter et al., 2026) write compact weight deltas, yet standard adapters modify attention and MLP projections jointly, risk prose drift, and lack causal ownership; even refusal-supervised LoRA learns surface predicate triggers rather than verifying mounted facts (Section 6.5). Direct weight editors such as ROME and MEMIT (Meng et al., 2022a,b) target mid-layer MLPs, but mutate weights permanently, drift under sequential updates, provide no abstention gate, and fail single-pass multi-hop composition (Zhong et al., 2023; Cohen et al., 2024).
   </p>
   <p>
     We present <b>Core–Cartridge–Bus–Gate (CCBG)</b>, a hybrid systems architecture pairing reversible parametric MLP memory with a compact episodic key bank (<i>K</i><sub>train</sub>) and provenance gating (Figure 1).<sup>1</sup> CCBG enforces four explicit contracts over an unmodified, uncarved Transformer stack (<i>M</i><sub>base</sub>):
@@ -492,7 +492,7 @@
 
   <h3>1.1 Claims and Novelty</h3>
   <p>
-    CCBG builds directly on established mechanistic findings: feed-forward layers as key-value memories (Geva et al., 2021), mid-layer factual localization (Meng et al., 2022a,b), attention-head routing and conflict arbitration (Olsson et al., 2022; Yu et al., 2023; Ortu et al., 2024), multi-hop editing failures (Zhong et al., 2023; Cohen et al., 2024), causal subspaces (Geiger et al., 2023; Wu et al., 2023, 2024; Makelov et al., 2024), and 2026 studies on adapter capacity (Tan et al., 2026; Xu et al., 2026; Back et al., 2026), commit-abstain circuits and abstention directions (Nguyen et al., 2026; Itai et al., 2026), relation-before-entity recall order (Agarwal, 2026), deep Q–V editing (Yang et al., 2026), and zero-SGD reasoning core extraction (Sengupta, 2026). We make three focused, empirically bounded contributions:
+    CCBG builds directly on established mechanistic and scaling findings: feed-forward layers as key-value memories (Geva et al., 2021), mid-layer factual localization (Meng et al., 2022a,b), memorization-versus-reasoning capacity and curvature separation (Allen-Zhu &amp; Li, 2025; Jelassi et al., 2025; Merullo et al., 2026), pretraining-time conditional memory (Berges et al., 2025; Pouransari et al., 2026; Cheng et al., 2026), attention-head routing and conflict arbitration (Olsson et al., 2022; Yu et al., 2023; Ortu et al., 2024), single-pass compositionality limits and multi-hop editing failures (Dziri et al., 2023; Zhong et al., 2023; Cohen et al., 2024; Li et al., 2024; Pfau et al., 2024), causal subspaces and knockout controls (Geiger et al., 2023; Wu et al., 2023, 2024; Makelov et al., 2024; Pierucci et al., 2026), and 2026 studies on adapter capacity and belief grafting (Tan et al., 2026; Xu et al., 2026; Back et al., 2026; Nutter et al., 2026), commit-abstain circuits and abstention directions (Nguyen et al., 2026; Itai et al., 2026), relation-before-entity recall order (Agarwal, 2026), deep Q–V editing (Yang et al., 2026), and zero-SGD reasoning core extraction (Sengupta, 2026). We make three focused, empirically bounded contributions:
   </p>
   <ol class="contrib-list">
     <li><b>A reversible, Attention-Pure <code>gate_up_down</code> mid-layer MLP cartridge contract + compact <i>K</i><sub>train</sub> bank.</b> Editing all three SwiGLU projections inside &#x2112;<sub>bind</sub> (0% self-attention modified, uncarved <i>M</i><sub>base</sub>, parallel hooks <code>restore_diff</code> = 0.0) dramatically reduces template overfitting over iso-param <code>down_only</code> (3.3&times; at <i>N</i> = 3,072 synthetic; +21.9 to +41.8 pp on <i>N</i> = 360 Wikidata), reaches 1.0000 open recall at <i>N</i> = 3,072 (<i>r</i> = 24, 4,050 KB fp16), and pairs with <code>JL-64</code> / <code>1-bit sign</code> key banks (AUROC 0.989–0.998) rather than chance-level <code>adapter_A_proj</code> projections at low rank.</li>
@@ -503,42 +503,55 @@
   <h2>2. Related Work and Positioning</h2>
 
   <div class="tbl-span">
-    <div class="tbl-caption"><b>Table 1: Architectural comparison of knowledge augmentation paradigms.</b> Current CCBG pairs reversible mid-layer <code>gate_up_down</code> MLP patches (0% self-attention, uncarved <i>M</i><sub>base</sub>) with a compact compressed <i>K</i><sub>train</sub> bank (<code>JL-64</code>/<code>1-bit sign</code>), a 1-pass default provenance Gate, and a non-terminating Scoped Memory-Bus.</div>
-    <table class="booktabs">
+    <div class="tbl-caption"><b>Table 1: Architectural comparison of knowledge augmentation paradigms.</b> Current CCBG pairs post-hoc reversible mid-layer <code>gate_up_down</code> MLP patches (0% self-attention, uncarved <i>M</i><sub>base</sub>) with a compact compressed <i>K</i><sub>train</sub> bank (<code>JL-64</code>/<code>1-bit sign</code>), a 1-pass default provenance Gate, and a non-terminating Scoped Memory-Bus, contrasting directly against pretraining-time conditional memory tables (<code>Engram</code>, Apple Hierarchical Memories, Meta Memory Layers).</div>
+    <table class="booktabs tight">
       <thead>
         <tr>
           <th class="left">Property</th>
           <th class="left">RAG (Context)</th>
-          <th class="left">LoRA Fine-Tuning</th>
+          <th class="left">Pretrained Cond. Memory<sup>&dagger;</sup></th>
+          <th class="left">LoRA / Belief Grafting</th>
           <th class="left">ROME / MEMIT</th>
-          <th class="left">CCBG (Ours, Hybrid Parametric + <i>K</i><sub>train</sub>)</th>
+          <th class="left">CCBG (Ours, Hybrid + <i>K</i><sub>train</sub>)</th>
         </tr>
       </thead>
       <tbody>
         <tr>
+          <td class="left"><b>Training / setup</b></td>
+          <td class="left">Index build (post-hoc)</td>
+          <td class="left">Pretraining (262B–1T tok)</td>
+          <td class="left">Post-hoc SFT / task-vec graft</td>
+          <td class="left">Closed-form post-hoc edit</td>
+          <td class="left">Post-hoc compile (0.55–2.81 MB fp16)</td>
+        </tr>
+        <tr>
           <td class="left"><b>Weights modified</b></td>
           <td class="left">None (prompt tokens)</td>
-          <td class="left">Reversible <i>BA</i> (Attn + MLP)</td>
-          <td class="left">Reversible hook<sup>*</sup> / permanent edit</td>
-          <td class="left">Reversible <i>BA</i> on mid <code>gate_up_down</code> (0% Attn) + <i>K</i><sub>train</sub> bank</td>
+          <td class="left">Dedicated 4.6B–128B tables</td>
+          <td class="left">Reversible <i>BA</i> / &Delta;<i>&theta;</i> (Attn+MLP)</td>
+          <td class="left">Reversible hook<sup>*</sup> / perm. edit</td>
+          <td class="left">Reversible <i>BA</i> mid <code>gate_up_down</code> (0% Attn) + <i>K</i><sub>train</sub></td>
         </tr>
         <tr>
           <td class="left"><b>Extra inference cost</b></td>
           <td class="left">+22–256 prompt tok/q</td>
+          <td class="left"><i>O</i>(1) lookup / sparse fetch</td>
           <td class="left">Zero when merged</td>
           <td class="left">Zero</td>
-          <td class="left">0 pass on <code>BYPASS</code>; 1-pass default (opt. 2-pass <i>q</i><sub>DB</sub> &times; <i>c</i><sub>DB</sub>)</td>
+          <td class="left">0 pass on <code>BYPASS</code>; 1-pass default (opt. 2-pass)</td>
         </tr>
         <tr>
           <td class="left"><b>Reversible / swappable</b></td>
           <td class="left">Yes (0.003–0.009 ms/fact)</td>
-          <td class="left">Yes (swap/unmerge <i>BA</i>)</td>
+          <td class="left">No (static pretraining table)</td>
+          <td class="left">Yes (swap/unmerge &Delta;<i>&theta;</i>)</td>
           <td class="left">No (native); yes via hooks<sup>*</sup></td>
           <td class="left">Yes (parallel <i>&gamma;</i> = 0, <code>restore_diff</code> = 0.0)</td>
         </tr>
         <tr>
           <td class="left"><b>Scoped abstention</b></td>
           <td class="left">Prompt weak; CF needs <i>q</i><sub>DB</sub></td>
+          <td class="left">Native: No</td>
           <td class="left">Native: No; <b>+Gate: Yes</b><sup>*</sup></td>
           <td class="left">Native: No; <b>+Gate: Yes</b><sup>*</sup></td>
           <td class="left">Yes: 1-pass Gate (1.000 abst. 6/6, ECE 0.025–0.091)</td>
@@ -546,6 +559,7 @@
         <tr>
           <td class="left"><b>Multi-hop / multi-part</b></td>
           <td class="left">Yes (<code>mh</code> 0.46–0.79 BM25)</td>
+          <td class="left">Implicit only (single pass)</td>
           <td class="left">Only if multi-hop trained</td>
           <td class="left">No (1-pass composition gap)</td>
           <td class="left">Yes: Scoped Bus (<code>HIT</code>/<code>MISS</code>/<code>BYPASS</code>, <i>&gamma;</i> = 0 Core)</td>
@@ -553,21 +567,25 @@
       </tbody>
     </table>
     <div class="tbl-note">
+      <sup>&dagger;</sup>Pretrained Conditional Memory covers Meta Memory Layers (Berges et al., 2025), Apple Hierarchical Memories (Pouransari et al., 2026), and DeepSeek Engram (Cheng et al., 2026): strong at freeing pretraining compute, but multi-billion-parameter, non-revocable per structured (<i>s</i>, <i>p</i>, <i>o</i>) database, and lacking architectural abstention.
       <sup>*</sup>As shown in <code>exp16</code> (Section 6.4, run on legacy <code>down_only</code> + 2-pass Gate), wrapping <code>LoRA_all_KL</code>, <code>LoRA_L2_refusal</code>, <code>MEMIT</code>, and <code>AlphaEdit</code> in CCBG's zero-mutation hooks and decoupled <code>Axis-1 &times; Axis-2</code> Gate rescues all four to 1.000 <code>OOD_SYNTH</code> and 0.972 <code>OLD_WORLD</code> abstention, at 4.3–5.5&times; (LoRA) and 47–102&times; (<code>MEMIT</code>/<code>AlphaEdit</code>) larger fp16 footprints vs. legacy <code>down_only</code>.
     </div>
   </div>
 
   <p>
-    CCBG sits at the intersection of parametric memory augmentation, compact episodic key banks, mechanistic interpretability, and selective abstention (Table 1). Unlike pure parametric adapters, CCBG explicitly pairs low-rank mid-layer SwiGLU weight deltas with a compact compressed entity-key bank (<i>K</i><sub>train</sub>) so provenance checks verify both <i>entity familiarity</i> and <i>decisive cartridge write</i> without growing the prompt context.
+    CCBG sits at the intersection of parametric memory augmentation, compact episodic key banks, mechanistic interpretability, and selective abstention (Table 1). Unlike pure parametric adapters or pretraining-time lookup tables, CCBG explicitly pairs post-hoc low-rank mid-layer SwiGLU weight deltas with a compact compressed entity-key bank (<i>K</i><sub>train</sub>) so provenance checks verify both <i>entity familiarity</i> and <i>decisive cartridge write</i> without growing the prompt context.
   </p>
   <p>
-    <span class="para-lead">MLP memory and 2026 adapter capacity laws.</span> Geva et al. (2021) modeled feed-forward layers as key-value memories, and Meng et al. (2022a,b) localized factual associations to mid-layer MLPs. Three 2026 studies inform our cartridge contract: Tan et al. (2026) measure adapter capacity at 2.0–3.4 bits/param and find MLPs store more information per parameter than attention; Xu et al. (2026) establish parametric memory power laws with sharp verbatim recall phase transitions (observed at <i>r</i><sup>*</sup> = 2 in <code>exp10_v2</code>); and Back et al. (2026) evaluate LoRA as modular parametric memory outside RAG windows (benchmarked in <code>exp11</code> and <code>exp16</code>).
+    <span class="para-lead">Memorization–reasoning entanglement and MLP capacity laws.</span> Monolithic Transformers suffer from a fundamental capacity conflict: Allen-Zhu &amp; Li (2025) establish a tight &approx;2 bits/param storage floor for dense factual tuples, while Jelassi et al. (2025) prove that adding Mixture-of-Experts capacity at fixed active width scales factual memorization linearly while reasoning saturates. Inside individual feed-forward layers—modeled as key-value memories by Geva et al. (2021) and localized to mid-layer MLPs by Meng et al. (2022a,b)—K-FAC curvature decomposition on <code>gate</code>/<code>up</code>/<code>down</code> projections (Merullo et al., 2026) separates broadly shared logical mechanisms (high curvature, 95%–106% retained) from narrowly activated/memorized directions (low curvature, verbatim memorization reduced to 3%–16%). Three 2026 adapter studies sharpen our cartridge contract: Tan et al. (2026) measure adapter capacity at 2.0–3.4 bits/param and confirm MLPs store more factual information per parameter than attention; Xu et al. (2026) establish parametric memory power laws with sharp verbatim recall phase transitions (observed at <i>r</i><sup>*</sup> = 2 in <code>exp10_v2</code>); and Back et al. (2026) evaluate LoRA as modular parametric memory outside RAG windows (benchmarked in <code>exp11</code> and <code>exp16</code>). Together, these results motivate targeting mid-layer <code>gate_up_down</code> MLPs while leaving self-attention untouched.
   </p>
   <p>
-    <span class="para-lead">Attention routing, mechanistic abstention, and recall order.</span> Olsson et al. (2022), Yu et al. (2023), and Ortu et al. (2024) showed that attention heads copy in-context evidence and arbitrate conflicts against parametric priors, grounding our Attention Purity constraint. Recently, Nguyen et al. (2026) mapped sparse Commit-Abstain Circuits (CAC), Itai et al. (2026) isolated middle-layer abstention directions, and Liu et al. (2026) (ConfuseBench) separated missing context, parametric gaps, and ambiguity; <code>exp13</code> tests late-layer CAC probes before <code>exp15</code> replaces them with local mid-band signals. Meanwhile, Agarwal (2026) proved that relation representations become generation-controlling 10–16 layers before entity tokens commit, motivating <code>PreBandIngressGate</code> (<code>exp14</code>–<code>exp15</code>).
+    <span class="para-lead">Pretrained conditional memory and weight grafting vs. revocable cartridges.</span> A strong 2025–2026 multi-lab consensus confirms that explicitly factoring static lookup out of the neural core improves efficiency and frees reasoning capacity at scale: Meta Memory Layers (Berges et al., 2025) scale trainable key-value tables up to 128B parameters over 1T tokens; Apple Hierarchical Memories (Pouransari et al., 2026) pair a compact 160M anchor with 4.6B–21B hierarchical FFN banks to match &gt;2&times; larger dense models; and DeepSeek Engram (Cheng et al., 2026) reallocates routed MoE capacity into 5.7B–18.5B <i>O</i>(1) hashed <i>N</i>-gram tables, lifting iso-FLOP/iso-parameter <code>BBH</code> (+5.0) and <code>ARC-C</code> (+3.7) by relieving early layers of static reconstruction. However, all three require pretraining-scale budgets (262B–1T tokens), rely on static pretraining or surface-<i>N</i>-gram tables rather than mountable structured (<i>s</i>, <i>p</i>, <i>o</i>) databases, and provide neither fine-grained hot-swappable revocability nor architectural provenance gating. In the post-hoc regime, base-to-instruct belief grafting (Nutter et al., 2026) applies anchored task-vector deltas (+&Delta;<sub>doc</sub> &minus; <i>c</i>&Delta;<sub>replay</sub>) to install beliefs while cutting reality drift by &gt;50%, yet still requires gradient fine-tuning per belief set and cannot abstain on unmounted queries. CCBG addresses precisely these three gaps: post-hoc 0.55–2.81 MB revocable cartridges compiled onto frozen checkpoints (<code>restore_diff</code> = 0.0) bracketed by a 1-pass provenance Gate.
   </p>
   <p>
-    <span class="para-lead">Multi-hop editing and zero-SGD reasoning cores.</span> Zhong et al. (2023) and Cohen et al. (2024) exposed single-pass multi-hop editing failures. Zhang et al. (2024, IFMET) and Yang et al. (2026, ACE) edit deeper MLP Query–Value (Q–V) pathways to bridge implicit hops, benchmarked in <code>exp12</code>. Finally, Sengupta (2026) extracted a 2.961B pure-BF16 reasoning core (<code>Qwen4-35B-A3B-3B-Reasoning-Core-BF16</code>) from <code>Qwen/Qwen4-35B-A3B</code> with zero SGD, providing our seventh checkpoint (<code>exp09</code>).
+    <span class="para-lead">Attention routing, mechanistic abstention, and causal probe controls.</span> Olsson et al. (2022), Yu et al. (2023), and Ortu et al. (2024) showed that attention heads copy in-context evidence and arbitrate conflicts against parametric priors, grounding our Attention Purity constraint. Recently, Nguyen et al. (2026) mapped sparse Commit-Abstain Circuits (CAC), Itai et al. (2026) isolated middle-layer abstention directions, and Liu et al. (2026) (ConfuseBench) separated missing context, parametric gaps, and ambiguity; <code>exp13</code> tests late-layer CAC probes before <code>exp15</code> replaces them with local mid-band signals. Meanwhile, Agarwal (2026) proved that relation representations become generation-controlling 10–16 layers before entity tokens commit, motivating <code>PreBandIngressGate</code> (<code>exp14</code>–<code>exp15</code>). Because linear probes and subspace projections can suffer from interpretability illusions and correlational epiphenomena (Makelov et al., 2024; Pierucci et al., 2026), Appendix J audits our 8-D taxonomy subspace, ingress gate, abstention steerer, and mounted cartridge deltas against matched-norm orthogonal random controls and prose common-mode carrier checks.
+  </p>
+  <p>
+    <span class="para-lead">Single-pass expressiveness ceilings, multi-hop editing, and externalized memory bus.</span> Zhong et al. (2023) and Cohen et al. (2024) exposed single-pass multi-hop editing failures, while Zhang et al. (2024, IFMET) and Yang et al. (2026, ACE) edit deeper MLP Query–Value (Q–V) pathways to bridge implicit hops (benchmarked in <code>exp12</code>). Formal expressiveness analyses explain why dense single-pass cartridges hit a hard compositionality ceiling: Dziri et al. (2023) show autoregressive Transformers solve multi-step tasks via linearized subgraph matching that decays rapidly with depth; Li et al. (2024) prove constant-depth Transformers without externalized chain-of-thought are restricted to TC<sup>0</sup> rather than inherently serial circuits; and Pfau et al. (2024) demonstrate that even hidden parallel computation over filler tokens remains bounded within TC<sup>0</sup>. CCBG's non-terminating Scoped Memory-Bus resolves this boundary architecturally by externalizing mounted lookups into typed symbols (<code>HIT</code>/<code>MISS</code>/<code>BYPASS</code>) consumed by the <i>&gamma;</i> = 0 frozen Core. Finally, Sengupta (2026) extracted a 2.961B pure-BF16 reasoning core (<code>Qwen4-35B-A3B-3B-Reasoning-Core-BF16</code>) from <code>Qwen/Qwen4-35B-A3B</code> with zero SGD, providing our seventh checkpoint (<code>exp09</code>).
   </p>
 
   <h2>3. Mechanistic Foundations and Falsified Assumptions</h2>
@@ -1005,24 +1023,35 @@
 
 </div>
 
-<!-- ==================== REFERENCES (ALL 23 VERIFIED CITATIONS) ==================== -->
+<!-- ==================== REFERENCES (ALL 34 VERIFIED CITATIONS) ==================== -->
 <div class="page-break"></div>
 <h2 style="margin-top: 0;">References</h2>
 <div class="ref-list">
   <p>Agarwal, D. (2026). Relation Before Entity: Deferred Commitment in Language Model Factual Recall. <i>ICML 2026 Workshop on Mechanistic Interpretability</i>, arXiv:2609.17537.</p>
+  <p>Allen-Zhu, Z., &amp; Li, Y. (2025). Physics of Language Models: Part 3.3, Knowledge Capacity Scaling Laws. <i>International Conference on Learning Representations (ICLR)</i>, arXiv:2404.05405.</p>
   <p>Back, S., Lee, D., Kang, N., Lee, T., Hong, S. K., Gwon, Y., &amp; Ahn, S. (2026). Understanding LoRA as Knowledge Memory: An Empirical Analysis. <i>International Conference on Machine Learning (ICML)</i>, arXiv:2603.01097.</p>
+  <p>Berges, V.-P., Oğuz, B., Haziza, D., Yih, W.-t., Zettlemoyer, L., &amp; Ghosh, G. (2025). Memory Layers at Scale. <i>International Conference on Machine Learning (ICML)</i>, arXiv:2412.09764.</p>
+  <p>Cheng, X., Tian, R., Zeng, W., Dai, D., Chen, Q., Wang, B., Xie, Z., Huang, K., Yu, X., Deng, C., Zhou, S., Zhao, C., Hao, Z., Li, Y., Zhang, H., Zhang, Z., Wei, Y., Xu, M. Y., Zhang, H., Zhao, D., &amp; Liang, W. (2026). Conditional Memory via Scalable Lookup: A New Axis of Sparsity for Large Language Models. <i>Proceedings of the Association for Computational Linguistics (ACL)</i>, arXiv:2601.07372.</p>
   <p>Cohen, R., Biran, E., Yoran, O., Globerson, A., &amp; Geva, M. (2024). Evaluating the Ripple Effects of Knowledge Editing in Language Models. <i>Transactions of the Association for Computational Linguistics (TACL)</i>, 12, 283–298.</p>
+  <p>Dziri, N., Lu, X., Sclar, M., Li, X. L., Jiang, L., Lin, B. Y., West, P., Bhagavatula, C., Le Bras, R., Hwang, J. D., Sanyal, S., Welleck, S., Ren, X., Ettinger, A., Harchaoui, Z., &amp; Choi, Y. (2023). Faith and Fate: Limits of Transformers on Compositionality. <i>Advances in Neural Information Processing Systems (NeurIPS)</i>, 36, arXiv:2305.18654.</p>
   <p>Geiger, A., Wu, Z., Potts, C., Icard, T., &amp; Goodman, N. (2023). Finding Alignments Between Interpretable Causal Variables and Distributed Neural Representations. <i>Conference on Causal Learning and Reasoning (CLeaR)</i>.</p>
   <p>Geva, M., Schuster, R., Berant, J., &amp; Levy, O. (2021). Transformer Feed-Forward Layers Are Key-Value Memories. <i>Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing (EMNLP)</i>, 5484–5495.</p>
   <p>Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., &amp; Chen, W. (2022). LoRA: Low-Rank Adaptation of Large Language Models. <i>International Conference on Learning Representations (ICLR)</i>.</p>
   <p>Itai, K., Hirako, J., &amp; Yamagiwa, H. (2026). Abstention Direction in Large Language Models: Mechanistic Interpretability of Abstention Across Query Ambiguity, Knowledge Limits, and Safety Alignment. <i>arXiv preprint arXiv:2611.20441</i>.</p>
+  <p>Jelassi, S., Mohri, C., Brandfonbrener, D., Gu, A., Vyas, N., Anand, N., Alvarez-Melis, D., Li, Y., Kakade, S. M., &amp; Malach, E. (2025). Mixture of Parrots: Experts Improve Memorization More Than Reasoning. <i>International Conference on Learning Representations (ICLR)</i>, arXiv:2410.19034.</p>
+  <p>Li, Z., Liu, H., Zhou, D., &amp; Ma, T. (2024). Chain of Thought Empowers Transformers to Solve Inherently Serial Problems. <i>International Conference on Learning Representations (ICLR)</i>, arXiv:2402.12875.</p>
   <p>Liu, J., Peng, J., Wu, X., Li, X., Ge, T., Zheng, B., &amp; Liu, Y. (2026). Do not Abstain! Identify and Solve the Uncertainty. <i>Proceedings of the Association for Computational Linguistics (ACL)</i>.</p>
   <p>Makelov, A., Lange, G., &amp; Nanda, N. (2024). Is This the Subspace You Are Looking For? An Interpretability Illusion for Subspace Activation Patching. <i>International Conference on Learning Representations (ICLR)</i>.</p>
   <p>Meng, K., Bau, D., Andonian, A., &amp; Belinkov, Y. (2022a). Locating and Editing Factual Associations in GPT. <i>Advances in Neural Information Processing Systems (NeurIPS)</i>, 35, 17359–17372.</p>
   <p>Meng, K., Sharma, A. S., Andonian, A., Belinkov, Y., &amp; Bau, D. (2022b). Mass-Editing Memory in a Transformer. <i>International Conference on Learning Representations (ICLR)</i>, 2023, arXiv:2210.07229.</p>
+  <p>Merullo, J., Vatsavaya, S., Bushnaq, L., &amp; Lewis, O. (2026). From Memorization to Reasoning in the Spectrum of Loss Curvature. <i>International Conference on Learning Representations (ICLR)</i>, arXiv:2510.24256.</p>
   <p>Nguyen, V., Xu, Z., Chan, J., He, E., Xia, F., Luo, R., Cambria, E., &amp; Zhang, X. (2026). The Commit-Abstain Circuit: Why Language Models Hallucinate Instead of Abstaining. <i>Advances in Neural Information Processing Systems (NeurIPS)</i>, arXiv:2609.32964.</p>
+  <p>Nutter, P., Roytburg, D., Dumas, C., Ou, J., &amp; Feng, S. (2026). Pre-training Interventions, Ex Post Facto: Grafting Model Beliefs Across Checkpoints. <i>arXiv preprint arXiv:2610.00767</i>.</p>
   <p>Olsson, C., Elhage, N., Nanda, N., Joseph, N., DasSarma, N., Henighan, T., Mann, B., Askell, A., Bai, Y., Chen, A., Conerly, T., Drain, D., Ganguli, D., Hatfield-Dodds, Z., Hernandez, D., Johnston, S., Jones, A., Kernion, J., Lovitt, L., Ndousse, K., Amodei, D., Brown, T., Clark, J., Kaplan, J., McCandlish, S., &amp; Olah, C. (2022). In-Context Learning and Induction Heads. <i>Transformer Circuits Thread</i>.</p>
   <p>Ortu, F., Jin, Z., Doimo, D., Sachan, M., Cazzaniga, A., &amp; Laio, A. (2024). Competition of Mechanisms: Tracing How Language Models Handle Facts and Counterfactuals. <i>Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (ACL)</i>, 8420–8436.</p>
+  <p>Pfau, J., Merrill, W., &amp; Bowman, S. R. (2024). Let's Think Dot by Dot: Hidden Computation in Transformer Language Models. <i>arXiv preprint arXiv:2404.15758</i>.</p>
+  <p>Pierucci, F., Bracale Syrnikov, M., Prandi, M., Galisai, M., Giarrusso, F., &amp; Bisconti, P. (2026). Xeno-Interpretability: Investigating the Alien Minds of LLMs. <i>arXiv preprint arXiv:2609.20408</i>.</p>
+  <p>Pouransari, H., Grangier, D., Thomas, C., Kirchhof, M., &amp; Tuzel, O. (2026). Pretraining with Hierarchical Memories: Separating Long-Tail and Common Knowledge. <i>International Conference on Learning Representations (ICLR)</i>, arXiv:2510.02375.</p>
   <p>Sengupta, S. (2026). Cale Experimentation and Qwen4-35B-A3B-3B-Reasoning-Core-BF16. GitHub: <code>ParkingSoman/Cale_Experimentation</code>; HuggingFace: <code>parkingsoman/Qwen4-35B-A3B-3B-Reasoning-Core-BF16</code> (Apache-2.0, derived from <code>Qwen/Qwen4-35B-A3B</code>).</p>
   <p>Tan, K., Du, H., &amp; Feng, Y. (2026). How Much Can a LoRA Adapter Memorize? Measuring Adapter Capacity in Bits. <i>arXiv preprint arXiv:2607.21351</i>.</p>
   <p>Wu, Z., Geiger, A., Icard, T., Potts, C., &amp; Goodman, N. (2023). Interpretability at Scale: Identifying Causal Mechanisms in Alpaca. <i>Advances in Neural Information Processing Systems (NeurIPS)</i>, 36.</p>
@@ -1643,13 +1672,83 @@
     <span class="para-lead">0-Decode extreme MLP deletion (<code>exp08</code>).</span> Deleting 80%–100% of MLPs while asserting <code>max_attn_diff = 0.0</code> destroys prose generation (<code>bare_0pct</code> ppl&times; = 11,877&times; on 0.5B, 10<sup>6</sup>&times; on 1.7B, 14,683&times; on 8B), yet boosts 0-decode <code>jev_db_gate</code> AUROC from 0.2083 &rarr; 0.9653 (98% deleted, <code>loudness</code>) and 0.8715 (0% all-layer MLP) on <code>Qwen2.5-0.5B</code>; 0.8472 &rarr; 1.0000 (80% deleted, <code>random</code>; 0.9340 at 99% <code>L_only</code>) and 0.9688 (0% all-layer MLP) on <code>SmolLM2-1.7B</code>; and 0.6276 &rarr; 1.0000 (99.9% deleted across <code>L_only</code>, <code>pullback</code>, <code>loudness</code>, and <code>l2</code>) and 0.6719 (0% all-layer MLP) on <code>Llama-3.1-8B</code>.
   </p>
 
-  <h2>Appendix J: Companion Interpretability Findings and Verbatim Transcripts (<code>exp05</code>, <code>exp02</code>, <code>exp07_v2</code>)</h2>
+  <h2>Appendix J: Companion Interpretability Findings, Matched-Norm Orthogonal Controls, and Verbatim Transcripts (<code>exp05</code>, <code>exp02</code>, <code>exp07_v2</code>, <code>exp28</code>)</h2>
   <div class="scope-box">
-    <b>Scope notice:</b> Neither 8-D DAS rotation (<code>exp05</code>) nor subspace projection/ridge refit (<code>exp02</code>) is used by CCBG at compile time or inference time.
+    <b>Scope notice:</b> Neither 8-D DAS rotation (<code>exp05</code>) nor subspace projection/ridge refit (<code>exp02</code>) is used by CCBG at compile time or inference time. The matched-norm orthogonal causal controls (<code>exp28</code>) are offline verification audits run on frozen checkpoints and canonical cartridges (<code>restore_diff</code> = 0.0).
   </div>
   <p>
     <span class="para-lead">8-D DAS taxonomy subspace (<code>exp05</code>).</span> On a 30-leaf, 3-level <code>isA</code> taxonomy, static whitened cosine similarity fails to correlate with tree distance across all 24 layers (peak Spearman <i>&rho;</i> = &minus;0.096 on <code>Qwen2.5-0.5B</code>, <i>d</i> = 896; <i>&rho;</i> = &minus;0.060 on <code>SmolLM2-1.7B</code>, <i>d</i> = 2,048). Yet learning an 8-D orthonormal basis <i>Q</i> &isin; &Ropf;<sup><i>d</i>&times;8</sup> at <code>L18</code> with interchange intervention <i>h</i><sub>int</sub> = <i>h</i><sub>base</sub> + <i>QQ</i><sup>&top;</sup>(<i>h</i><sub>src</sub> &minus; <i>h</i><sub>base</sub>) flips root <code>isA</code> inheritance on <b>100% (12/12) of unseen held-out leaves</b> (IIAcc = 1.000), whereas random 8-D rotations at <code>L18</code> and learned 8-D DAS at <code>L0</code> score 0.000. Cross-template transfer remains open (Makelov et al., 2024).
   </p>
+  <p>
+    <span class="para-lead">Matched-norm orthogonal causal controls and prose common-mode carrier checks (<code>exp28</code>).</span> High probe AUROC or unnormalized activation patching does not by itself establish causal specificity: correlational epiphenomena and always-on residual machinery carriers can score &gt;0.85 AUROC while producing &lt;1&times; causal KL relative to random orthogonal perturbations (Makelov et al., 2024; Pierucci et al., 2026). Across three model families (<code>Qwen2.5-0.5B</code>, <code>Llama-3.2-1B</code>, <code>SmolLM2-1.7B</code>; <code>float32</code>, <i>N</i> = 12 held-out prompts per pool, <code>restore_diff</code> = 0.0), <code>exp28</code> audits four intervention surfaces against <i>M</i> = 16 deterministic random controls strictly orthogonal to the claimed direction/subspace (max |<i>Q</i><sup>&top;</sup><i>Q</i><sub>&perp;</sub>| &le; 3 &times; 10<sup>&minus;8</sup>) and matched to the exact per-token <i>L</i><sub>2</sub> perturbation norm (max rel. err. &le; 3.6 &times; 10<sup>&minus;7</sup>), paired with a neutral-prose common-mode alignment check (top-1 uncentered PC1 alignment, excluding pos-0 BOS sinks; flagging &gt;60% as an always-on machinery carrier). Table A12 summarizes four findings:
+  </p>
+  <ol class="contrib-list" style="margin: 3pt 0 4pt 0; font-size: 8.6pt; line-height: 1.28;">
+    <li><i>8-D DAS taxonomy subspace clears the &ge;2&times; causal gate decisively on 3/3 models.</i> Under exact per-token norm matching, 8-D interchange reaches 100.5&times;–305.6&times; median-control KL (IIAcc = 1.000 vs. 0.000–0.448; prompt Wilcoxon <i>p</i> = 2.44 &times; 10<sup>&minus;4</sup> on 3/3) and direct knockout (<i>h</i> &larr; <i>h</i> &minus; <i>QQ</i><sup>&top;</sup><i>h</i>) reaches 27.2&times;–688.4&times; (<i>p</i> = 2.44 &times; 10<sup>&minus;4</sup>), with prose PC1 alignment &le;1.77%.</li>
+    <li><i>Honest readout-vs.-causal dissociation for <code>PreBandIngressGate</code> (<i>v</i><sub>rel</sub>, AUROC = 1.000).</i> Knocking out <i>v</i><sub>rel</sub> at <i>L</i><sub>pre</sub> on the <i>unmounted</i> frozen Core yields only 0.50&times; (<code>Qwen2.5-0.5B</code>, perm. <i>p</i> = 0.941), 1.08&times; (<code>Llama-3.2-1B</code>, <i>p</i> = 0.471), and 2.66&times; (<code>SmolLM2-1.7B</code>, raw KL 0.0035 nats, perm. <i>p</i> = 0.235)—confirming honestly that <i>v</i><sub>rel</sub> behaves as a non-invasive diagnostic readout tap rather than a native Core answer circuit. Once wired as CCBG's live ingress switch (<i>&gamma;</i>(<i>h</i><sub><i>L</i><sub>pre</sub></sub>) &middot; &Delta;<i>W</i>), knocking out the identical vector jumps to <b>81.6&times;–657.7&times;</b> causal KL (<i>p</i> = 2.44 &times; 10<sup>&minus;4</sup> on 3/3; prose PC1 alignment &lt;0.05%).</li>
+    <li><i><code>ClauseAbstentionSteerer</code> (<i>v</i><sub>abstain</sub>, <i>&alpha;</i> = 2.0) clears &ge;2&times; on 3/3 models</i> (3.18&times;–7.52&times;, <i>p</i> = 2.44 &times; 10<sup>&minus;4</sup>, prose PC1 &le;1.66%), with the caveat that absolute KL on <code>SmolLM2-1.7B</code> at fixed <i>&alpha;</i> = 2.0 is small (0.0010 nats) due to larger residual norms.</li>
+    <li><i>Mounted canonical <code>gate_up_down</code> cartridge deltas exhibit strong <code>IN_DB</code> causality and active <code>OLD_WORLD</code> nullspace silencing.</i> Injecting exact captured band deltas (max replay logit diff &le;1.4 &times; 10<sup>&minus;4</sup>) achieves <b>12.6&times;–75.4&times;</b> causal KL on <code>IN_DB</code> (target first-token log-prob lift +9.58 to +12.62 nats vs. &minus;0.92 to +0.47 for orthogonal controls; <i>p</i> = 2.44 &times; 10<sup>&minus;4</sup>), while staying below 2&times; on <code>OOD_SYNTH</code> (0.59&times;–1.62&times;) and achieving <b>0.02&times;–0.21&times;</b> on <code>OLD_WORLD</code>—meaning the KL-anchored cartridge write disturbs pretrained world facts 5&times;–62&times; <i>less</i> than a random orthogonal perturbation of identical <i>L</i><sub>2</sub> norm. Neutral prose KL stays tiny (0.0023–0.0148 nats; 1.92&times;–4.39&times; over tiny-norm controls) and top-8 SVD <code>down_proj</code> prose PC1 alignment stays &le;4.24% (0/3 machinery carriers).</li>
+  </ol>
+
+  <div class="app-tbl" style="margin: 4pt 0 5pt 0;">
+    <div class="tbl-caption"><b>Table A12: Matched-norm orthogonal causal controls and prose common-mode alignment across three model families (<code>exp28</code>, <i>M</i> = 16 orthogonal controls, <i>N</i> = 12 held-out prompts/pool, <code>float32</code>, <code>restore_diff</code> = 0.0).</b> KL ratios report mean target KL / median orthogonal-control KL; bold passes &ge;2.0&times; with Wilcoxon <i>p</i> = 2.44 &times; 10<sup>&minus;4</sup>.</div>
+    <table class="booktabs tight">
+      <thead>
+        <tr>
+          <th class="left">Model</th>
+          <th>DAS 8-D Interch.</th>
+          <th>DAS 8-D Knock.</th>
+          <th><i>v</i><sub>rel</sub> Unmnt.</th>
+          <th><i>v</i><sub>rel</sub> Mnt.-Gated</th>
+          <th><i>v</i><sub>abstain</sub> Steer</th>
+          <th>Cart. <code>IN_DB</code> (&Delta;log <i>p</i>)</th>
+          <th>Cart. <code>OOD</code></th>
+          <th>Cart. <code>OLD_WORLD</code></th>
+          <th>Max Prose PC1</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="left"><b>Qwen2.5-0.5B</b></td>
+          <td><b>100.5&times;</b> (1.00)</td>
+          <td><b>27.2&times;</b></td>
+          <td>0.50&times; (fail)</td>
+          <td><b>198.8&times;</b></td>
+          <td><b>6.21&times;</b></td>
+          <td><b>34.3&times;</b> (+10.69)</td>
+          <td>0.59&times;</td>
+          <td>0.02&times; (0.0023)</td>
+          <td>4.24% (clean)</td>
+        </tr>
+        <tr>
+          <td class="left"><b>Llama-3.2-1B</b></td>
+          <td><b>305.6&times;</b> (1.00)</td>
+          <td><b>688.4&times;</b></td>
+          <td>1.08&times; (fail)</td>
+          <td><b>657.7&times;</b></td>
+          <td><b>3.18&times;</b></td>
+          <td><b>12.6&times;</b> (+9.58)</td>
+          <td>1.62&times;</td>
+          <td>0.21&times; (0.0137)</td>
+          <td>2.86% (clean)</td>
+        </tr>
+        <tr>
+          <td class="left"><b>SmolLM2-1.7B</b></td>
+          <td><b>100.8&times;</b> (1.00)</td>
+          <td><b>155.0&times;</b></td>
+          <td>2.66&times;<sup>*</sup> (ns)</td>
+          <td><b>81.6&times;</b></td>
+          <td><b>7.52&times;</b></td>
+          <td><b>75.4&times;</b> (+12.62)</td>
+          <td>1.26&times;</td>
+          <td>0.19&times; (0.0073)</td>
+          <td>1.18% (clean)</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="tbl-note">
+      <sup>*</sup>On <code>SmolLM2-1.7B</code>, unmounted <i>v</i><sub>rel</sub> knockout has raw KL 0.0035 vs. 0.0013 nats (2.66&times;) but fails the 16-control permutation test (<i>p</i> = 0.235), matching its readout-tap behavior on Qwen (0.50&times;) and Llama (1.08&times;). Parentheses in DAS Interch. give held-out IIAcc; parentheses in <code>OLD_WORLD</code> give raw target KL (nats). Neutral prose raw cartridge KL is 0.0078 (<code>Qwen</code>), 0.0148 (<code>Llama</code>), and 0.0023 nats (<code>SmolLM2</code>).
+    </div>
+  </div>
   <p>
     <span class="para-lead">Address-versus-Contents asymmetry and ridge stability bound (<code>exp02</code>).</span> Subtracting a low-rank DB subspace on <code>L14–22</code> (<code>diff_erase</code>, <i>k</i> = 8–32) preserves fluency (ppl&times; = 1.047–1.151 on 0.5B; 1.037 on 1.7B), whereas projecting <i>onto</i> a low-rank reasoning probe subspace (<code>keep_proj</code>) inflates perplexity to 115.60&times; (<i>k</i> = 16) / 29.19&times; (<i>k</i> = 32) on 0.5B and 32.60&times; (<i>k</i> = 32) on 1.7B. Closed-form ridge refit collapses at <i>N</i> = 48 (ppl&times; = 93.2&times;) and requires <i>N</i><sub>tok</sub> &ge; 5 <i>d</i><sub>ff</sub>.
   </p>

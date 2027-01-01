@@ -14,8 +14,19 @@ from typing import Any
 
 WORKTREE_ROOT = Path(__file__).resolve().parent.parent
 REPORTS_DIR = WORKTREE_ROOT / "reports"
+ARCHIVE_DIR = REPORTS_DIR / "archive"
 SITE_METRICS = WORKTREE_ROOT / "site" / "data" / "metrics.json"
 OUT_PATH = Path(__file__).resolve().parent / "data" / "paper_metrics_snapshot.json"
+
+
+def _find_report(fname: str) -> Path | None:
+    p = REPORTS_DIR / fname
+    if p.exists():
+        return p
+    pa = ARCHIVE_DIR / fname
+    if pa.exists():
+        return pa
+    return None
 
 
 def load_json(path: Path) -> Any:
@@ -26,8 +37,8 @@ def load_json(path: Path) -> Any:
 def build_exp01() -> dict[str, Any]:
     out = {}
     for tag in ["qwen25_05b", "smollm2_1p7b"]:
-        p = REPORTS_DIR / f"exp01_atlas_{tag}.json"
-        if not p.exists():
+        p = _find_report(f"exp01_atlas_{tag}.json")
+        if p is None:
             continue
         d = load_json(p)
         cs = d.get("causal_scan", {})
@@ -50,8 +61,8 @@ def build_exp01() -> dict[str, Any]:
 def build_exp02() -> dict[str, Any]:
     out = {}
     for tag in ["qwen25_05b", "smollm2_1p7b"]:
-        p = REPORTS_DIR / f"exp02_formalisms_{tag}.json"
-        if not p.exists():
+        p = _find_report(f"exp02_formalisms_{tag}.json")
+        if p is None:
             continue
         d = load_json(p)
         rows = d.get("rows", [])
@@ -88,8 +99,8 @@ def build_exp05() -> dict[str, Any]:
         "exp05_ontology_das_qwen25_05b_L18.json",
         "exp05_ontology_das_smollm2_1p7b.json",
     ]:
-        p = REPORTS_DIR / fname
-        if not p.exists():
+        p = _find_report(fname)
+        if p is None:
             continue
         d = load_json(p)
         out[d["tag"]] = {
@@ -291,8 +302,8 @@ def build_exp10() -> dict[str, Any]:
         ("v1_qwen25_05b", "exp10_cartridge_capacity_qwen25_05b.json"),
         ("v1_llama32_1b", "exp10_cartridge_capacity_llama32_1b.json"),
     ]:
-        p = REPORTS_DIR / fname
-        if not p.exists():
+        p = _find_report(fname)
+        if p is None:
             continue
         d = load_json(p)
         slim_runs = []
@@ -554,6 +565,13 @@ def build_exp20_capacity_ceiling() -> dict[str, Any]:
     return load_json(p)
 
 
+def build_exp28_orthogonal_causal_controls() -> dict[str, Any]:
+    p = REPORTS_DIR / "exp28_orthogonal_causal_controls.json"
+    if not p.exists():
+        return {}
+    return load_json(p)
+
+
 def build_redteam() -> dict[str, Any]:
     out = {}
     for p in sorted(REPORTS_DIR.glob("redteam_falsification_*.json")):
@@ -566,13 +584,14 @@ def main() -> None:
     snapshot = {
         "meta": {
             "title": "Core–Cartridge–Bus–Gate (CCBG): Reversible, Provenance-Gated Parametric Memory for Language Models",
-            "snapshot_date": "2026-12-28",
-            "source_commit": "main(2ca9f44)+exp20(3b19b5d)",
+            "snapshot_date": "2026-12-31",
+            "source_commit": "main(82974c1)+exp28",
             "source_reports_dir": "reports",
             "note": (
                 "Includes tracked reports plus verified exp10_v2 (0.5B + 1B), exp15 Track 6 (6/6 L4 bf16), "
                 "exp15 scale64k (9 runs, gate_up_down default), exp16 decoupled baselines & RAG scaling, "
-                "exp17 real-world Wikidata compression (5 models, 90 runs), and exp20 capacity ceiling (6 runs)."
+                "exp17 real-world Wikidata compression (5 models, 90 runs), exp20 capacity ceiling (6 runs), "
+                "and exp28 matched-norm orthogonal causal controls (3 models, M=16 controls)."
             ),
         },
         "exp01": build_exp01(),
@@ -592,6 +611,7 @@ def main() -> None:
         "exp16": build_exp16(),
         "exp17_wikidata": build_exp17_wikidata(),
         "exp20_capacity_ceiling": build_exp20_capacity_ceiling(),
+        "exp28_orthogonal_causal_controls": build_exp28_orthogonal_causal_controls(),
         "redteam_falsification": build_redteam(),
     }
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -602,7 +622,7 @@ def main() -> None:
         "exp01", "exp02", "exp05", "exp06_v2", "exp07_v2", "exp08", "exp09",
         "exp10", "exp11", "exp12", "exp13", "exp14", "exp15",
         "exp15_mlp_key_scaling", "exp16", "exp17_wikidata",
-        "exp20_capacity_ceiling", "redteam_falsification",
+        "exp20_capacity_ceiling", "exp28_orthogonal_causal_controls", "redteam_falsification",
     ]:
         v = snapshot[k]
         print(f"  {k:24s}: {list(v.keys()) if isinstance(v, dict) else type(v).__name__}")
