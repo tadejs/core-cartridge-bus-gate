@@ -35,7 +35,7 @@ This directory holds the theory, glossary, lab reports, and active research spec
 | `09` | [09_API_DESIGN.md](09_API_DESIGN.md) | High-level Python facade API design spec. |
 | `10` | [10_EXPERIMENT_PROOF_GUIDE.md](10_EXPERIMENT_PROOF_GUIDE.md) | Experiment proof & verification guide. |
 | `11` | [11_LITERATURE_SURVEY_2026H2.md](11_LITERATURE_SURVEY_2026H2.md) | 2026 H2 literature survey. |
-| `12` | [12_FUTURE_RESEARCH_DIRECTIONS.md](12_FUTURE_RESEARCH_DIRECTIONS.md) | CCBG roadmap (Tracks 1–6, incl. decoupled tap depths §6). |
+| `12` | [12_FUTURE_RESEARCH_DIRECTIONS.md](12_FUTURE_RESEARCH_DIRECTIONS.md) | CCBG roadmap (Tracks 1–8, incl. decoupled tap depths §6). |
 | `13` | [13_lab_report_07_transparent_abstention_bus.md](13_lab_report_07_transparent_abstention_bus.md) | Lab Report 07 (`exp15`): 1-Pass Gate + Non-Terminating Scoped Memory-Bus (6 models). |
 | `14` | [14_lab_report_08_decoupled_baselines.md](14_lab_report_08_decoupled_baselines.md) | Lab Report 08 (`exp16`): Decoupled baselines (`LoRA+Gate`, `MEMIT`, `AlphaEdit`, `RAG`). |
 | `15` | [15_lab_report_09_decoupled_causal_tap_depths.md](15_lab_report_09_decoupled_causal_tap_depths.md) | Lab Report 09 (`exp21`): Decoupled causal tap depths (`l_key < l_rel <= min(L_write)`). |
@@ -47,6 +47,7 @@ This directory holds the theory, glossary, lab reports, and active research spec
 | — | [exp22_experiment_suite_design.md](exp22_experiment_suite_design.md) | `exp22` 4-frame experiment suite design. |
 | — | [exp22_carbon_methodology_redteam.md](exp22_carbon_methodology_redteam.md) | `exp22` Carbon methodology red-team review. |
 | — | [exp24_cross_model_transfer_design.md](exp24_cross_model_transfer_design.md) | `exp24` cross-model cartridge & gate transfer design spec. |
+| — | [exp27_base_instruct_grafting_design.md](exp27_base_instruct_grafting_design.md) | `exp27` Base→Instruct cartridge grafting & wrapper-replay subtraction design spec (closeout report: [exp27_base_instruct_grafting_report.md](../reports/exp27_base_instruct_grafting_report.md)). |
 | — | [SWARM_MULTIMACHINE.md](SWARM_MULTIMACHINE.md) | Multi-machine swarm bootstrap & SSH push workflow. |
 
 ## Track Handovers (Ready to Execute)

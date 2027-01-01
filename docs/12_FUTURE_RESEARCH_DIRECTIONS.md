@@ -10,6 +10,8 @@ This roadmap captures both the **next-generation CCBG architecture and scaling t
 | **4** | **Multi-Cartridge Composition & Sharded Routing** | CCBG composition workstream | `exp19` sharded multi-cartridge routing & revocation |
 | **5** | **Universal, Composable "Lego" Cartridges (Plato's Key + Chip-Select Backplane)** | Next-gen CCBG architecture | Phases 0–4 (`exp19`–`exp22`) |
 | **6** | **Decoupled Causal Tap Depths (`l_key < l_rel < L_write`)** | CCBG gating & sharding upgrade | 1-pass decoupled-tap ablation & multi-shard routing |
+| **7** | **Orthogonal Adapter Composition: Attention-Behavior ⊕ MLP-Fact Grafting (`Caveling-2-Mini` duality)** | CCBG composition follow-up | `Δ_Attn ⊥ Δ_MLP` & Gate layer-depth invariance ablation |
+| **8** | **Precision-Portable Cartridges: FP16 Cartridge + Gate on Quantized Cores (`GSQ-RCO`)** | CCBG systems deployment | `W4A16` / `W3A16` / mixed-precision zero-shot graft & Gate fragility test |
 
 ---
 
@@ -309,3 +311,55 @@ Full implementation and evaluation are documented in [15_lab_report_09_decoupled
 - **Phase 3 (2/2 models, `bad_finite=0`):** On `Qwen2.5-1.5B` `K=3` domain-disjoint backplane, `Decoupled-TapGate-Backplane` hits `Top-1 = 0.989`, `Routed EM = 0.833` (`+0.227` over `Pinned-Late-Upgraded`), `Bleed = 0.000`, and `22.5 KB` `jl64` index (`5×` smaller). Track 3B (`K=6` overlap) achieves `0.989–0.994` key routing with zero bleed, but `Routed EM = 0.000` on `eval_frames[0]` because `fit_shard_ingress_gate` (`ccbg/sharding.py#L514-L529`) is called with `cal_pos_prompts_for_tau=None` (in-template `TRAIN` calibration causing cross-template overshoot).
 - **Open follow-ups:** Pass disjoint `CAL` prompts to `fit_shard_ingress_gate` and stratify Phase 3 templates to unblock Track 3B; add lightweight clause/bus span scoping for Level 3A/3B dual-entity prompts (`xAttn-Lrn-top3` `0.419–0.705` vs. `clause_win` `0.823–0.932`); close `Qwen2.5-1.5B` Phase 2 and `Qwen2.5-3B` `deep_late_s7` exclusions on non-`gfx1030` hardware.
 - **Completed transfer validation (`exp25` — `microsoft/Aion-1.0-Instruct-2.3B`, single seed `s7`, pure-`fp32` rescored & Carbon-audited):** Handover spec in [16_exp25_profiling_and_transfer_handover.md](file:///home/tadej/workspace/reasoning-core/docs/16_exp25_profiling_and_transfer_handover.md); full results in [17_lab_report_10_exp25_transfer_validation.md](file:///home/tadej/workspace/reasoning-core/docs/17_lab_report_10_exp25_transfer_validation.md) (`reports/exp25/`, `reports/figures/exp25_aion_2p3b_transfer.png`). **H1 PASS** (`bad_finite=0` Phase 1; key geometry flat full vs sliding `p >= 0.417`; nominal `g_last` `dz_tmpl` `p = 0.0431` downgraded to exploratory — non-significant after BH-FDR/Holm `p=0.517`, quadratic `L1–L17` `p=0.1088`, `L0–27` `p=0.4664`, neighbor Wilcoxon `p=0.4688`). **H2 PARTIAL / MIXED** against `MIXED_MODERATE` including `Coupled-Best-1Pass` (`k=1`): `CAL-k2` & `DynRtr-k4` beat ALL `k=1` baselines in **`5/9` cells** (`4/6` on `dedup_fp16`/`sign_1bit`; `Coupled=0.9556` wins `dedup_fp16` `late_mid`/`deep_late`; `JointTapGate-k2 = 0/9`). **H3 BORDERLINE:** literal pre-registered pair (`DynRtr-k4` AND `Joint-k2` `>= 0.90` on `jl64_fp16`) is `1/2` on orig GPU `fp16` (`Joint-k2=0.8998`) and `2/2` on pure CPU `fp32` rescore (`DynRtr=0.9375`, `Joint-k2=0.9009`, `bad_finite=0`; exploratory `CAL-k1=0.9444`, `CAL-k2=0.9368`). **H4 PASS** (`causal_u=0.0`, `restore=0.0`, `48` clean pairs, live KV parity `1.000` `24/24`, pure-`fp32` rescore `bad_finite=0`; stratified `fp32` audit: `PPLx=0.99755/1.00714/1.00215`, `IN_72=0.514/0.722/0.833`, `AL_24=0.125/0.208/0.250`, `OldRet_qs=0.615/0.154/0.231`, `oor=0/0/0`). On uncorrupted `n=72` `fp32` `IN_EM`, `-0.025` recall non-inferiority flips `DECOUPLED_WIN` → `MIXED_TRADEOFF`/`TRAINABLE_GAP`. **Practical conclusions:** zero-tuning profiling transfers to hybrid QK-Norm/YaRN models with flat full-vs-sliding key geometry; prefer `CAL-Select-k1` (`0.9444`, `42.5 KB`) on `jl64_fp16` late bands (`DynRtr-k4` for cross-band/`sign_1bit` floor; `Coupled-Best` on `dedup_fp16`), hold `JointTapGate` until `fit_joint_tap_gate_rel` is fixed, and resolve the `-0.025` recall trade-off, `_cal_taus` `Pool5` FPR (`pool5_block_cal=0.417–0.433`), and `gfx1030` `fp16` `generate()` eval before production. Optional stretch items (`Nanbeige4.3-3B`, Track 3B fix, `exp21` `gfx1030` reruns) remain separate.
+
+---
+
+## 7. Orthogonal Adapter Composition: Attention-Behavior ⊕ MLP-Fact Grafting (`Caveling-2-Mini` Duality)
+
+### Provenance & Motivation
+- **External evidence (`caveman-so/caveling-2-mini-GSQ-RCO-GGUF`):** Editing only `168` BF16 attention tensors (`2.4%` of parameters) on `Inkling-2-Mini` cuts reasoning tokens by `42.6%` (`1.68×` TTFA speedup) while maintaining `101.0%` `xhigh` accuracy across 10 suites and leaving all `1,130` MoE/expert tensors byte-identical (allowing exact SHA-256 grafting onto GSQ-RCO GGUFs).
+- **CCBG contrast (ADR-001):** In [ARCHITECTURAL_DECISIONS.md](ARCHITECTURAL_DECISIONS.md), additive **MLP + MLP** cartridge merging (`W + ΔW_A + ΔW_B`) failed catastrophically (`EM = 0.006–0.028`). CCBG relies on the structural dual hypothesis that **Attention = reasoning/control Core** (`0% Self-Attention Modified`) and **MLP = factual Cartridge** — yet simultaneous composition of an independently trained **Attention-only behavioral graft** (`Δ_Attn`) with a frozen **MLP factual cartridge + Gate** (`Δ_MLP + g_rel + simhash`) has not been empirically tested.
+
+### Working Hypotheses
+- **Structural orthogonality (`Δ_Attn ⊥ Δ_MLP`):** Composing an Attention-only behavioral LoRA (`q/k/v/o`) with a CCBG MLP factual cartridge should preserve both factual recall (`eval_em`) and the target behavioral shift without the severe collision observed in `MLP + MLP` additive merging.
+- **Gate layer-depth invariance:** An Attention graft touching **all layers (`0..L-1`)** may perturb early residual taps (`l_key=1`, `l_rel=3`) and degrade un-recalibrated `slda_k32` / `simhash_1layer_256bit` Gate separation, whereas restricting the Attention graft to **post-gate layers (`l > l_rel`)** should leave both Gates bit-invariant by causality.
+
+### Proposed Next Experiments
+1. **Attention-only behavioral LoRA vs. iso-param MLP-only control (`Qwen2.5-1.5B-Instruct`):**
+   - Train a lightweight behavioral adapter (e.g., concise-answer / terse-CoT / style LoRA) in three variants: (i) Attention-only (`q/k/v/o`) across all layers `0..L-1`, (ii) Attention-only strictly **post-gate** (`l > l_rel`, layers `0..l_rel` frozen), and (iii) iso-parameter **MLP-only** behavioral LoRA control (`Δ_MLP_behav`).
+2. **Zero-recalibration stacked mounting:**
+   - Mount a frozen `canonical` (`exp22_4f_revkl`) MLP factual cartridge + `slda_k32` (`l_rel`) + `simhash_1layer_256bit` (`l_key=1`) Gate simultaneously with each behavioral adapter without refitting Gate weights or thresholds.
+3. **Measure:** `eval_em`, behavioral objective metric (verbosity / token count / style score), `pool5_auroc`, `ood_key_auroc`, `prose_fpr`, `old_ret`, `l_pplx`, and `max_abs_restore_diff == 0.0`.
+
+### Go / No-Go Gate & Falsifiers
+- **GO (orthogonality confirmed):** Post-gate `Δ_Attn` preserves `eval_em` within `<= 0.05` of cartridge-alone, retains `>= 80%` of the behavioral shift, keeps `pool5_auroc` / `ood_key_auroc` unchanged (`Δ == 0.0` by causality), and beats the iso-param `Δ_MLP_behav` control by `>= +0.15` `eval_em` or behavioral retention.
+- **Falsifier (depth coupling):** If all-layer `Δ_Attn` drops `slda_k32` or `simhash` AUROC by `>= 0.05` (or breaks `prose_fpr <= 0.02`), document the hard architectural rule that behavioral Attention grafts composed with frozen CCBG Gates must remain strictly downstream of `max(l_key, l_rel)`.
+- **Falsifier (orthogonality fails):** If post-gate `Δ_Attn` degrades `eval_em` by `> 0.15` (comparable to `Δ_MLP_behav`), Attention-modulated value routing couples too strongly into mid-MLP cartridges for plug-and-play stacking without joint calibration.
+
+---
+
+## 8. Precision-Portable Cartridges: FP16 Cartridge + Gate on Quantized Cores (`GSQ-RCO`)
+
+### Provenance & Motivation
+- **External evidence (`GSQ`, `arXiv:2604.18556` & `RCO`, `arXiv:2605.00649`, IST-DASLab):** Riemannian non-uniform scalar quantization (`ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF`) retains `94.3%` at `2.75 bpw` (`IQ2_S`, `8.98 GB`) and `99.2%` at `3.50 bpw` (`IQ3_S`, `11.43 GB`) by separating sensitive dense attention/output paths from low-bit routed MLP experts.
+- **CCBG systems implication:** In practical local deployment, the frozen Core is quantized to 3–4 bits to fit consumer VRAM while CCBG's tiny **Cartridge (`~0.5–2.8 MB`) + Gate (`~100 KB`)** remain FP16. Whether a single FP16 cartridge and Gate compiled once on an FP16 Core graft **zero-shot** onto quantized Cores (uniform vs. GSQ-style mixed-precision) is untested.
+
+### Working Hypotheses
+- **Precision portability:** Keeping the early tap layers (`0..l_rel`) or Attention projections in FP16 (GSQ-style mixed precision) will preserve both Gate separation (`slda_k32`, `simhash_1layer_256bit`) and cartridge recall (`eval_em`) far better than uniform `W4A16` / `W3A16` quantization.
+- **Gate vs. payload fragility:** Because `simhash_1layer_256bit` (`l_key=1`) and `slda_k32` (`l_rel`) depend on directional cosine/Mahalanobis geometry across layers `0..l_rel`, **Gate/router calibration** (`ood_key_auroc` / `pool5_auroc` / `prose_fpr`) may drift at lower bitwidths before verbatim payload recall (`eval_em`) collapses — or conversely, `W3A16` MLP rounding noise may drown out low-rank (`r=4`) adapter deltas (`ΔW`).
+
+### Proposed Next Experiments
+1. **Zero-retrain precision sweep (`Qwen2.5-1.5B-Instruct` and `Qwen2.5-3B-Instruct`):**
+   - Take a single precompiled FP16 `canonical` (`exp22_4f_revkl`) cartridge + `slda_k32` + `simhash_1layer_256bit` Gate (zero new cartridge training).
+   - Mount them zero-shot onto 5 Core precision tiers:
+     - **(a)** FP16 Core (baseline parity)
+     - **(b)** Uniform 4-bit Core (`NF4` / simulated per-channel `W4A16`)
+     - **(c)** Uniform 3-bit Core (simulated per-channel `W3A16`)
+     - **(d)** GSQ-style mixed-precision Core (FP16 Attention + 3/4-bit MLP)
+     - **(e)** Tap-protected mixed-precision Core (FP16 layers `0..l_rel` + 3/4-bit remaining layers)
+2. **Component-level fault isolation:** Independently evaluate (i) **Cartridge payload** (`eval_em`, `rel_first`/`ent_first`, `bits_gain`), (ii) **Ingress Gate** (`pool5_auroc`, `prose_fpr`), and (iii) **Shard Router** (`simhash` `ood_key_auroc`, `top-1` routing accuracy), plus `l_pplx` and `old_ret`. Optionally measure whether re-fitting *only* the `~100 KB` Gate on the quantized Core recovers accuracy if payload stays intact.
+
+### Go / No-Go Gate & Falsifiers
+- **GO (precision-portable):** At least one mixed-precision 3/4-bit tier retains `eval_em >= 0.90 × FP16`, `pool5_auroc >= 0.95`, `ood_key_auroc >= 0.95`, and `prose_fpr <= 0.02` with zero cartridge retraining.
+- **Falsifier (uniform quantization sufficient):** If uniform `W4A16` matches GSQ-style mixed precision within `<= 0.02` across all three components, FP16 Attention / early-layer protection is unnecessary at 4 bits (test 3 bits to locate the cliff).
+- **Falsifier (payload incompatibility):** If `eval_em` drops below `0.60 × FP16` even with FP16 Attention + FP16 layers `0..l_rel` and Gate recalibration, FP16 cartridges must be compiled quantization-aware (QAT) or snapped per bitwidth rather than grafted zero-shot.

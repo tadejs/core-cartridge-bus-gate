@@ -32,6 +32,7 @@ Canonical mapping from each experiment (`exp01`–`exp24`, `redteam`, `screen`) 
 | `exp21` | `reports/exp21_phase1_atlas_summary.md`, `reports/exp21_handoff.md`, `reports/exp21_phase1_atlas_{llama_3p2_1b_instruct,qwen2p5_0p5b_instruct,qwen2p5_1p5b_instruct,qwen2p5_3b_instruct,smollm2_1p7b_instruct}.json` | Active |
 | `exp22` | `reports/exp22_4frame_{qwen05b,qwen05b_bonus,qwen15b,sharding}.json`, `reports/exp22_phase1_{qwen05b,diag_qwen05b}.json`; smoke run in `reports/archive/exp22_smoke_qwen05b.json` | Active |
 | `exp24` | `docs/16_lab_report_10_cross_model_transfer.md`, `reports/exp24_hybrid_{qwen05b_to_15b,qwen05b_to_3b,qwen15b_to_llama32_1b,qwen15b_to_smollm2_1p7b}_s*.json`, `reports/exp24_phase0_qwen05b_late_mid_s7_cpu_v2.json`, `reports/figures/exp24_cross_model_transfer.png` | Active |
+| `exp27` | `reports/exp27_base_instruct_grafting_report.md`, `reports/exp27_graft_summary.json`, `reports/exp27_graft_{qwen05b_s7,qwen05b_s42,qwen05b_s101,qwen05b_lm_s7,qwen15b_s7}.json` | Closed (5/7 complete) |
 | `redteam` | `reports/redteam_falsification_{qwen25_05b,smollm2_1p7b}.json` | Active |
 | Early summary | `reports/archive/FINAL_REPORT.md` | Archived (pre-exp17) |
 
